@@ -790,7 +790,23 @@ async def test_binotel_incoming_calls_become_leads_without_doubles(client, db, o
     calls = {c.external_id: c for c in await db.scalars(select(PhoneCall))}
     assert set(calls) == {"1", "2", "3", "6"} and calls["3"].student_id is not None and calls["3"].lead_id is None
     assert calls["2"].lead_id == old["id"] and calls["1"].answered and not calls["6"].answered
+    # a missed call → one «Перезвонить» task for the managers, however many times the client rang
+    from app.models import Task, TaskAssignee
+    tasks = list(await db.scalars(select(Task).where(Task.auto_kind == "callback")))
+    assert {t.link_id for t in tasks} == {new.id, old["id"]} and len(tasks) == 2 and all(t.link_type == "lead" for t in tasks)
+    mine = next(t for t in tasks if t.link_id == new.id)
+    assert mine.title == "Перезвонить: Звонок +77051119900" and mine.status == "new"
+    assert await db.scalar(select(TaskAssignee.id).where(TaskAssignee.task_id == mine.id))
+    # the manager writes that he called back: the task of that lead is closed by itself
+    mine_old = next(t for t in tasks if t.link_id == old["id"])
+    for result, status in (("no_answer", "new"), ("thinking", "done")):
+        r = await client.post(f"/api/crm/leads/{old['id']}/events", headers=owner_h, json={"kind": "call", "text": "Перезвонил", "result": result})
+        assert r.status_code == 201, r.text
+        await db.refresh(mine_old)
+        assert mine_old.status == status
     rows["4"]["disposition"], rows["4"]["billsec"] = "ANSWER", "60"  # the call that was going on is over now
     assert (await binotel.sync(db))["taken"] == 1 and asked[-1] <= ts
+    await db.refresh(mine)
+    assert mine.status == "done"  # the client rang again and got through
     srcs = {x["code"]: x for x in (await client.get("/api/crm/sources", headers=owner_h)).json()}
     assert srcs["call"]["name"] == "Звонок (Binotel)" and srcs["call"]["system"]

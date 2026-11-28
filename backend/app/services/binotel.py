@@ -10,11 +10,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.security import normalize_phone
-from app.models import Lead, LeadEvent, PhoneCall
+from app.models import Lead, LeadEvent, PhoneCall, Role, Task, TaskAssignee, User
+from app.models.identity import UserRole
+from app.models.work import TaskStatus
 from app.models.crm import LeadSource
 from app.modules.crm import service as crm_service
 from app.services import crm as crm_svc
-from app.services.clock import now
+from app.services.clock import local, now
+from app.services.messaging import notify_user
 
 log = logging.getLogger("binotel")
 HOST = "https://api.binotel.com/api/4.0/"
@@ -69,6 +72,29 @@ def _mmss(sec: int) -> str:
     return f"{sec // 60}:{sec % 60:02d}"
 
 
+async def callback(db: AsyncSession, lead: Lead, at: datetime) -> Task | None:
+    """Owner, 28.11.2026: a missed call → one task «Перезвонить» for every manager who works with leads (of the
+    lead's branch when it has one); whoever calls back closes it. One open task per lead: more missed calls add no more."""
+    if await db.scalar(select(Task.id).where(Task.auto_kind == "callback", Task.link_type == "lead", Task.link_id == lead.id,
+                                             Task.status.in_(crm_svc.OPEN_TASKS), Task.archived_at.is_(None))):
+        return None
+    who = sorted(set(await crm_service.crm_people(db, lead.branch_id, "crm")))
+    creator = await db.scalar(select(User.id).join(UserRole, UserRole.user_id == User.id).join(Role, Role.id == UserRole.role_id)
+                              .where(Role.code == "owner", User.is_active.is_(True), User.archived_at.is_(None)).order_by(User.id)) \
+        or (who[0] if who else None)
+    if not who or creator is None:
+        return None
+    t = Task(title=f"Перезвонить: {lead.full_name}"[:255], description=f"Пропущенный звонок {local(at):%d.%m в %H:%M}, номер {lead.phone}.",
+             creator_id=creator, branch_id=lead.branch_id, priority="high", due_at=now() + timedelta(hours=1),
+             status=TaskStatus.NEW, link_type="lead", link_id=lead.id, auto_kind="callback")
+    db.add(t)
+    await db.flush()
+    for uid in who:
+        db.add(TaskAssignee(task_id=t.id, user_id=uid))
+        await notify_user(db, uid, "task", f"Новая задача: {t.title}", link=f"/tasks/{t.id}")
+    return t
+
+
 async def take(db: AsyncSession, row: dict) -> PhoneCall | None:
     """One finished incoming call. None when it is not for us yet (still going on, no id, already taken)."""
     ext = str(row.get("generalCallID") or "").strip()[:64]
@@ -109,6 +135,10 @@ async def take(db: AsyncSession, row: dict) -> PhoneCall | None:
     if not fresh and not call.answered and (lead.assignee_id or lead.owner_id):
         await crm_svc.alert(db, lead.assignee_id or lead.owner_id, "lead", f"Пропущенный звонок: {lead.full_name}",
                             body="Перезвоните клиенту.", link=f"/crm/leads/{lead.id}")
+    if call.answered:
+        await crm_svc.close_callbacks(db, lead.id)  # the client got through: nobody has to call back
+    else:
+        await callback(db, lead, started)
     await db.flush()
     return call
 

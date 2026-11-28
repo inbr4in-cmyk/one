@@ -505,7 +505,7 @@ async def add_event(lead_id: int, body: EventIn, db: DB, actor: Actor = require(
         lead.next_action_at = body.next_action_at
     if body.kind == "call":
         await crm_svc.got_in_touch(db, lead, actor.id, answered=body.result != "no_answer")
-    await crm_svc.worked(db, lead, actor.id)
+    await crm_svc.worked(db, lead, actor.id, reached=not (body.kind == "call" and body.result == "no_answer"))
     await db.commit()
     return EventOut.model_validate(e)
 

@@ -106,10 +106,24 @@ async def alert(db: AsyncSession, user_id: int, kind: str, title: str, body: str
     await publish(f"user:{user_id}", {"type": "alert", "kind": kind, "title": title, "body": body, "link": link})
 
 
-async def worked(db: AsyncSession, lead: Lead, actor_id: int | None) -> None:
+OPEN_TASKS = ("new", "in_progress", "review")
+
+
+async def close_callbacks(db: AsyncSession, lead_id: int) -> None:
+    """The «Перезвонить» task of a missed call is over once the client was reached."""
+    from app.models import Task
+
+    for t in await db.scalars(select(Task).where(Task.auto_kind == "callback", Task.link_type == "lead", Task.link_id == lead_id,
+                                                 Task.status.in_(OPEN_TASKS))):
+        t.status, t.done_at = "done", now()
+
+
+async def worked(db: AsyncSession, lead: Lead, actor_id: int | None, reached: bool = True) -> None:
     """A manager worked the lead (note, call, trial booking, reply to the client): the deadline is met. If the lead
     was free, the one who worked it becomes responsible — for the lead and for its Instagram/WhatsApp chat."""
     lead.work_due_at = None
+    if actor_id is not None and reached:  # «не дозвонился» leaves the task to call back open
+        await close_callbacks(db, lead.id)
     if lead.free_since is None or actor_id is None:
         return
     lead.free_since = None
