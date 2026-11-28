@@ -1283,4 +1283,115 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String get web => 'Браузер';
+
+  @override
+  String get navGames => 'Ойындар';
+
+  @override
+  String get gmToday => 'Бүгін ойындар үшін';
+
+  @override
+  String get gmCoinsOf => 'коин';
+
+  @override
+  String get gmAgain => 'Тағы ойнау';
+
+  @override
+  String get gmToList => 'Ойындар тізімі';
+
+  @override
+  String get gmCheck => 'Тексеру';
+
+  @override
+  String get gmWon => 'Тамаша!';
+
+  @override
+  String get gmLost => 'Тағы байқап көр';
+
+  @override
+  String get gmCap => 'Бүгінгі коиндер жиналды';
+
+  @override
+  String get gmRight => 'дұрыс';
+
+  @override
+  String get gmTime => 'уақыт';
+
+  @override
+  String get gmCoinsToday => 'бүгінгі коин';
+
+  @override
+  String get gmTranslate => 'Аударма';
+
+  @override
+  String get gmTries => 'Күн сөзі · мүмкіндік';
+
+  @override
+  String get gmDaily => 'Күн сөзі';
+
+  @override
+  String get gmFound => 'Табылды';
+
+  @override
+  String get gmTopic => 'Тақырып';
+
+  @override
+  String get gmSearchHow => 'Сөздің бірінші және соңғы әрпін бас';
+
+  @override
+  String get gmScramble => 'Сөзді құра';
+
+  @override
+  String get gmPairs => 'Жұбын тап';
+
+  @override
+  String get gmSearch => 'Сөз іздеу';
+
+  @override
+  String get gmScrambleD => 'Әріптерден сөз құра';
+
+  @override
+  String get gmPairsD => 'Сөз және аудармасы';
+
+  @override
+  String get gmSearchD => 'Тордан сөздерді тап';
+
+  @override
+  String get gmDailyD => 'Күніне бір жұмбақ';
+
+  @override
+  String get qzJoinTitle => 'Топпен квиз';
+
+  @override
+  String get qzCode => 'Ойын коды';
+
+  @override
+  String get qzJoin => 'Кіру';
+
+  @override
+  String get qzYouIn => 'Сен ойындасың. Басталуын күтеміз.';
+
+  @override
+  String get qzPlayers => 'Ойыншылар';
+
+  @override
+  String get qzSent => 'Жауап қабылданды';
+
+  @override
+  String get qzWrong => 'Қате';
+
+  @override
+  String get qzNoAnswer => 'Жауап жоқ';
+
+  @override
+  String get qzPlace => 'Орын';
+
+  @override
+  String get qzOf => '/';
+
+  @override
+  String get qzPoints => 'ұпай';
+
+  @override
+  String get qzTitle => 'Квиз';
 }

@@ -2323,6 +2323,228 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Браузер'**
   String get web;
+
+  /// No description provided for @navGames.
+  ///
+  /// In ru, this message translates to:
+  /// **'Игры'**
+  String get navGames;
+
+  /// No description provided for @gmToday.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сегодня за игры'**
+  String get gmToday;
+
+  /// No description provided for @gmCoinsOf.
+  ///
+  /// In ru, this message translates to:
+  /// **'коинов'**
+  String get gmCoinsOf;
+
+  /// No description provided for @gmAgain.
+  ///
+  /// In ru, this message translates to:
+  /// **'Играть ещё'**
+  String get gmAgain;
+
+  /// No description provided for @gmToList.
+  ///
+  /// In ru, this message translates to:
+  /// **'К списку игр'**
+  String get gmToList;
+
+  /// No description provided for @gmCheck.
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверить'**
+  String get gmCheck;
+
+  /// No description provided for @gmWon.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отлично!'**
+  String get gmWon;
+
+  /// No description provided for @gmLost.
+  ///
+  /// In ru, this message translates to:
+  /// **'Попробуй ещё раз'**
+  String get gmLost;
+
+  /// No description provided for @gmCap.
+  ///
+  /// In ru, this message translates to:
+  /// **'Коины за сегодня уже собраны'**
+  String get gmCap;
+
+  /// No description provided for @gmRight.
+  ///
+  /// In ru, this message translates to:
+  /// **'верно'**
+  String get gmRight;
+
+  /// No description provided for @gmTime.
+  ///
+  /// In ru, this message translates to:
+  /// **'время'**
+  String get gmTime;
+
+  /// No description provided for @gmCoinsToday.
+  ///
+  /// In ru, this message translates to:
+  /// **'коинов сегодня'**
+  String get gmCoinsToday;
+
+  /// No description provided for @gmTranslate.
+  ///
+  /// In ru, this message translates to:
+  /// **'Перевод'**
+  String get gmTranslate;
+
+  /// No description provided for @gmTries.
+  ///
+  /// In ru, this message translates to:
+  /// **'Слово дня · попыток'**
+  String get gmTries;
+
+  /// No description provided for @gmDaily.
+  ///
+  /// In ru, this message translates to:
+  /// **'Слово дня'**
+  String get gmDaily;
+
+  /// No description provided for @gmFound.
+  ///
+  /// In ru, this message translates to:
+  /// **'Найдено'**
+  String get gmFound;
+
+  /// No description provided for @gmTopic.
+  ///
+  /// In ru, this message translates to:
+  /// **'Тема'**
+  String get gmTopic;
+
+  /// No description provided for @gmSearchHow.
+  ///
+  /// In ru, this message translates to:
+  /// **'Нажми на первую и на последнюю букву слова'**
+  String get gmSearchHow;
+
+  /// No description provided for @gmScramble.
+  ///
+  /// In ru, this message translates to:
+  /// **'Собери слово'**
+  String get gmScramble;
+
+  /// No description provided for @gmPairs.
+  ///
+  /// In ru, this message translates to:
+  /// **'Найди пару'**
+  String get gmPairs;
+
+  /// No description provided for @gmSearch.
+  ///
+  /// In ru, this message translates to:
+  /// **'Поиск слов'**
+  String get gmSearch;
+
+  /// No description provided for @gmScrambleD.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сложи слово из букв'**
+  String get gmScrambleD;
+
+  /// No description provided for @gmPairsD.
+  ///
+  /// In ru, this message translates to:
+  /// **'Слово и перевод'**
+  String get gmPairsD;
+
+  /// No description provided for @gmSearchD.
+  ///
+  /// In ru, this message translates to:
+  /// **'Найди слова в сетке'**
+  String get gmSearchD;
+
+  /// No description provided for @gmDailyD.
+  ///
+  /// In ru, this message translates to:
+  /// **'Одна загадка в день'**
+  String get gmDailyD;
+
+  /// No description provided for @qzJoinTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Квиз с группой'**
+  String get qzJoinTitle;
+
+  /// No description provided for @qzCode.
+  ///
+  /// In ru, this message translates to:
+  /// **'Код игры'**
+  String get qzCode;
+
+  /// No description provided for @qzJoin.
+  ///
+  /// In ru, this message translates to:
+  /// **'Войти'**
+  String get qzJoin;
+
+  /// No description provided for @qzYouIn.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ты в игре. Ждём начала.'**
+  String get qzYouIn;
+
+  /// No description provided for @qzPlayers.
+  ///
+  /// In ru, this message translates to:
+  /// **'Игроков'**
+  String get qzPlayers;
+
+  /// No description provided for @qzSent.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ответ принят'**
+  String get qzSent;
+
+  /// No description provided for @qzWrong.
+  ///
+  /// In ru, this message translates to:
+  /// **'Неверно'**
+  String get qzWrong;
+
+  /// No description provided for @qzNoAnswer.
+  ///
+  /// In ru, this message translates to:
+  /// **'Нет ответа'**
+  String get qzNoAnswer;
+
+  /// No description provided for @qzPlace.
+  ///
+  /// In ru, this message translates to:
+  /// **'Место'**
+  String get qzPlace;
+
+  /// No description provided for @qzOf.
+  ///
+  /// In ru, this message translates to:
+  /// **'из'**
+  String get qzOf;
+
+  /// No description provided for @qzPoints.
+  ///
+  /// In ru, this message translates to:
+  /// **'очков'**
+  String get qzPoints;
+
+  /// No description provided for @qzTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Квиз'**
+  String get qzTitle;
 }
 
 class _AppLocalizationsDelegate

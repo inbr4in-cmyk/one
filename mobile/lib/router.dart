@@ -6,6 +6,7 @@ import 'screens/auth.dart';
 import 'screens/chats.dart';
 import 'screens/coins.dart';
 import 'screens/feedback.dart';
+import 'screens/games.dart';
 import 'screens/home.dart';
 import 'screens/homework.dart';
 import 'screens/notifications.dart';
@@ -81,6 +82,7 @@ GoRouter buildRouter(Session session, LockController lock) => GoRouter(
             GoRoute(path: '/home', pageBuilder: (_, st) => _tab(HomeScreen(childParam: int.tryParse(st.uri.queryParameters['child'] ?? '')))),
             GoRoute(path: '/schedule', pageBuilder: (_, _) => _tab(const ScheduleScreen())),
             GoRoute(path: '/homework', pageBuilder: (_, _) => _tab(const HomeworkListScreen())),
+            GoRoute(path: '/games', pageBuilder: (_, _) => _tab(const GamesScreen())),
             GoRoute(path: '/chats', pageBuilder: (_, _) => _tab(const ChatsScreen())),
             GoRoute(path: '/coins', pageBuilder: (_, _) => _tab(const CoinsScreen())),
             GoRoute(path: '/payments', pageBuilder: (_, _) => _tab(const PaymentsScreen())),
@@ -92,6 +94,14 @@ GoRouter buildRouter(Session session, LockController lock) => GoRouter(
             path: '/homework/:id',
             parentNavigatorKey: rootKey,
             builder: (_, st) => BlockedGate(child: HomeworkDetailScreen(id: int.parse(st.pathParameters['id']!)))),
+        GoRoute(
+            path: '/games/play/:game',
+            parentNavigatorKey: rootKey,
+            builder: (_, st) => BlockedGate(child: GamePlayScreen(game: st.pathParameters['game']!))),
+        GoRoute(
+            path: '/games/quiz/:id',
+            parentNavigatorKey: rootKey,
+            builder: (_, st) => BlockedGate(child: QuizPlayScreen(id: int.parse(st.pathParameters['id']!)))),
         GoRoute(path: '/chats/new', parentNavigatorKey: rootKey, builder: (_, _) => const BlockedGate(child: NewChatScreen())),
         GoRoute(
             path: '/chats/:id',

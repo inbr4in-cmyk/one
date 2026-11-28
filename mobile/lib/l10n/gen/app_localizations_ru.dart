@@ -1367,4 +1367,115 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get web => 'Браузер';
+
+  @override
+  String get navGames => 'Игры';
+
+  @override
+  String get gmToday => 'Сегодня за игры';
+
+  @override
+  String get gmCoinsOf => 'коинов';
+
+  @override
+  String get gmAgain => 'Играть ещё';
+
+  @override
+  String get gmToList => 'К списку игр';
+
+  @override
+  String get gmCheck => 'Проверить';
+
+  @override
+  String get gmWon => 'Отлично!';
+
+  @override
+  String get gmLost => 'Попробуй ещё раз';
+
+  @override
+  String get gmCap => 'Коины за сегодня уже собраны';
+
+  @override
+  String get gmRight => 'верно';
+
+  @override
+  String get gmTime => 'время';
+
+  @override
+  String get gmCoinsToday => 'коинов сегодня';
+
+  @override
+  String get gmTranslate => 'Перевод';
+
+  @override
+  String get gmTries => 'Слово дня · попыток';
+
+  @override
+  String get gmDaily => 'Слово дня';
+
+  @override
+  String get gmFound => 'Найдено';
+
+  @override
+  String get gmTopic => 'Тема';
+
+  @override
+  String get gmSearchHow => 'Нажми на первую и на последнюю букву слова';
+
+  @override
+  String get gmScramble => 'Собери слово';
+
+  @override
+  String get gmPairs => 'Найди пару';
+
+  @override
+  String get gmSearch => 'Поиск слов';
+
+  @override
+  String get gmScrambleD => 'Сложи слово из букв';
+
+  @override
+  String get gmPairsD => 'Слово и перевод';
+
+  @override
+  String get gmSearchD => 'Найди слова в сетке';
+
+  @override
+  String get gmDailyD => 'Одна загадка в день';
+
+  @override
+  String get qzJoinTitle => 'Квиз с группой';
+
+  @override
+  String get qzCode => 'Код игры';
+
+  @override
+  String get qzJoin => 'Войти';
+
+  @override
+  String get qzYouIn => 'Ты в игре. Ждём начала.';
+
+  @override
+  String get qzPlayers => 'Игроков';
+
+  @override
+  String get qzSent => 'Ответ принят';
+
+  @override
+  String get qzWrong => 'Неверно';
+
+  @override
+  String get qzNoAnswer => 'Нет ответа';
+
+  @override
+  String get qzPlace => 'Место';
+
+  @override
+  String get qzOf => 'из';
+
+  @override
+  String get qzPoints => 'очков';
+
+  @override
+  String get qzTitle => 'Квиз';
 }

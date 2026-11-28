@@ -102,6 +102,20 @@ class OeApi {
       parseList(await client.get('/shop/orders', query: {'student_id': studentId}), ShopOrder.fromJson);
   Future<void> cancelOrder(int orderId) => client.post('/shop/orders/$orderId/status', {'status': 'cancelled'});
 
+  // ---------- games & class quiz ----------
+  Future<Json> gamesHub(int studentId) async => (await client.get('/portal/games/$studentId')) as Json;
+  Future<Json> gameStart(int studentId, String game) async =>
+      (await client.post('/portal/games/$studentId/rounds', {'game': game})) as Json;
+  Future<Json> gameCheck(int roundId, Json body) async =>
+      (await client.post('/portal/games/rounds/$roundId/check', body)) as Json;
+  Future<Json> gameFinish(int roundId) async => (await client.post('/portal/games/rounds/$roundId/finish')) as Json;
+  Future<int> quizJoin(int studentId, String code) async =>
+      (((await client.post('/portal/quiz/join', {'student_id': studentId, 'code': code})) as Json)['game_id'] as num).toInt();
+  Future<Json> quizState(int gameId, int studentId) async =>
+      (await client.get('/portal/quiz/games/$gameId', query: {'student_id': studentId})) as Json;
+  Future<void> quizAnswer(int gameId, int studentId, int choice) =>
+      client.post('/portal/quiz/games/$gameId/answer', {'student_id': studentId, 'choice': choice});
+
   // ---------- compliance ----------
   /// null when the school hasn't published this document yet (404).
   Future<DocVersion?> document(String kind) async {

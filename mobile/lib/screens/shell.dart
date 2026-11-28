@@ -23,7 +23,7 @@ class _Tab {
 /// Pages open while the child's access is paused for non-payment (server: «Доступ приостановлен до оплаты»).
 const openWhenBlocked = {'/home', '/payments', '/profile', '/notifications'};
 
-/// Bottom navigation: students — home, schedule, homework, chats, coins; parents — home, payments, chats, notifications, profile.
+/// Bottom navigation: students — home, schedule, homework, games, chats, coins; parents — home, payments, chats, notifications, profile.
 class AppShell extends StatelessWidget {
   const AppShell({super.key, required this.location, required this.child});
   final String location;
@@ -46,6 +46,7 @@ class AppShell extends StatelessWidget {
             _Tab('/home', 'home', t.navHome),
             _Tab('/schedule', 'cal', t.navSchedule),
             _Tab('/homework', 'task', t.navHomework, badge: c.homework),
+            _Tab('/games', 'trophy', t.navGames),
             _Tab('/chats', 'chat', t.navChats, badge: c.chats),
             _Tab('/coins', 'coin', t.navCoins),
           ];
