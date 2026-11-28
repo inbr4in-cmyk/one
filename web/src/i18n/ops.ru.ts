@@ -282,7 +282,7 @@ export default {
     noHistory: 'Начислений пока не было',
     balance: 'Баланс',
     kind: {
-      attendance: 'За посещение', homework: 'За домашнее задание', perfect_month: 'Месяц без пропусков', final_test: 'Итоговый тест',
+      game: 'Игра со словами', attendance: 'За посещение', homework: 'За домашнее задание', perfect_month: 'Месяц без пропусков', final_test: 'Итоговый тест',
       birthday: 'День рождения', referral: 'Привёл друга', manual: 'Начисление', writeoff: 'Списание',
       order_hold: 'Заказ в магазине', order_release: 'Возврат за заказ', order_spend: 'Покупка',
     },
@@ -730,7 +730,7 @@ export default {
     done: 'Импортировано учеников: {n}',
   },
   portal: {
-    nav: { home: 'Главная', schedule: 'Расписание', homework: 'Задания', progress: 'Успеваемость', payments: 'Оплата', coins: 'Коины', chats: 'Чаты', profile: 'Профиль', more: 'Ещё' },
+    nav: { home: 'Главная', schedule: 'Расписание', homework: 'Задания', progress: 'Успеваемость', payments: 'Оплата', coins: 'Коины', chats: 'Чаты', profile: 'Профиль', more: 'Ещё', games: 'Игры' },
     child: 'Ребёнок',
     debt: 'Есть долг',
     myStudy: 'Моя учёба',

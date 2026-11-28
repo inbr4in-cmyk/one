@@ -284,7 +284,7 @@ const ops: typeof ru = {
     noHistory: 'Әзірге есептеу болмады',
     balance: 'Баланс',
     kind: {
-      attendance: 'Сабаққа қатысқаны үшін', homework: 'Үй тапсырмасы үшін', perfect_month: 'Сабақ қалдырмаған ай', final_test: 'Қорытынды тест',
+      game: 'Сөз ойыны', attendance: 'Сабаққа қатысқаны үшін', homework: 'Үй тапсырмасы үшін', perfect_month: 'Сабақ қалдырмаған ай', final_test: 'Қорытынды тест',
       birthday: 'Туған күн', referral: 'Дос әкелді', manual: 'Есептеу', writeoff: 'Шегеру',
       order_hold: 'Дүкендегі тапсырыс', order_release: 'Тапсырыс үшін қайтарым', order_spend: 'Сатып алу',
     },
@@ -732,7 +732,7 @@ const ops: typeof ru = {
     done: 'Импортталған оқушылар: {n}',
   },
   portal: {
-    nav: { home: 'Басты бет', schedule: 'Кесте', homework: 'Тапсырмалар', progress: 'Үлгерім', payments: 'Төлем', coins: 'Коиндер', chats: 'Чаттар', profile: 'Профиль', more: 'Тағы' },
+    nav: { home: 'Басты бет', schedule: 'Кесте', homework: 'Тапсырмалар', progress: 'Үлгерім', payments: 'Төлем', coins: 'Коиндер', chats: 'Чаттар', profile: 'Профиль', more: 'Тағы', games: 'Ойындар' },
     child: 'Бала',
     debt: 'Қарыз бар',
     myStudy: 'Менің оқуым',

@@ -44,6 +44,8 @@ const portalRoutes: RouteRecordRaw[] = [
   portal('homework', 'portal-homework', 'portal.nav.homework', () => import('@/pages/portal/PortalHomework.vue')),
   portal('progress', 'portal-progress', 'portal.nav.progress', () => import('@/pages/portal/PortalProgress.vue')),
   portal('payments', 'portal-payments', 'portal.nav.payments', () => import('@/pages/portal/PortalPayments.vue')),
+  portal('games', 'portal-games', 'nv.gm.title', () => import('@/pages/portal/PortalGames.vue')),
+  portal('quiz/:id(\\d+)', 'portal-quiz', 'nv.qz.playTitle', () => import('@/pages/portal/PortalQuiz.vue')),
   portal('coins', 'portal-coins', 'portal.nav.coins', () => import('@/pages/portal/PortalCoins.vue')),
   { path: 'shop', redirect: '/portal/coins' },
   { path: 'children/:id(\\d+)', redirect: (to) => ({ path: '/portal', query: { child: String(to.params.id) } }) },

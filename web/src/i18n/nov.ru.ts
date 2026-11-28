@@ -1,6 +1,27 @@
 /** Requests of 14.11: leave via the methodist, book out of a payment, pay breakdown, finance by dates. */
 export default {
   nv: {
+    gm: {
+      title: 'Игры', today: 'Сегодня за игры', todayN: '{n} из {of} коинов', again: 'Играть ещё', toList: 'К списку игр', check: 'Проверить',
+      won: 'Отлично!', lost: 'Попробуй ещё раз', capReached: 'Коины за сегодня уже собраны', right: 'верно', time: 'время', coinsToday: 'коинов сегодня',
+      translate: 'Перевод · {n} из {of}', tries: 'Слово дня · попыток: {n}', dailyDone: 'Слово дня', found: 'Найдено', of: 'из', topic: 'Тема',
+      searchHow: 'Нажми на первую и на последнюю букву слова',
+      g: { scramble: 'Собери слово', pairs: 'Найди пару', search: 'Поиск слов', daily: 'Слово дня' },
+      d: { scramble: 'Сложи слово из букв', pairs: 'Слово и перевод', search: 'Найди слова в сетке', daily: 'Одна загадка в день' },
+    },
+    qz: {
+      joinTitle: 'Квиз с группой', code: 'Код игры', join: 'Войти', gone: 'Игра не найдена', playTitle: 'Квиз', youIn: 'Ты в игре. Ждём начала.',
+      playersN: 'Игроков: {n}', sent: 'Ответ принят', wrong: 'Неверно', noAnswer: 'Нет ответа', place: 'Место {n} из {of}', yourPlace: '{n} место',
+      scoreRight: '{s} очков · верно {r} из {of}',
+      new: 'Новый квиз', mine: 'Квизы школы', none: 'Своих квизов пока нет', ready: 'Готовые наборы', history: 'Мои игры', start: 'Запустить', copy: 'Взять и изменить',
+      questionsN: 'вопросов: {n}', editTitle: 'Квиз', title: 'Название', topic: 'Тема', question: 'Вопрос', option: 'Вариант', correct: 'Правильный ответ',
+      seconds: 'Время на ответ', sec: 'сек', addQuestion: 'Добавить вопрос', fromExcel: 'Вставить из Excel', pasteAdd: 'Добавить вопросы',
+      pasteHow: 'Столбцы: вопрос, варианты ответа, номер правильного', pasteNone: 'Не нашлось ни одного вопроса', needTitle: 'Нужны название и хотя бы один вопрос',
+      removeQ: 'Удалить квиз «{t}»?', st: { lobby: 'Ждёт игроков', question: 'Идёт', reveal: 'Идёт', finished: 'Закончена' },
+      enterCode: 'Код игры', where: 'Ученики вводят код в кабинете: Игры → Квиз с группой', waiting: 'Ждём игроков…', begin: 'Начать · игроков: {n}',
+      answeredN: 'Ответили: {n} из {of}', showAnswer: 'Показать ответ', nextQ: 'Следующий вопрос', results: 'Итоги', stop: 'Завершить',
+      winners: 'Победители', rightN: 'верно {n} из {of}', toQuizzes: 'К квизам',
+    },
     ads: { sub: 'Facebook и Instagram: расход и результат', sync: 'Обновить', synced: 'Данные обновлены', at: 'обновлено {d}', off: 'Реклама не подключена', offText: 'Ключ доступа вводится на сервере.', spend: 'Расход', impressions: 'Показы', reach: 'Охват', clicks: 'Клики', cpc: 'цена клика', leads: 'Лиды из Instagram и WhatsApp', paid: 'Из них оплатили', per: 'цена одного', campaigns: 'По кампаниям', campaign: 'Кампания', results: 'Заявки и переписки', none: 'За эти дни рекламы не было', byDay: 'По дням' },
     rep: { managers: "По менеджерам", teachers: "По учителям", manager: "Менеджер", teacher: "Учитель", allManagers: "Все менеджеры", allTeachers: "Все учителя", empty: "За эти дни данных нет", total: "Итого", c: { new: "Новые лиды", worked: "Отработано лидов", actions: "Звонки и заметки", trial_booked: "Записал на пробный", trial_done: "Пришли на пробный", paid: "Оплатили", lost: "Отказы", conversion: "Конверсия", returned: "Вернул учеников", tasks_done: "Задач выполнено", tasks_overdue: "Просрочено задач", sales: "Продаж", sales_sum: "Сумма продаж", bonus: "Бонусы", planned: "Уроков по расписанию", held: "Проведено", held_pct: "Проведено, %", not_marked: "Не отмечено", cancelled: "Отменено", subs: "Замены за других", plan_pct: "По плану уровня", attendance_pct: "Посещаемость", pay_lessons: "За уроки", pay_other: "Бонусы", pay_total: "Заработал всего" } },
     exportXlsx: 'Экспорт',

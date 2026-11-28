@@ -59,6 +59,7 @@ export const NAV: NavItem[] = [
   { key: 'complaints', path: '/complaints', icon: 'flag', perm: 'complaints.view', group: 'main', under: 'tasks', route: '/complaints/:id(\\d+)?', page: () => import('@/pages/complaints/ComplaintsPage.vue') },
   { key: 'training', path: '/training', icon: 'learning-base', perm: 'training.view', group: 'main', page: () => import('@/pages/training/TrainingPage.vue') },
   { key: 'tests', path: '/tests', icon: 'tests', perm: 'tests.view', group: 'main', page: () => import('@/pages/tests/TestsPage.vue') },
+  { key: 'quiz', path: '/quiz', icon: 'trophy', group: 'main', page: () => import('@/pages/quiz/QuizPage.vue') },
   { key: 'forms', path: '/forms', icon: 'star', perm: 'students.archive', group: 'main', page: () => import('@/pages/forms/FormsPage.vue') },
   { key: 'roles', path: '/settings/roles', icon: 'key', perm: 'roles.view', group: 'settings', page: () => import('@/pages/settings/RolesPage.vue') },
   { key: 'staff', path: '/settings/staff', icon: 'teachers', perm: 'staff.view', group: 'settings', page: () => import('@/pages/settings/StaffPage.vue') },
@@ -77,6 +78,7 @@ export const NAV: NavItem[] = [
 
 /** Detail pages: not in the menu, highlighted under their parent item. */
 export const DETAIL_ROUTES: { name: string; path: string; parent?: string; perm?: string; title?: string; page: () => Promise<unknown> }[] = [
+  { name: 'quiz-game', path: '/quiz/games/:id(\\d+)', parent: 'quiz', page: () => import('@/pages/quiz/QuizHostPage.vue') },
   { name: 'student', path: '/students/:id(\\d+)', parent: 'students', perm: 'students.view', page: () => import('@/pages/students/StudentPage.vue') },
   { name: 'import', path: '/students/import', parent: 'students', perm: 'students.create', page: () => import('@/pages/students/ImportPage.vue') },
   {

@@ -27,6 +27,7 @@ const TABS = [
   { name: 'portal-home', path: '/portal', icon: 'home', key: 'home' },
   { name: 'portal-schedule', path: '/portal/schedule', icon: 'cal', key: 'schedule' },
   { name: 'portal-homework', path: '/portal/homework', icon: 'homework', key: 'homework' },
+  { name: 'portal-games', path: '/portal/games', icon: 'trophy', key: 'games' },
   { name: 'portal-progress', path: '/portal/progress', icon: 'progress', key: 'progress', wide: true },
   { name: 'portal-payments', path: '/portal/payments', icon: 'wallet', key: 'payments', wide: true },
   { name: 'portal-coins', path: '/portal/coins', icon: 'coin', key: 'coins', wide: true },
@@ -86,7 +87,7 @@ watch(() => route.name, (n) => n === 'portal-home' && portal.me && portal.load()
     </div>
 
     <nav class="p-tabs" :aria-label="t('nav.menu')">
-      <RouterLink v-for="tb in TABS" :key="tb.name" :to="tb.path" :class="{ on: active === tb.name || (tb.name === 'portal-profile' && ['portal-feedback', 'portal-rules', 'portal-roadmap'].includes(active)), wide: tb.wide }" :aria-current="active === tb.name ? 'page' : undefined">
+      <RouterLink v-for="tb in TABS" :key="tb.name" :to="tb.path" :class="{ on: active === tb.name || (tb.name === 'portal-games' && active === 'portal-quiz') || (tb.name === 'portal-profile' && ['portal-feedback', 'portal-rules', 'portal-roadmap'].includes(active)), wide: tb.wide }" :aria-current="active === tb.name ? 'page' : undefined">
         <UiIcon :name="tb.icon" :size="24" /><span class="t">{{ t(`portal.nav.${tb.key}`) }}</span>
         <span v-if="tb.counter && counters.get(tb.counter)" class="cnt">{{ counters.get(tb.counter) }}</span>
       </RouterLink>

@@ -39,6 +39,7 @@ from app.models.learning import (
 )
 from app.models.org import Branch, Level, PlanItem, Room
 from app.models.payroll import Accrual, PayrollPeriod, RateSetting, StaffDay, StaffPayout
+from app.models.games import GameRound, Quiz, QuizAnswer, QuizGame, QuizPlayer, QuizQuestion
 from app.models.store import Book, BookMovement, BookStock, CoinEntry, ShopItem, ShopOrder
 from app.models.work import DailyReport, StaffCheckin, StaffProfile, Task, TaskAssignee, TaskComment
 

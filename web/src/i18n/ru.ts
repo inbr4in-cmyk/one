@@ -57,6 +57,7 @@ const ru = {
     sec: { student: 'Студент', money: 'Финансы' },
     reports: 'Отчёты',
     ads: 'Реклама',
+    quiz: 'Квизы',
     materials: 'Материалы',
     menu: 'Меню',
     settings: 'Настройки',

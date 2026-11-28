@@ -58,6 +58,7 @@ const kk: Messages = {
     sec: { student: 'Студент', money: 'Қаржы' },
     reports: 'Есептер',
     ads: 'Жарнама',
+    quiz: 'Квиздер',
     materials: 'Материалдар',
     menu: 'Мәзір',
     settings: 'Баптаулар',

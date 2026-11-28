@@ -1,5 +1,26 @@
 export default {
   nv: {
+    gm: {
+      title: 'Ойындар', today: 'Бүгін ойындар үшін', todayN: '{of} коиннің {n}-і', again: 'Тағы ойнау', toList: 'Ойындар тізімі', check: 'Тексеру',
+      won: 'Тамаша!', lost: 'Тағы байқап көр', capReached: 'Бүгінгі коиндер жиналды', right: 'дұрыс', time: 'уақыт', coinsToday: 'бүгінгі коин',
+      translate: 'Аударма · {of}-тен {n}', tries: 'Күн сөзі · мүмкіндік: {n}', dailyDone: 'Күн сөзі', found: 'Табылды', of: '/', topic: 'Тақырып',
+      searchHow: 'Сөздің бірінші және соңғы әрпін бас',
+      g: { scramble: 'Сөзді құра', pairs: 'Жұбын тап', search: 'Сөз іздеу', daily: 'Күн сөзі' },
+      d: { scramble: 'Әріптерден сөз құра', pairs: 'Сөз және аудармасы', search: 'Тордан сөздерді тап', daily: 'Күніне бір жұмбақ' },
+    },
+    qz: {
+      joinTitle: 'Топпен квиз', code: 'Ойын коды', join: 'Кіру', gone: 'Ойын табылмады', playTitle: 'Квиз', youIn: 'Сен ойындасың. Басталуын күтеміз.',
+      playersN: 'Ойыншылар: {n}', sent: 'Жауап қабылданды', wrong: 'Қате', noAnswer: 'Жауап жоқ', place: '{of} ішінде {n}-орын', yourPlace: '{n}-орын',
+      scoreRight: '{s} ұпай · дұрыс {r} / {of}',
+      new: 'Жаңа квиз', mine: 'Мектеп квиздері', none: 'Әзірге квиз жоқ', ready: 'Дайын жинақтар', history: 'Менің ойындарым', start: 'Бастау', copy: 'Алып, өзгерту',
+      questionsN: 'сұрақ: {n}', editTitle: 'Квиз', title: 'Атауы', topic: 'Тақырып', question: 'Сұрақ', option: 'Нұсқа', correct: 'Дұрыс жауап',
+      seconds: 'Жауап уақыты', sec: 'сек', addQuestion: 'Сұрақ қосу', fromExcel: 'Excel-ден қою', pasteAdd: 'Сұрақтарды қосу',
+      pasteHow: 'Бағандар: сұрақ, жауап нұсқалары, дұрысының нөмірі', pasteNone: 'Бірде-бір сұрақ табылмады', needTitle: 'Атауы мен кемінде бір сұрақ керек',
+      removeQ: '«{t}» квизін жою керек пе?', st: { lobby: 'Ойыншыларды күтуде', question: 'Жүріп жатыр', reveal: 'Жүріп жатыр', finished: 'Аяқталды' },
+      enterCode: 'Ойын коды', where: 'Оқушылар кодты кабинетте енгізеді: Ойындар → Топпен квиз', waiting: 'Ойыншыларды күтеміз…', begin: 'Бастау · ойыншы: {n}',
+      answeredN: 'Жауап берді: {n} / {of}', showAnswer: 'Жауапты көрсету', nextQ: 'Келесі сұрақ', results: 'Қорытынды', stop: 'Аяқтау',
+      winners: 'Жеңімпаздар', rightN: 'дұрыс {n} / {of}', toQuizzes: 'Квиздерге',
+    },
     ads: { sub: 'Facebook және Instagram: шығын мен нәтиже', sync: 'Жаңарту', synced: 'Деректер жаңартылды', at: 'жаңартылды {d}', off: 'Жарнама қосылмаған', offText: 'Кіру кілті серверде енгізіледі.', spend: 'Шығын', impressions: 'Көрсетілім', reach: 'Қамту', clicks: 'Басу', cpc: 'басу бағасы', leads: 'Instagram мен WhatsApp лидтері', paid: 'Оның ішінде төледі', per: 'біреуінің бағасы', campaigns: 'Науқандар бойынша', campaign: 'Науқан', results: 'Өтінім мен хат алмасу', none: 'Бұл күндері жарнама болмаған', byDay: 'Күндер бойынша' },
     rep: { managers: "Менеджерлер бойынша", teachers: "Мұғалімдер бойынша", manager: "Менеджер", teacher: "Мұғалім", allManagers: "Барлық менеджерлер", allTeachers: "Барлық мұғалімдер", empty: "Бұл күндерде дерек жоқ", total: "Барлығы", c: { new: "Жаңа лидтер", worked: "Өңделген лидтер", actions: "Қоңыраулар мен жазбалар", trial_booked: "Сынаққа жазды", trial_done: "Сынаққа келді", paid: "Төледі", lost: "Бас тартты", conversion: "Конверсия", returned: "Қайтарған оқушылар", tasks_done: "Орындалған тапсырма", tasks_overdue: "Мерзімі өткен", sales: "Сатылым", sales_sum: "Сатылым сомасы", bonus: "Бонустар", planned: "Кесте бойынша сабақ", held: "Өткізілді", held_pct: "Өткізілді, %", not_marked: "Белгіленбеген", cancelled: "Болмады", subs: "Алмастырған", plan_pct: "Деңгей жоспары бойынша", attendance_pct: "Қатысу", pay_lessons: "Сабақтар үшін", pay_other: "Бонустар", pay_total: "Барлық табыс" } },
     exportXlsx: 'Экспорт',
