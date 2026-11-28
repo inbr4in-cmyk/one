@@ -16,6 +16,7 @@ class LeadSource:
     REFERRAL = "referral"
     RETURN = "return"  # former student back in the «Возврат» funnel
     WALK_IN = "walk_in"  # came to the reception
+    CALL = "call"  # an incoming phone call (Binotel)
     IMPORT = "import"
     ALL = (SALES, QR, SITE, INSTAGRAM, WHATSAPP, REFERRAL, RETURN, WALK_IN, IMPORT)
 
@@ -175,3 +176,23 @@ class AdInsight(IdMixin, Base):
     link_clicks: Mapped[Int]
     results: Mapped[Int]  # leads and conversations started, as Meta counts them
     synced_at: Mapped[DT]
+
+
+class PhoneCall(IdMixin, Base):
+    """A call read from the Binotel telephony (owner, 28.11.2026). One row per call, so a call is never taken twice."""
+
+    __tablename__ = "phone_calls"
+
+    external_id: Mapped[str] = mapped_column(String(64), unique=True)  # Binotel generalCallID
+    started_at: Mapped[DT]
+    incoming: Mapped[bool] = mapped_column(Boolean, default=True)
+    phone: Mapped[str] = mapped_column(String(32), default="")  # the client's number, +7…
+    line: Mapped[StrN]  # the school's number that was called
+    internal: Mapped[StrN]  # the employee's internal number
+    employee: Mapped[StrN]
+    disposition: Mapped[str] = mapped_column(String(32), default="")
+    answered: Mapped[bool] = mapped_column(Boolean, default=False)
+    waitsec: Mapped[Int]
+    billsec: Mapped[Int]
+    lead_id: Mapped[int | None] = fk("leads.id", nullable=True)
+    student_id: Mapped[int | None] = fk("students.id", nullable=True)

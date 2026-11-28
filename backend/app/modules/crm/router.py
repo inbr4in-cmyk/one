@@ -895,10 +895,10 @@ async def analytics(db: DB, actor: Actor = require("crm", "view"), date_from: da
 BUILTIN_SOURCES = {
     LeadSource.INSTAGRAM: "Instagram", LeadSource.WHATSAPP: "WhatsApp", LeadSource.QR: "QR-тест", LeadSource.SITE: "Сайт",
     LeadSource.REFERRAL: "Рекомендация", LeadSource.WALK_IN: "Пришёл сам", LeadSource.SALES: "Звонок / офис",
-    LeadSource.RETURN: "Возврат", LeadSource.IMPORT: "Импорт из таблицы",
+    LeadSource.RETURN: "Возврат", LeadSource.IMPORT: "Импорт из таблицы", LeadSource.CALL: "Звонок (Binotel)",
 }
 # Set by the system itself: renamable, never hidden from lists.
-SYSTEM_SOURCES = {LeadSource.INSTAGRAM, LeadSource.WHATSAPP, LeadSource.QR, LeadSource.RETURN, LeadSource.IMPORT}
+SYSTEM_SOURCES = {LeadSource.INSTAGRAM, LeadSource.WHATSAPP, LeadSource.QR, LeadSource.RETURN, LeadSource.IMPORT, LeadSource.CALL}
 SOURCES_KEY = "lead_sources"
 
 

@@ -743,3 +743,54 @@ async def test_ads_statistics_are_read_from_meta_and_joined_with_crm(client, db,
     monkeypatch.setattr(meta, "ads_insights", refused)
     r = await client.post("/api/ads/sync", headers=owner_h)
     assert r.status_code == 400 and "ads_read" in r.json()["detail"]
+
+
+async def test_binotel_incoming_calls_become_leads_without_doubles(client, db, owner_h, monkeypatch):
+    """Owner, 28.11.2026: a call from an unknown number → a lead; from a known lead → its history; from a student → no lead."""
+    from app.models import Lead, LeadEvent, PhoneCall
+    from app.services import binotel
+    from app.services.clock import now
+    from tests.conftest import branch_id
+    from tests.test_core_learning import _student
+
+    assert (await binotel.sync(db))["ok"] is False  # no keys: nothing is asked
+    bid = await branch_id(db, "Север")
+    await _student(db, client, owner_h, bid, "Ученик Звонит", "+77051119901")
+    old = (await client.post("/api/crm/leads", headers=owner_h, json={"full_name": "Лид Звонит", "phone": "+77051119902",
+                                                                    "source": "walk_in", "branch_id": bid})).json()
+    ts = int(now().timestamp()) - 120
+    rows = {
+        "1": {"generalCallID": "1", "startTime": str(ts), "callType": "0", "externalNumber": "87051119900", "internalNumber": "901",
+              "disposition": "ANSWER", "waitsec": "5", "billsec": "135", "employeeData": {"name": "Айгерим"}, "pbxNumberData": {"number": "0725300000"}},
+        "2": {"generalCallID": "2", "startTime": str(ts + 10), "callType": "0", "externalNumber": "7051119902", "disposition": "NOANSWER", "billsec": "0"},
+        "3": {"generalCallID": "3", "startTime": str(ts + 20), "callType": "0", "externalNumber": "+7 705 111 99 01", "disposition": "ANSWER", "billsec": "30"},
+        "4": {"generalCallID": "4", "startTime": str(ts + 30), "callType": "0", "externalNumber": "87051119900", "disposition": "ONLINE"},
+        "5": {"generalCallID": "5", "startTime": str(ts + 40), "callType": "1", "externalNumber": "87051119955", "disposition": "ANSWER"},
+        "6": {"generalCallID": "6", "startTime": str(ts + 50), "callType": "0", "externalNumber": "87051119900", "disposition": "CANCEL"},
+    }
+    asked = []
+
+    async def fake(since):
+        asked.append(since)
+        return list(rows.values())
+
+    monkeypatch.setattr(binotel, "ready", lambda: True)
+    monkeypatch.setattr(binotel, "incoming_since", fake)
+    n_leads = len(list(await db.scalars(select(Lead))))
+    out = await binotel.sync(db)
+    assert out == {"ok": True, "read": 6, "taken": 4, "leads": 1}
+    assert (await binotel.sync(db))["taken"] == 0  # the same calls again: nothing twice
+    assert len(list(await db.scalars(select(Lead)))) == n_leads + 1
+    new = await db.scalar(select(Lead).where(Lead.phone == "+77051119900"))
+    assert new.source == "call" and new.branch_id is None and new.full_name == "Звонок +77051119900"
+    texts = [e.text for e in await db.scalars(select(LeadEvent).where(LeadEvent.lead_id == new.id).order_by(LeadEvent.id))]
+    assert "Входящий звонок: разговор 2:15, принял(а) Айгерим" in texts and texts.count("Пропущенный звонок") == 1
+    missed = await db.scalar(select(LeadEvent).where(LeadEvent.lead_id == old["id"], LeadEvent.text == "Пропущенный звонок"))
+    assert missed is not None and missed.kind == "note" and "result" not in missed.meta
+    calls = {c.external_id: c for c in await db.scalars(select(PhoneCall))}
+    assert set(calls) == {"1", "2", "3", "6"} and calls["3"].student_id is not None and calls["3"].lead_id is None
+    assert calls["2"].lead_id == old["id"] and calls["1"].answered and not calls["6"].answered
+    rows["4"]["disposition"], rows["4"]["billsec"] = "ANSWER", "60"  # the call that was going on is over now
+    assert (await binotel.sync(db))["taken"] == 1 and asked[-1] <= ts
+    srcs = {x["code"]: x for x in (await client.get("/api/crm/sources", headers=owner_h)).json()}
+    assert srcs["call"]["name"] == "Звонок (Binotel)" and srcs["call"]["system"]

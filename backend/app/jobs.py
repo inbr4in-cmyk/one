@@ -263,6 +263,18 @@ async def birthdays(db: AsyncSession) -> int:
     return sent
 
 
+async def binotel_sync(db: AsyncSession) -> dict:
+    """Incoming calls of the Binotel telephony. A refusal of Binotel never stops the other jobs."""
+    from app.services import binotel
+
+    try:
+        return await binotel.sync(db)
+    except RuntimeError as e:
+        await db.rollback()
+        log.warning("binotel sync refused: %s", e)
+        return {"ok": False, "reason": str(e)[:200]}
+
+
 async def minutely(db: AsyncSession) -> dict:
     out = {"attendance": await attendance_reminders(db), "stale_leads": await stale_leads(db),
            "overdue_tasks": await overdue_tasks(db), "lead_control": await lead_control(db), "complaints": await complaint_deadlines(db),
@@ -270,6 +282,7 @@ async def minutely(db: AsyncSession) -> dict:
     await db.commit()
     out["wa_retried"] = await retry_failed(db)
     await db.commit()
+    out["calls"] = await binotel_sync(db)
     return out
 
 
@@ -570,7 +583,7 @@ if __name__ == "__main__":
     else:
         print(asyncio.run(_run({"minutely": minutely, "nightly": nightly, "leave-followups": leave_followups,
                                  "close-left-members": close_left_members,
-                                 "instagram-names": instagram_names, "ads-sync": ads_sync, "birthdays": birthdays,
+                                 "instagram-names": instagram_names, "ads-sync": ads_sync, "binotel-sync": binotel_sync, "birthdays": birthdays,
                                  "test-bpt2": lambda db: __import__("app.services.test_data", fromlist=["seed_bpt2"]).seed_bpt2(db),
                                  "plan-seed": lambda db: __import__("app.services.plan", fromlist=["seed"]).seed(db),
                                  "lesson-duplicates-preview-old": lambda db: _dupes(db, "old", False),

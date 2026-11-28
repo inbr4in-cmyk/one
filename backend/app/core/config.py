@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     # Facebook / Instagram ads statistics (read only, permission ads_read): the token and the ad account id «act_…».
     ads_access_token: str = ""
     ads_account_id: str = ""
+    # Binotel telephony (REST API 4.0): incoming calls are read every minute and become leads.
+    binotel_key: str = ""
+    binotel_secret: str = ""
     # Approved WhatsApp Authentication template for login codes (Meta name). Empty = plain text (24 h window only).
     wa_otp_template: str = ""
     # TESTING ONLY: while WhatsApp is not connected, students and parents sign in with this fixed 6-digit code

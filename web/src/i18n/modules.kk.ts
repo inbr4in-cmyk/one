@@ -522,6 +522,7 @@ const modules: typeof ru = {
       sales: 'Қоңырау / кеңсе',
       qr: 'QR-тест',
       walk_in: 'Өзі келді',
+      call: 'Қоңырау (Binotel)',
       import: 'Кестеден импорт',
       site: 'Сайт',
       instagram: 'Instagram',

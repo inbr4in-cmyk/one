@@ -521,6 +521,7 @@ const modules = {
       sales: 'Звонок / офис',
       qr: 'QR-тест',
       walk_in: 'Пришёл сам',
+      call: 'Звонок (Binotel)',
       import: 'Импорт из таблицы',
       site: 'Сайт',
       instagram: 'Instagram',
