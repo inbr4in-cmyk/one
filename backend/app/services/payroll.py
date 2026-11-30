@@ -115,6 +115,8 @@ def teacher_lesson_pay(n: int, base: int, extra: int, threshold: int) -> int:
     return base + extra * max(0, n - threshold)
 
 
+TRIAL_UNPAID_FROM = date(2026, 11, 1)  # owner, 30.11.2026: a trial visitor brings the teacher nothing from this day
+DUO_RATE = 2000  # owner, 30.11.2026: a duo lesson pays 2000 from 01.11.2026 (it was 2500)
 NOSHOW_SHARE = 0.5
 NOSHOW_TEXT = "ученик не пришёл, урок списан"
 
@@ -146,14 +148,16 @@ async def accrue_lesson(db: AsyncSession, *, teacher_id: int, lesson_id: int, n:
         extra = await rate(db, "teacher_extra_per_student", on)
         threshold = await rate(db, "teacher_extra_threshold", on)
         amount = teacher_lesson_pay(n, base, extra, threshold)
-    nobody = noshow = False
+    nobody = noshow = trial_lesson = False
     if kind in ("individual", "duo"):
         # An individual (or duo) lesson nobody came to — the student asked off or did not show up — is not paid,
-        # in a room with its own rate too. A trial visitor counts as someone who came.
+        # in a room with its own rate too. A trial visitor counted as someone who came until 01.11.2026; since then
+        # a lesson only a trial visitor came to is not paid either.
         from app.models import Attendance
         from app.models.learning import AttendanceStatus
         came = await db.scalar(select(func.count()).select_from(Attendance).where(
-            Attendance.lesson_id == lesson_id, Attendance.status.in_((AttendanceStatus.PRESENT, AttendanceStatus.LATE))))
+            Attendance.lesson_id == lesson_id, Attendance.status.in_((AttendanceStatus.PRESENT, AttendanceStatus.LATE)),
+            *([Attendance.student_id.is_not(None)] if on >= TRIAL_UNPAID_FROM else [])))
         if not came:
             full, amount, nobody = amount, 0, True
             # Owner's rule from 01.11.2026: an individual lesson the student missed and lost from the balance
@@ -163,9 +167,11 @@ async def accrue_lesson(db: AsyncSession, *, teacher_id: int, lesson_id: int, n:
             if kind == "individual" and on >= date(2026, 11, 1) and await db.scalar(select(Attendance.id).where(
                     Attendance.lesson_id == lesson_id, Attendance.charged.is_(True)).limit(1)):
                 amount, noshow = round(full * NOSHOW_SHARE), True
+    if on >= TRIAL_UNPAID_FROM and await db.scalar(select(Lesson.is_trial).where(Lesson.id == lesson_id)):
+        amount, noshow, trial_lesson = 0, False, True  # a trial lesson is not paid to the teacher (owner, 30.11.2026)
     if not await on_rates(db, teacher_id):
         amount = 0  # оклад only: the lesson is recorded, the pay is in the salary
-    desc = f"Урок {group_name} {on.strftime('%d.%m')}: " + (NOSHOW_TEXT if noshow else "ученик не пришёл, без оплаты" if nobody else f"{n} уч.")
+    desc = f"Урок {group_name} {on.strftime('%d.%m')}: " + (NOSHOW_TEXT if noshow else "пробный урок, без оплаты" if trial_lesson else "ученик не пришёл, без оплаты" if nobody else f"{n} уч.")
     existing = await db.scalar(select(Accrual).where(Accrual.kind == "lesson", Accrual.ref_type == "lesson",
                                                      Accrual.ref_id == lesson_id))
     if existing is None:
@@ -245,5 +251,32 @@ async def recalc_absent(db: AsyncSession, commit: bool) -> dict:
         select(Accrual).join(Lesson, Lesson.id == Accrual.ref_id).join(Group, Group.id == Lesson.group_id)
         .where(Accrual.kind == "lesson", Accrual.ref_type == "lesson", Accrual.amount > 0, Group.kind.in_(("individual", "duo")),
                Lesson.is_support.is_(False), Lesson.starts_at >= at_local(date(2026, 11, 1), time(0)), marked, ~came)
+        .order_by(Accrual.id)))
+    return await recalc_noshow(db, commit, rows)
+
+
+async def recalc_trial_duo(db: AsyncSession, commit: bool) -> dict:
+    """One-off (owner, 30.11.2026), lessons since 01.11: a trial visitor no longer adds to the teacher's pay and a duo
+    lesson pays 2000. The duo rate is set from 01.11, then every duo lesson and every lesson a trial visitor came to is
+    counted again by the current rule. Preview changes nothing (the rate too)."""
+    from datetime import time
+
+    from app.models import Attendance, Group, RateSetting
+    from app.models.learning import AttendanceStatus
+    from app.services.clock import at_local
+
+    key = "teacher_duo_lesson"
+    for r in await db.scalars(select(RateSetting).where(RateSetting.key == key, RateSetting.effective_from >= TRIAL_UNPAID_FROM)):
+        r.value = DUO_RATE
+    await db.flush()
+    if await rate(db, key, TRIAL_UNPAID_FROM) != DUO_RATE:
+        db.add(RateSetting(key=key, value=DUO_RATE, effective_from=TRIAL_UNPAID_FROM))
+        await db.flush()
+    trial = select(Attendance.id).where(Attendance.lesson_id == Lesson.id, Attendance.student_id.is_(None),
+                                        Attendance.status.in_((AttendanceStatus.PRESENT, AttendanceStatus.LATE))).exists()
+    rows = list(await db.scalars(
+        select(Accrual).join(Lesson, Lesson.id == Accrual.ref_id).outerjoin(Group, Group.id == Lesson.group_id)
+        .where(Accrual.kind == "lesson", Accrual.ref_type == "lesson", Accrual.amount > 0, Lesson.is_support.is_(False),
+               Lesson.starts_at >= at_local(TRIAL_UNPAID_FROM, time(0)), (Group.kind == "duo") | trial | Lesson.is_trial.is_(True))
         .order_by(Accrual.id)))
     return await recalc_noshow(db, commit, rows)

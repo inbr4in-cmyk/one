@@ -596,6 +596,8 @@ if __name__ == "__main__":
                                  "left-to-funnel-fix": lambda db: retention.left_to_funnel(db, True),
                                  "noshow-pay-preview": lambda db: __import__("app.services.payroll", fromlist=["recalc_noshow"]).recalc_noshow(db, False),
                                  "noshow-pay-fix": lambda db: __import__("app.services.payroll", fromlist=["recalc_noshow"]).recalc_noshow(db, True),
+                                 "trial-duo-pay-preview": lambda db: __import__("app.services.payroll", fromlist=["recalc_trial_duo"]).recalc_trial_duo(db, False),
+                                 "trial-duo-pay-fix": lambda db: __import__("app.services.payroll", fromlist=["recalc_trial_duo"]).recalc_trial_duo(db, True),
                                  "absent-pay-preview": lambda db: __import__("app.services.payroll", fromlist=["recalc_absent"]).recalc_absent(db, False),
                                  "absent-pay-fix": lambda db: __import__("app.services.payroll", fromlist=["recalc_absent"]).recalc_absent(db, True),
                                  "book-lessons-preview": lambda db: bookpay.restore_lessons(db, commit=False),

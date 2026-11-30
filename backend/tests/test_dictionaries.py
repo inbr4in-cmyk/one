@@ -77,7 +77,7 @@ async def test_duo_group_capacity_kind_filter_and_teacher_rate(db, client, owner
                           json={"marks": [{"student_id": s["id"], "status": "present"}]})
     assert r.status_code == 200, r.text
     acc = await db.scalar(select(Accrual).where(Accrual.ref_type == "lesson", Accrual.ref_id == lesson.id))
-    assert acc.amount == 2500
+    assert acc.amount == 2000
 
 
 async def test_contract_number_unique(db, client, owner_h):

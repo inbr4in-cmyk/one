@@ -971,7 +971,7 @@ async def substitute(lesson_id: int, body: SubstituteIn, db: DB, actor: Actor = 
     if lesson.attendance_marked_at is not None:
         # Already held and paid: the pay moves to the teacher who actually taught it.
         group = await db.get(Group, lesson.group_id) if lesson.group_id else None
-        trial_counts = bool(await setting(db, "trial_counts_in_n"))
+        trial_counts = await trial_counts_in_n(db, lesson)
         n = sum(1 for x in await db.scalars(select(Attendance).where(Attendance.lesson_id == lesson.id))
                 if x.status in (AttendanceStatus.PRESENT, AttendanceStatus.LATE) and (x.student_id or trial_counts))
         await accrue_lesson(db, teacher_id=lesson.actual_teacher_id or lesson.teacher_id, lesson_id=lesson.id, n=n,
@@ -1137,10 +1137,16 @@ async def _two_absences(db: DB, s: Student, lesson: Lesson, group: Group | None,
         actor_id, who=sorted(set(await retention.methodists(db, s.branch_id)) | set(await retention.branch_admins(db, s.branch_id))))
 
 
+async def trial_counts_in_n(db, lesson: Lesson) -> bool:
+    """Owner, 30.11.2026: from 01.11.2026 a trial visitor never adds to the teacher's pay, whatever the setting says."""
+    from app.services.payroll import TRIAL_UNPAID_FROM
+    return local(lesson.starts_at).date() < TRIAL_UNPAID_FROM and bool(await setting(db, "trial_counts_in_n"))
+
+
 async def accrue_for_lesson(db, lesson: Lesson, actor_id: int | None) -> int:
     """Teacher pay of a held lesson from its marks. N = present + late (+ trial visitors if configured)."""
     group = await db.get(Group, lesson.group_id) if lesson.group_id else None
-    trial_counts = bool(await setting(db, "trial_counts_in_n"))
+    trial_counts = await trial_counts_in_n(db, lesson)
     n = sum(1 for x in await db.scalars(select(Attendance).where(Attendance.lesson_id == lesson.id))
             if x.status in (AttendanceStatus.PRESENT, AttendanceStatus.LATE) and (x.student_id or trial_counts))
     await accrue_lesson(db, teacher_id=lesson.actual_teacher_id or lesson.teacher_id, lesson_id=lesson.id, n=n,
@@ -1167,7 +1173,7 @@ async def mark(lesson_id: int, body: MarksIn, db: DB, actor: Actor = require("at
         raise bad_request("Укажите причину исправления")
     charge_absent = bool(await setting(db, "charge_unexcused_absence"))
     charge_late = bool(await setting(db, "charge_late"))
-    trial_counts = bool(await setting(db, "trial_counts_in_n"))
+    trial_counts = await trial_counts_in_n(db, lesson)
     group = await db.get(Group, lesson.group_id) if lesson.group_id else None
     loc = local(lesson.starts_at)
     if lesson.group_id and lesson.attendance_marked_at is None and lesson.rule_id and not lesson.moved_from_id and not lesson.is_support:

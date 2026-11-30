@@ -889,3 +889,45 @@ async def test_binotel_incoming_calls_become_leads_without_doubles(client, db, o
 
     monkeypatch.setattr(binotel, "outgoing_since", refused)
     assert (await binotel.sync(db))["ok"] is True  # incoming calls go on even if the outgoing list is refused
+
+
+async def test_trial_visitor_brings_the_teacher_nothing_and_duo_pays_2000_with_recalc(client, db, owner_h):
+    """Owner, 30.11.2026: no teacher pay for trial lessons or trial visitors, duo lesson 2000; lessons since 01.11 are counted again."""
+    from app.models import Accrual, Lesson, RateSetting
+    from app.services.payroll import TRIAL_UNPAID_FROM, recalc_trial_duo
+    from app.services.values import rate
+    from tests.conftest import branch_id
+
+    assert await rate(db, "teacher_duo_lesson", TRIAL_UNPAID_FROM) == 2000
+    bid = await branch_id(db, "Янги шахар")
+    teacher = await make_staff(db, "teacher", ["Янги шахар"], "+77052228100", "Пробный Учитель")
+    from app.models import Room
+    room = await db.scalar(select(Room).where(Room.branch_id == bid).order_by(Room.id))
+    from tests.test_core_learning import _lesson_now, _student
+    from tests.conftest import level_id
+    g = (await client.post("/api/groups", headers=owner_h, json={"name": "Дуэт П", "branch_id": bid, "level_id": await level_id(db, "ELE"),
+                                                                "teacher_id": teacher.id, "room_id": room.id, "kind": "duo"})).json()
+    s = await _student(db, client, owner_h, bid, "Дуэт Ученик", "+77052228101")
+    await client.post(f"/api/groups/{g['id']}/members", headers=owner_h, json={"student_id": s["id"]})
+    lesson = await _lesson_now(db, g, teacher, room)
+    r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=owner_h, json={"marks": [{"student_id": s["id"], "status": "present"}], "reason": "позже"})
+    assert r.status_code == 200, r.text
+    a = await db.scalar(select(Accrual).where(Accrual.kind == "lesson", Accrual.ref_id == lesson.id))
+    assert a.amount == 2000
+    # counted the old way: 2500 by a rate row of November
+    db.add(RateSetting(key="teacher_duo_lesson", value=2500, effective_from=TRIAL_UNPAID_FROM))
+    a.amount = 2500
+    await db.commit()
+    pre = await recalc_trial_duo(db, False)
+    await db.refresh(a)
+    assert pre["changed"] == 1 and pre["diff"] == -500 and a.amount == 2500 and await rate(db, "teacher_duo_lesson", TRIAL_UNPAID_FROM) == 2500
+    assert (await recalc_trial_duo(db, True))["diff"] == -500
+    await db.refresh(a)
+    assert a.amount == 2000 and await rate(db, "teacher_duo_lesson", TRIAL_UNPAID_FROM) == 2000
+    # a trial lesson: nothing for the teacher
+    les = await db.get(Lesson, lesson.id)
+    les.is_trial = True
+    await db.commit()
+    assert (await recalc_trial_duo(db, True))["diff"] == -2000
+    await db.refresh(a)
+    assert a.amount == 0 and "пробный урок" in a.description
