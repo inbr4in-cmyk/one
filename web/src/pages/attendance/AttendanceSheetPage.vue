@@ -6,6 +6,7 @@ import { useRoute } from 'vue-router'
 import { onBeforeRouteLeave } from 'vue-router'
 import { UiAvatar, UiButton, UiChip, UiEmptyState, UiField, UiIcon, UiInput, UiSelect, UiSkeleton, UiTextarea } from '@/components/ui'
 import { academicsApi, type AttendanceStatus, type Homework, type Roster, type RosterRow } from '@/api/academics'
+import LessonPayCard from '@/components/attendance/LessonPayCard.vue'
 import HomeworkDrawer from '@/components/homework/HomeworkDrawer.vue'
 import HomeworkModal from '@/components/homework/HomeworkModal.vue'
 import { ApiError } from '@/api/http'
@@ -264,6 +265,7 @@ onBeforeRouteLeave(() => (dirty.value && editable.value ? window.confirm(t('atte
       </div>
       <p v-if="error" class="form-err" role="alert" style="padding: 0 18px 14px; margin: 0">{{ error }}</p>
     </div>
+    <LessonPayCard v-if="roster.pay" :lesson-id="id" :pay="roster.pay" @changed="(p) => roster && (roster.pay = p)" />
   </template>
   <HomeworkDrawer v-model:open="hwDrawer" :homework="hwOpen" @edit="editHw" @changed="loadHw" />
   <HomeworkModal v-if="lesson?.group_id" v-model:open="hwModal" :group-id="lesson.group_id" :homework="hwEditing" :lesson-id="id" :default-title="hwTitle" @saved="onHwSaved" />

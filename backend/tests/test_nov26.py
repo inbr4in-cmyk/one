@@ -931,3 +931,66 @@ async def test_trial_visitor_brings_the_teacher_nothing_and_duo_pays_2000_with_r
     assert (await recalc_trial_duo(db, True))["diff"] == -2000
     await db.refresh(a)
     assert a.amount == 0 and "пробный урок" in a.description
+
+
+async def test_admin_corrects_lesson_pay_with_reason_and_second_miss_in_a_row_is_unpaid(client, db, owner_h):
+    """Owner, 30.11.2026: «Исправить» for administrators only, a reason is a must, history is kept; the first miss
+    without a reason pays half, the next one running pays nothing."""
+    from datetime import timedelta
+
+    from app.models import Accrual, Lesson, Room
+    from tests.conftest import branch_id, level_id
+    from tests.test_core_learning import _lesson_now, _student
+
+    bid = await branch_id(db, "Янги шахар")
+    teacher = await make_staff(db, "teacher", ["Янги шахар"], "+77052228200", "Исправить Учитель")
+    th = await login(client, "+77052228200")
+    room = await db.scalar(select(Room).where(Room.branch_id == bid).order_by(Room.id))
+    g = (await client.post("/api/groups", headers=owner_h, json={"name": "Индив Подряд", "branch_id": bid, "level_id": await level_id(db, "ELE"),
+                                                                "teacher_id": teacher.id, "room_id": room.id, "kind": "individual"})).json()
+    s = await _student(db, client, owner_h, bid, "Подряд Пропуск", "+77052228201")
+    await client.post(f"/api/groups/{g['id']}/members", headers=owner_h, json={"student_id": s["id"]})
+    from app.models import GroupMember
+    from app.services.clock import today
+    for m in await db.scalars(select(GroupMember).where(GroupMember.student_id == s["id"])):
+        m.joined_on = today() - timedelta(days=30)
+    third = await _lesson_now(db, g, teacher, room)
+    ids = []
+    for days in (4, 2):
+        l = Lesson(branch_id=bid, group_id=g["id"], level_id=g["level_id"], teacher_id=teacher.id, room_id=room.id,
+                   starts_at=third.starts_at - timedelta(days=days), ends_at=third.ends_at - timedelta(days=days))
+        db.add(l)
+        await db.flush()
+        ids.append(l.id)
+    await db.commit()
+    ids.append(third.id)
+
+    async def mark(lid, status):
+        r = await client.put(f"/api/lessons/{lid}/attendance", headers=owner_h, json={"marks": [{"student_id": s["id"], "status": status}], "reason": "позже"})
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    async def paid(lid):
+        a = await db.scalar(select(Accrual).where(Accrual.kind == "lesson", Accrual.ref_id == lid))
+        await db.refresh(a)
+        return a.amount
+
+    for lid in ids:
+        ro = await mark(lid, "absent")
+    assert [await paid(x) for x in ids] == [1000, 0, 0]
+    assert ro["pay"]["amount"] == 0 and "повторно" in ro["pay"]["description"]
+    await mark(ids[1], "present")  # he came to the second one: the third is a first miss again
+    assert [await paid(x) for x in ids] == [1000, 2000, 1000]
+    # the teacher sees no pay block and cannot correct; a reason is a must
+    assert (await client.get(f"/api/lessons/{ids[2]}/attendance", headers=th)).json()["pay"] is None
+    assert (await client.put(f"/api/lessons/{ids[2]}/pay", headers=th, json={"amount": 0, "reason": "так надо"})).status_code == 403
+    assert (await client.put(f"/api/lessons/{ids[2]}/pay", headers=owner_h, json={"amount": 0})).status_code == 422
+    r = await client.put(f"/api/lessons/{ids[2]}/pay", headers=owner_h, json={"amount": 0, "reason": "ученик не ходит третий раз"})
+    assert r.status_code == 200, r.text
+    pay = r.json()
+    assert pay["amount"] == 0 and pay["fixed"] is True and pay["history"][0]["kind"] == "pay"
+    assert pay["history"][0]["before"] == 1000 and pay["history"][0]["after"] == 0 and pay["history"][0]["reason"] == "ученик не ходит третий раз"
+    await mark(ids[2], "absent")  # marking again does not bring the automatic sum back
+    assert await paid(ids[2]) == 0
+    r = await client.put(f"/api/lessons/{ids[2]}/pay", headers=owner_h, json={"amount": None, "reason": "вернуть расчёт"})
+    assert r.json()["amount"] == 1000 and r.json()["fixed"] is False and len([h for h in r.json()["history"] if h["kind"] == "pay"]) == 2

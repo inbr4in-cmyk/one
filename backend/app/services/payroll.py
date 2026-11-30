@@ -148,7 +148,7 @@ async def accrue_lesson(db: AsyncSession, *, teacher_id: int, lesson_id: int, n:
         extra = await rate(db, "teacher_extra_per_student", on)
         threshold = await rate(db, "teacher_extra_threshold", on)
         amount = teacher_lesson_pay(n, base, extra, threshold)
-    nobody = noshow = trial_lesson = False
+    nobody = noshow = trial_lesson = repeat = False
     if kind in ("individual", "duo"):
         # An individual (or duo) lesson nobody came to — the student asked off or did not show up — is not paid,
         # in a room with its own rate too. A trial visitor counted as someone who came until 01.11.2026; since then
@@ -164,20 +164,28 @@ async def accrue_lesson(db: AsyncSession, *, teacher_id: int, lesson_id: int, n:
             # (no warning, or asked off again that month) still pays the teacher. Since 27.11.2026 it is half of
             # what this very lesson pays when held (2000 → 1000, IELTS 5000 → 2500, a room's 3500 → 1750), for all
             # lessons from 01.11 — before that it was a fixed 1000 whatever the lesson.
+            # Owner, 30.11.2026: only a miss without a reason pays, and only the first one in a row. Asked off (even
+            # when the lesson is charged) and a second miss running bring the teacher nothing.
             if kind == "individual" and on >= date(2026, 11, 1) and await db.scalar(select(Attendance.id).where(
-                    Attendance.lesson_id == lesson_id, Attendance.charged.is_(True)).limit(1)):
-                amount, noshow = round(full * NOSHOW_SHARE), True
+                    Attendance.lesson_id == lesson_id, Attendance.charged.is_(True),
+                    Attendance.status == AttendanceStatus.ABSENT).limit(1)):
+                if await _missed_before(db, lesson_id):
+                    repeat = True
+                else:
+                    amount, noshow = round(full * NOSHOW_SHARE), True
     if on >= TRIAL_UNPAID_FROM and await db.scalar(select(Lesson.is_trial).where(Lesson.id == lesson_id)):
         amount, noshow, trial_lesson = 0, False, True  # a trial lesson is not paid to the teacher (owner, 30.11.2026)
     if not await on_rates(db, teacher_id):
         amount = 0  # оклад only: the lesson is recorded, the pay is in the salary
-    desc = f"Урок {group_name} {on.strftime('%d.%m')}: " + (NOSHOW_TEXT if noshow else "пробный урок, без оплаты" if trial_lesson else "ученик не пришёл, без оплаты" if nobody else f"{n} уч.")
+    desc = f"Урок {group_name} {on.strftime('%d.%m')}: " + (NOSHOW_TEXT if noshow else "пробный урок, без оплаты" if trial_lesson else "ученик не пришёл повторно, без оплаты" if repeat else "ученик не пришёл, без оплаты" if nobody else f"{n} уч.")
     existing = await db.scalar(select(Accrual).where(Accrual.kind == "lesson", Accrual.ref_type == "lesson",
                                                      Accrual.ref_id == lesson_id))
     if existing is None:
         await accrue_once(db, user_id=teacher_id, kind="lesson", amount=amount, ref=("lesson", lesson_id), on=on,
                           branch_id=branch_id, description=desc, created_by=actor_id)
         return
+    if existing.fixed_at is not None:
+        return  # set by an administrator by hand: stays until he gives it back to the automatic count
     if existing.amount == amount and existing.user_id == teacher_id:
         return
     if not await period_locked(db, existing.period, existing.branch_id):
@@ -192,6 +200,24 @@ async def accrue_lesson(db: AsyncSession, *, teacher_id: int, lesson_id: int, n:
     db.add(Accrual(user_id=teacher_id, kind="correction", amount=amount, ref_type=f"lesson:{lesson_id}", ref_id=None,
                    period=period_of(today()), branch_id=branch_id, description=f"Исправление: {desc}", created_by=actor_id))
     existing.description = f"{existing.description} (исправлено)"
+
+
+async def _missed_before(db: AsyncSession, lesson_id: int) -> bool:
+    """Was the group's previous held lesson missed without a reason too (nobody came, somebody marked absent)?"""
+    from app.models import Attendance
+    from app.models.learning import AttendanceStatus, LessonStatus
+
+    lesson = await db.get(Lesson, lesson_id)
+    if lesson is None or lesson.group_id is None:
+        return False
+    prev = await db.scalar(select(Lesson.id).where(
+        Lesson.group_id == lesson.group_id, Lesson.starts_at < lesson.starts_at, Lesson.status != LessonStatus.CANCELLED,
+        Lesson.attendance_marked_at.is_not(None), Lesson.is_support.is_(False)).order_by(Lesson.starts_at.desc()).limit(1))
+    if prev is None:
+        return False
+    marks = [(a.status, a.student_id) for a in await db.scalars(select(Attendance).where(Attendance.lesson_id == prev))]
+    came = any(st in (AttendanceStatus.PRESENT, AttendanceStatus.LATE) and sid for st, sid in marks)
+    return not came and any(st == AttendanceStatus.ABSENT for st, _ in marks)
 
 
 async def recalc_noshow(db: AsyncSession, commit: bool, rows: list | None = None) -> dict:

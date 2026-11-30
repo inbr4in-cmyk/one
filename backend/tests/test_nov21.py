@@ -97,12 +97,12 @@ async def test_one_excused_absence_a_month_is_free_and_the_next_is_charged(clien
 
     await mark(ids[1], "excused")
     assert await state() == (8, [(None, None), (False, 0), (None, None)])
-    await mark(ids[2], "excused")              # the second one this month is charged, the teacher gets the no-show rate
-    assert await state() == (7, [(None, None), (False, 0), (True, 1000)])
+    await mark(ids[2], "excused")              # the second one this month is charged, asked off: nothing for the teacher (owner, 30.11.2026)
+    assert await state() == (7, [(None, None), (False, 0), (True, 0)])
     await mark(ids[0], "excused")              # an earlier lesson entered later takes the free place
-    assert await state() == (6, [(False, 0), (True, 1000), (True, 1000)])
+    assert await state() == (6, [(False, 0), (True, 0), (True, 0)])
     await mark(ids[0], "present")              # he did come: the free absence goes back to the next one
-    assert await state() == (6, [(True, 2000), (False, 0), (True, 1000)])
+    assert await state() == (6, [(True, 2000), (False, 0), (True, 0)])
     await mark(ids[2], "absent")
     assert await state() == (6, [(True, 2000), (False, 0), (True, 1000)])
 

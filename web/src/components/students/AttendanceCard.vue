@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 import { UiCard, UiSelect, UiSkeleton } from '@/components/ui'
 import { studentsApi, type AttendanceMark } from '@/api/students'
 import { schoolNow } from '@/utils/dates'
@@ -10,6 +12,10 @@ import { intlLocale, type Locale } from '@/i18n'
 const props = defineProps<{ studentId: number }>()
 const { t, locale } = useI18n()
 const loc = computed(() => locale.value as Locale)
+const router = useRouter()
+const canOpen = computed(() => useAuthStore().can('attendance.view'))
+/** a lesson of the calendar opens the group's attendance sheet of that lesson (owner, 30.11.2026) */
+const openLesson = (lessonId: number) => { if (canOpen.value) router.push(`/attendance/${lessonId}`) }
 type Mark = AttendanceMark & { date: string; time: string }
 const CLS = { present: 'p', late: 'l', absent: 'a', excused: 'f' } as const
 const KEY = { present: 'p', late: 'l', absent: 'a', excused: 'e' } as const
@@ -69,11 +75,12 @@ const tip = (m: Mark) => `${m.time}${m.group ? ` · ${m.group}` : ''} · ${t(`st
         <span v-for="w in weekdays" :key="w" class="wd">{{ w }}</span>
         <template v-for="(c, i) in cells" :key="i">
           <span v-if="!c" />
-          <div v-else class="day" :class="[c.marks.length === 1 ? CLS[c.marks[0]!.status] : undefined, { frozen: c.frozen && !c.marks.length, many: c.marks.length > 1 }]"
-            :title="c.marks.length ? c.marks.map(tip).join('\n') : c.frozen ? t('nv.cal.frozen') : undefined">
+          <component :is="c.marks.length && canOpen ? 'button' : 'div'" v-else class="day" :type="c.marks.length && canOpen ? 'button' : undefined"
+            :class="[c.marks.length === 1 ? CLS[c.marks[0]!.status] : undefined, { frozen: c.frozen && !c.marks.length, many: c.marks.length > 1, go: c.marks.length && canOpen }]"
+            :title="c.marks.length ? c.marks.map(tip).join('\n') : c.frozen ? t('nv.cal.frozen') : undefined" @click="c.marks.length && openLesson(c.marks[0]!.lesson_id)">
             <b class="num">{{ c.n }}</b>
-            <span v-if="c.marks.length > 1" class="dots"><i v-for="m in c.marks" :key="m.lesson_id" :class="CLS[m.status]" /></span>
-          </div>
+            <span v-if="c.marks.length > 1" class="dots"><i v-for="m in c.marks" :key="m.lesson_id" :class="CLS[m.status]" :title="tip(m)" @click.stop="openLesson(m.lesson_id)" /></span>
+          </component>
         </template>
       </div>
       <div class="mini-leg">
@@ -92,6 +99,9 @@ const tip = (m: Mark) => `${m.time}${m.group ? ` · ${m.group}` : ''} · ${t(`st
 .ac-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin-bottom: 12px }
 .wd { text-align: center; font-size: 11px; color: var(--muted); text-transform: lowercase; padding-bottom: 2px }
 .day { aspect-ratio: 1; max-height: 46px; border-radius: 8px; border: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 13px; color: var(--muted); width: 100% }
+.day.go { cursor: pointer; font: inherit }
+.day.go:hover { outline: 2px solid var(--navy); outline-offset: 1px }
+.dots i { cursor: pointer }
 .day b { font-weight: 500 }
 .day.p, .day.l, .day.a { color: #fff; border-color: transparent }
 .day.p b, .day.l b, .day.a b, .day.f b { font-weight: 700 }

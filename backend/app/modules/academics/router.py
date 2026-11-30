@@ -38,7 +38,7 @@ from app.services import absences, chats, crm, plan, retention
 from app.services.clock import at_local, end_of_local_day, local, now, today
 from app.services.coins import award_auto
 from app.services.messaging import notify_guardians
-from app.services.payroll import accrue_lesson
+from app.services.payroll import accrue_lesson, period_locked
 from app.services.values import setting
 
 router = APIRouter(tags=["academics"])
@@ -1023,6 +1023,8 @@ class Roster(BaseModel):
     plan: list[dict] = []
     # only an ordinary group goes by the plan lesson by lesson: there the pick is a must (owner, 27.11.2026)
     plan_required: bool = False
+    # the teacher's pay of the lesson with its corrections: only for who may correct it (administrators)
+    pay: dict | None = None
 
 
 async def _edit_rights(db: DB, actor: Actor, lesson: Lesson) -> tuple[bool, bool]:
@@ -1039,7 +1041,8 @@ async def _edit_rights(db: DB, actor: Actor, lesson: Lesson) -> tuple[bool, bool
         scope = actor.scope("attendance", "mark")
         if scope != OWN or is_teacher:
             return True, False
-    if actor.can("attendance", "edit_past") and t >= lesson.starts_at - timedelta(minutes=15):
+    # owner, 30.11.2026: a closed lesson is corrected only by a branch administrator or the administrator
+    if actor.can("attendance", "edit_past") and actor.can("students", "archive") and t >= lesson.starts_at - timedelta(minutes=15):
         if actor.scope("attendance", "edit_past") == NETWORK or lesson.branch_id in actor.branch_ids:
             return True, not in_window or lesson.attendance_marked_at is not None
     return False, False
@@ -1082,7 +1085,8 @@ async def roster(lesson_id: int, db: DB, actor: Actor = require("attendance", "v
     can_edit, needs_reason = await _edit_rights(db, actor, lesson)
     return Roster(lesson=(await _lesson_outs(db, [lesson]))[0], can_edit=can_edit, needs_reason=needs_reason, rows=rows,
                   plan=plan.numbered(await plan.items(db, lesson.level_id)) if plan.plannable(lesson) else [],
-                  plan_required=await _plan_required(db, lesson))
+                  plan_required=await _plan_required(db, lesson),
+                  pay=await _pay_info(db, lesson) if actor.can("students", "archive") else None)
 
 
 async def _plan_required(db, lesson: Lesson) -> bool:
@@ -1143,7 +1147,7 @@ async def trial_counts_in_n(db, lesson: Lesson) -> bool:
     return local(lesson.starts_at).date() < TRIAL_UNPAID_FROM and bool(await setting(db, "trial_counts_in_n"))
 
 
-async def accrue_for_lesson(db, lesson: Lesson, actor_id: int | None) -> int:
+async def accrue_for_lesson(db, lesson: Lesson, actor_id: int | None, chain: bool = True) -> int:
     """Teacher pay of a held lesson from its marks. N = present + late (+ trial visitors if configured)."""
     group = await db.get(Group, lesson.group_id) if lesson.group_id else None
     trial_counts = await trial_counts_in_n(db, lesson)
@@ -1153,7 +1157,66 @@ async def accrue_for_lesson(db, lesson: Lesson, actor_id: int | None) -> int:
                         on=local(lesson.starts_at).date(), branch_id=lesson.branch_id,
                         group_name=group.name if group else ("Support" + (f" «{lesson.topic}»" if lesson.topic else "")) if lesson.is_support else "индивидуально",
                         actor_id=actor_id, kind="support" if lesson.is_support else group.kind if group else "individual")
+    if chain and group is not None and group.kind == "individual":
+        # the first miss in a row pays, the next does not: a changed mark here moves the pay of the lesson after it
+        nxt = await db.scalar(select(Lesson).where(
+            Lesson.group_id == group.id, Lesson.starts_at > lesson.starts_at, Lesson.status != LessonStatus.CANCELLED,
+            Lesson.attendance_marked_at.is_not(None), Lesson.is_support.is_(False)).order_by(Lesson.starts_at).limit(1))
+        if nxt is not None:
+            await db.flush()
+            await accrue_for_lesson(db, nxt, actor_id, chain=False)
     return n
+
+
+class PayFixIn(BaseModel):
+    amount: int | None = Field(None, ge=0, le=1_000_000)  # None = give the lesson back to the automatic count
+    reason: str = Field(min_length=3, max_length=255)
+
+
+async def _pay_info(db, lesson: Lesson) -> dict | None:
+    """The teacher's pay of a held lesson and its corrections, for the administrators."""
+    from app.models import Accrual, AuditLog
+
+    a = await db.scalar(select(Accrual).where(Accrual.kind == "lesson", Accrual.ref_type == "lesson", Accrual.ref_id == lesson.id))
+    if a is None:
+        return None
+    logs = list(await db.scalars(select(AuditLog).where(AuditLog.entity == "lesson", AuditLog.entity_id == lesson.id,
+                                                        AuditLog.action.in_(("lesson.pay_fix", "attendance.fix"))).order_by(AuditLog.id.desc()).limit(30)))
+    names = dict((await db.execute(select(User.id, User.full_name).where(User.id.in_({x.actor_id for x in logs} | {a.user_id})))).all())
+    return {"amount": a.amount, "teacher": names.get(a.user_id), "description": a.description, "fixed": a.fixed_at is not None,
+            "locked": await period_locked(db, a.period, a.branch_id),
+            "history": [{"at": x.at, "by": names.get(x.actor_id), "kind": "pay" if x.action == "lesson.pay_fix" else "marks", "reason": x.note,
+                         "before": (x.before or {}).get("amount"), "after": (x.after or {}).get("amount")} for x in logs]}
+
+
+@router.put("/lessons/{lesson_id}/pay")
+async def fix_pay(lesson_id: int, body: PayFixIn, db: DB, actor: Actor = require("students", "archive")) -> dict:
+    """Owner, 30.11.2026: a branch administrator or the administrator sets the teacher's pay of a held lesson by hand,
+    always with a reason; every correction stays in the history."""
+    from app.models import Accrual
+
+    lesson = await _get_lesson(db, actor, lesson_id)
+    actor.ensure_branch("students", "archive", lesson.branch_id)
+    a = await db.scalar(select(Accrual).where(Accrual.kind == "lesson", Accrual.ref_type == "lesson", Accrual.ref_id == lesson.id))
+    if a is None:
+        raise bad_request("За этот урок оплата учителю ещё не начислена: сначала отметьте посещаемость")
+    if await period_locked(db, a.period, a.branch_id):
+        raise conflict("Зарплата за этот месяц уже утверждена")
+    before = a.amount
+    if body.amount is None:
+        a.fixed_by = a.fixed_at = a.fixed_reason = None
+        await db.flush()
+        await accrue_for_lesson(db, lesson, actor.id, chain=False)
+    else:
+        a.amount, a.fixed_by, a.fixed_at, a.fixed_reason = body.amount, actor.id, now(), body.reason.strip()
+        if "исправлено" not in a.description:
+            a.description = f"{a.description} (исправлено)"[:255]
+    await db.flush()
+    await db.refresh(a)
+    await write_audit(db, actor_id=actor.id, action="lesson.pay_fix", entity="lesson", entity_id=lesson.id, branch_id=lesson.branch_id,
+                      ip=actor.ip, before={"amount": before}, after={"amount": a.amount, "auto": body.amount is None}, note=body.reason.strip())
+    await db.commit()
+    return await _pay_info(db, lesson)
 
 
 def _charged(status: str, charge_absent: bool, charge_late: bool) -> bool:

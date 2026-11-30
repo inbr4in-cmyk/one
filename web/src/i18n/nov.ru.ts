@@ -2,6 +2,7 @@
 export default {
   nv: {
     calls: { title: 'Звонки', all: 'Все', missed: 'Пропущенные', answered: 'Принятые', search: 'Номер телефона', none: 'За эти дни звонков нет', when: 'Когда', result: 'Итог', phone: 'Номер', who: 'Клиент', employee: 'Сотрудник', outgoing: 'Исходящие', wait: 'Ожидание', talk: 'Разговор', st: { answered: 'Принят', missed: 'Пропущен', busy: 'Занято', voicemail: 'Голосовая почта', out: 'Исходящий', out_missed: 'Не дозвонились' }, waiting: 'Не перезвонили', back: 'Перезвонили', backYes: 'Да', backNo: 'Нет', hidden: 'Номер скрыт', lead: 'лид', student: 'ученик' },
+    lpay: { title: 'Оплата учителю', fix: 'Исправить', fixTitle: 'Исправить оплату учителю', none: 'Без оплаты', sum: 'Своя сумма', auto: 'По правилу', sumLabel: 'Сумма, ₸', fixed: 'исправлено вручную', locked: 'Зарплата утверждена', needReason: 'Укажите причину', saved: 'Оплата исправлена', marks: 'Отметки' },
     gm: {
       title: 'Игры', today: 'Сегодня за игры', todayN: '{n} из {of} коинов', again: 'Играть ещё', toList: 'К списку игр', check: 'Проверить',
       won: 'Отлично!', lost: 'Попробуй ещё раз', capReached: 'Коины за сегодня уже собраны', right: 'верно', time: 'время', coinsToday: 'коинов сегодня',

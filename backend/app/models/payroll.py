@@ -32,6 +32,10 @@ class Accrual(IdMixin, TimestampMixin, Base):
     ref_id: Mapped[IntN]
     description: Mapped[str] = mapped_column(String(255))
     created_by: Mapped[IntN]
+    # a lesson's pay set by an administrator by hand: the automatic count no longer touches it (owner, 30.11.2026)
+    fixed_by: Mapped[IntN]
+    fixed_at: Mapped[DTN]
+    fixed_reason: Mapped[StrN]
 
 
 class PayrollPeriod(IdMixin, TimestampMixin, Base):

@@ -128,6 +128,17 @@ export interface Roster {
   plan?: { id: number; no: number; month: number; num: number; title: string; kind: string }[]
   /** only an ordinary group must pick the plan lesson; duo and individual may leave it empty */
   plan_required?: boolean
+  /** teacher's pay of the lesson and its corrections: only administrators get it */
+  pay?: LessonPay | null
+}
+
+export interface LessonPay {
+  amount: number
+  teacher: string | null
+  description: string
+  fixed: boolean
+  locked: boolean
+  history: { at: string; by: string | null; kind: 'pay' | 'marks'; reason: string | null; before: number | null; after: number | null }[]
 }
 
 export interface MarkIn {
@@ -210,6 +221,7 @@ export const academicsApi = {
   move: (id: number, body: { starts_at: string; ends_at: string; room_id?: number | null; reason?: string | null }) =>
     http.post<Lesson>(`/lessons/${id}/move`, body, { silent: true }),
   substitute: (id: number, teacher_id: number) => http.post<Lesson>(`/lessons/${id}/substitute`, { teacher_id }, { silent: true }),
+  fixPay: (lessonId: number, body: { amount: number | null; reason: string }) => http.put<LessonPay>(`/lessons/${lessonId}/pay`, body),
   roster: (lessonId: number) => http.get<Roster>(`/lessons/${lessonId}/attendance`),
   mark: (lessonId: number, body: { marks: MarkIn[]; reason?: string | null; topic?: string | null; plan_item_id?: number | null }) =>
     http.put<Roster>(`/lessons/${lessonId}/attendance`, body),
