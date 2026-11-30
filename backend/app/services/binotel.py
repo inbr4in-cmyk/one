@@ -21,7 +21,7 @@ from app.services.messaging import notify_user
 
 log = logging.getLogger("binotel")
 HOST = "https://api.binotel.com/api/4.0/"
-LIVE = {"ONLINE"}  # the call is still going on: taken on a later reading
+LIVE = {"ONLINE", "CALLING", "RINGING", "DIALING"}  # the call is still going on: taken on a later reading, with its final state
 ANSWERED = {"ANSWER", "TRANSFER", "VM-SUCCESS"}
 
 

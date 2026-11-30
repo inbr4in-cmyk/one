@@ -12,6 +12,7 @@ import LeadCreateDrawer from '@/components/crm/LeadCreateDrawer.vue'
 import LeadDrawer from '@/components/crm/LeadDrawer.vue'
 import LostReasonModal from '@/components/crm/LostReasonModal.vue'
 import CrmAnalytics from '@/components/crm/CrmAnalytics.vue'
+import CrmCalls from '@/components/crm/CrmCalls.vue'
 import CrmTasks from '@/components/crm/CrmTasks.vue'
 import { crmApi, type Board, type Lead, type LostKind, type Pipeline, type Stage } from '@/api/crm'
 import { ApiError } from '@/api/http'
@@ -62,6 +63,7 @@ const tabs = computed(() => [
     count: p.code === tab.value ? board.value?.columns.reduce((a, c) => a + (c.stage.is_won || c.stage.is_lost ? 0 : c.total), 0) : undefined,
   })),
   { value: 'tasks', label: t('nv.lt.title') },
+  { value: 'calls', label: t('nv.calls.title') },
   { value: 'analytics', label: t('crm.tabAnalytics') },
 ])
 const sourcesStore = useSourcesStore()
@@ -80,7 +82,7 @@ const visible = (leads: Lead[]) => leads.filter((l) => (!waitingOnly.value || is
 const stageName = (s: Stage) => (te(`crm.stage.${s.code}`) && !stageRenamed(s.code, s.name) ? t(`crm.stage.${s.code}`) : s.name)
 
 async function load() {
-  if (tab.value === 'analytics' || tab.value === 'tasks') return
+  if (tab.value === 'analytics' || tab.value === 'tasks' || tab.value === 'calls') return
   const my = ++seq
   loading.value = !board.value || board.value.pipeline.code !== tab.value
   try {
@@ -216,6 +218,7 @@ function onCardKey(e: KeyboardEvent, l: Lead) {
   <UiTabs v-model="tab" :items="tabs" :label="t('crm.title')" />
 
   <CrmAnalytics v-if="tab === 'analytics'" />
+  <CrmCalls v-else-if="tab === 'calls'" @open="(id) => (openId = id)" />
   <CrmTasks v-else-if="tab === 'tasks'" ref="tasksView" @open="(id) => (openId = id)" />
   <template v-else>
     <div class="toolbar">

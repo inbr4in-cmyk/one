@@ -1,6 +1,7 @@
 /** Requests of 14.11: leave via the methodist, book out of a payment, pay breakdown, finance by dates. */
 export default {
   nv: {
+    calls: { title: 'Звонки', all: 'Все', missed: 'Пропущенные', answered: 'Принятые', search: 'Номер телефона', none: 'За эти дни звонков нет', when: 'Когда', result: 'Итог', phone: 'Номер', who: 'Кто звонил', employee: 'Принял', wait: 'Ожидание', talk: 'Разговор', st: { answered: 'Принят', missed: 'Пропущен', busy: 'Занято', voicemail: 'Голосовая почта' }, waiting: 'Не перезвонили', back: 'Перезвонили', backYes: 'Да', backNo: 'Нет', hidden: 'Номер скрыт', lead: 'лид', student: 'ученик' },
     gm: {
       title: 'Игры', today: 'Сегодня за игры', todayN: '{n} из {of} коинов', again: 'Играть ещё', toList: 'К списку игр', check: 'Проверить',
       won: 'Отлично!', lost: 'Попробуй ещё раз', capReached: 'Коины за сегодня уже собраны', right: 'верно', time: 'время', coinsToday: 'коинов сегодня',

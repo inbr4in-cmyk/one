@@ -2,7 +2,7 @@
 import json
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.core.config import get_settings
 from app.models import Conversation, ExternalMessage
@@ -810,3 +810,27 @@ async def test_binotel_incoming_calls_become_leads_without_doubles(client, db, o
     assert mine.status == "done"  # the client rang again and got through
     srcs = {x["code"]: x for x in (await client.get("/api/crm/sources", headers=owner_h)).json()}
     assert srcs["call"]["name"] == "Звонок (Binotel)" and srcs["call"]["system"]
+    # owner, 30.11.2026: every incoming call is listed on the site, answered or missed
+    lst = (await client.get("/api/crm/calls", headers=owner_h)).json()
+    # of the two missed calls the manager wrote down a call to one client; nobody reached the other after his last ring
+    assert lst["stats"] == {"all": 5, "answered": 3, "missed": 2, "waiting": 1} and lst["total"] == 5 and len(lst["items"]) == 5
+    assert {x["lead"]["id"]: x["called_back"] for x in lst["items"] if not x["answered"]} == {old["id"]: True, new.id: False}
+    assert lst["items"][-1]["status"] == "answered" and lst["items"][-1]["called_back"] is None
+    rows["7"] = {"generalCallID": "7", "startTime": str(ts + 70), "callType": "0", "externalNumber": "87051119977", "disposition": "BUSY"}
+    rows["8"] = {"generalCallID": "8", "startTime": str(ts + 80), "callType": "0", "externalNumber": "87051119978", "disposition": "CALLING"}
+    assert (await binotel.sync(db))["taken"] == 1  # the one still ringing waits for its final state
+    wait = (await client.get("/api/crm/calls?kind=waiting", headers=owner_h)).json()
+    assert wait["stats"]["waiting"] == 2 and wait["total"] == 2 and wait["items"][0]["status"] == "busy" and wait["items"][0]["called_back"] is False
+    del rows["7"], rows["8"]
+    await db.execute(delete(PhoneCall).where(PhoneCall.external_id == "7"))
+    await db.commit()
+    lst = (await client.get("/api/crm/calls", headers=owner_h)).json()
+    del lst["stats"]["waiting"]
+    first = lst["items"][-1]
+    assert first["phone"] == "+77051119900" and first["answered"] and first["billsec"] == 135 and first["employee"] == "Айгерим"
+    assert first["lead"] == {"id": new.id, "name": "Звонок +77051119900"} and first["student"] is None and first["line"] == "0725300000"
+    assert next(x for x in lst["items"] if x["student"])["student"]["name"] == "Ученик Звонит"
+    missed_only = (await client.get("/api/crm/calls?kind=missed&q=8 705 111 99 02", headers=owner_h)).json()
+    assert missed_only["total"] == 1 and missed_only["items"][0]["lead"]["id"] == old["id"] and missed_only["stats"]["all"] == 1
+    far = (await client.get("/api/crm/calls?date_from=2020-01-01&date_to=2020-01-31", headers=owner_h)).json()
+    assert far["total"] == 0 and far["stats"]["all"] == 0

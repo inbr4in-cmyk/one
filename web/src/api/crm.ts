@@ -236,3 +236,25 @@ export const sourcesApi = {
   rename: (code: string, name: string) => http.patch<SourceItem>(`/crm/sources/${code}`, { name }),
   archive: (code: string) => http.post<void>(`/crm/sources/${code}/archive`, {}),
 }
+
+export interface PhoneCallRow {
+  id: number
+  started_at: string
+  answered: boolean
+  status: 'answered' | 'missed' | 'busy' | 'voicemail'
+  /** a missed call: has anybody reached the client since; null for an answered one */
+  called_back: boolean | null
+  waitsec: number
+  billsec: number
+  phone: string | null
+  employee: string | null
+  internal: string | null
+  line: string | null
+  lead: { id: number; name: string | null } | null
+  student: { id: number; name: string | null } | null
+}
+export interface CallsPage { date_from: string; date_to: string; total: number; limit: number; offset: number; stats: { all: number; answered: number; missed: number; waiting: number }; items: PhoneCallRow[] }
+export const callsApi = {
+  list: (p: { date_from: string; date_to: string; kind: 'all' | 'missed' | 'answered' | 'waiting'; q?: string | null; limit: number; offset: number }) =>
+    http.get<CallsPage>(`/crm/calls${qs(p)}`),
+}

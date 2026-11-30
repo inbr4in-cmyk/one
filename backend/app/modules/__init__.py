@@ -8,6 +8,7 @@ from app.modules.auth.router import router as auth_router
 from app.modules.chats.router import router as chats_router
 from app.modules.crm.router import router as crm_router
 from app.modules.crm.tasks import router as crm_tasks_router
+from app.modules.crm.calls import router as crm_calls_router
 from app.modules.finance.payments import router as payments_router
 from app.modules.finance.payroll import router as payroll_router
 from app.modules.finance.router import router as finance_router
@@ -29,6 +30,6 @@ from app.modules.finance.ads import router as ads_router
 from app.modules.games.words import router as games_router
 from app.modules.games.quiz import router as quiz_router
 
-ROUTERS = [games_router, quiz_router, reports_router, ads_router, auth_router, admin_router, org_router, students_router, academics_router, payments_router, crm_tasks_router, crm_router, inbox_router, tests_router, survey_router, forms_router, test_sessions_router, chats_router,
+ROUTERS = [games_router, quiz_router, reports_router, ads_router, auth_router, admin_router, org_router, students_router, academics_router, payments_router, crm_tasks_router, crm_calls_router, crm_router, inbox_router, tests_router, survey_router, forms_router, test_sessions_router, chats_router,
            finance_router, payroll_router, tasks_router, staff_router, profile_router, store_router, compliance_router,
            portal_router, search_router, import_router, old_crm_import_router]

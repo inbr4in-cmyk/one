@@ -1,5 +1,6 @@
 export default {
   nv: {
+    calls: { title: 'Қоңыраулар', all: 'Барлығы', missed: 'Өткізілген', answered: 'Қабылданған', search: 'Телефон нөмірі', none: 'Бұл күндері қоңырау болмаған', when: 'Қашан', result: 'Нәтиже', phone: 'Нөмір', who: 'Кім қоңырау шалды', employee: 'Қабылдаған', wait: 'Күту', talk: 'Сөйлесу', st: { answered: 'Қабылданды', missed: 'Өткізілді', busy: 'Бос емес', voicemail: 'Дауыс поштасы' }, waiting: 'Қайта қоңырау шалынбаған', back: 'Қайта қоңырау', backYes: 'Иә', backNo: 'Жоқ', hidden: 'Нөмір жасырын', lead: 'лид', student: 'оқушы' },
     gm: {
       title: 'Ойындар', today: 'Бүгін ойындар үшін', todayN: '{of} коиннің {n}-і', again: 'Тағы ойнау', toList: 'Ойындар тізімі', check: 'Тексеру',
       won: 'Тамаша!', lost: 'Тағы байқап көр', capReached: 'Бүгінгі коиндер жиналды', right: 'дұрыс', time: 'уақыт', coinsToday: 'бүгінгі коин',
