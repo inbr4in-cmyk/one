@@ -765,7 +765,6 @@ async def test_binotel_incoming_calls_become_leads_without_doubles(client, db, o
         "2": {"generalCallID": "2", "startTime": str(ts + 10), "callType": "0", "externalNumber": "7051119902", "disposition": "NOANSWER", "billsec": "0"},
         "3": {"generalCallID": "3", "startTime": str(ts + 20), "callType": "0", "externalNumber": "+7 705 111 99 01", "disposition": "ANSWER", "billsec": "30"},
         "4": {"generalCallID": "4", "startTime": str(ts + 30), "callType": "0", "externalNumber": "87051119900", "disposition": "ONLINE"},
-        "5": {"generalCallID": "5", "startTime": str(ts + 40), "callType": "1", "externalNumber": "87051119955", "disposition": "ANSWER"},
         "6": {"generalCallID": "6", "startTime": str(ts + 50), "callType": "0", "externalNumber": "87051119900", "disposition": "CANCEL"},
     }
     asked = []
@@ -775,10 +774,17 @@ async def test_binotel_incoming_calls_become_leads_without_doubles(client, db, o
         return list(rows.values())
 
     monkeypatch.setattr(binotel, "ready", lambda: True)
+    out_rows: dict = {}
+
+    async def fake_out(since):
+        return list(out_rows.values())
+
     monkeypatch.setattr(binotel, "incoming_since", fake)
+    monkeypatch.setattr(binotel, "outgoing_since", fake_out)
+    monkeypatch.setattr(binotel, "PAUSE", 0)
     n_leads = len(list(await db.scalars(select(Lead))))
     out = await binotel.sync(db)
-    assert out == {"ok": True, "read": 6, "taken": 4, "leads": 1}
+    assert out == {"ok": True, "read": 5, "taken": 4, "leads": 1}
     assert (await binotel.sync(db))["taken"] == 0  # the same calls again: nothing twice
     assert len(list(await db.scalars(select(Lead)))) == n_leads + 1
     new = await db.scalar(select(Lead).where(Lead.phone == "+77051119900"))
@@ -813,7 +819,7 @@ async def test_binotel_incoming_calls_become_leads_without_doubles(client, db, o
     # owner, 30.11.2026: every incoming call is listed on the site, answered or missed
     lst = (await client.get("/api/crm/calls", headers=owner_h)).json()
     # of the two missed calls the manager wrote down a call to one client; nobody reached the other after his last ring
-    assert lst["stats"] == {"all": 5, "answered": 3, "missed": 2, "waiting": 1} and lst["total"] == 5 and len(lst["items"]) == 5
+    assert lst["stats"] == {"all": 5, "answered": 3, "missed": 2, "waiting": 1, "outgoing": 0} and lst["total"] == 5 and len(lst["items"]) == 5
     assert {x["lead"]["id"]: x["called_back"] for x in lst["items"] if not x["answered"]} == {old["id"]: True, new.id: False}
     assert lst["items"][-1]["status"] == "answered" and lst["items"][-1]["called_back"] is None
     rows["7"] = {"generalCallID": "7", "startTime": str(ts + 70), "callType": "0", "externalNumber": "87051119977", "disposition": "BUSY"}
@@ -834,3 +840,31 @@ async def test_binotel_incoming_calls_become_leads_without_doubles(client, db, o
     assert missed_only["total"] == 1 and missed_only["items"][0]["lead"]["id"] == old["id"] and missed_only["stats"]["all"] == 1
     far = (await client.get("/api/crm/calls?date_from=2020-01-01&date_to=2020-01-31", headers=owner_h)).json()
     assert far["total"] == 0 and far["stats"]["all"] == 0
+    # outgoing calls (owner, 30.11.2026): listed, written into the lead's history, never a new lead
+    n_leads = len(list(await db.scalars(select(Lead))))
+    out_rows.update({
+        "o1": {"generalCallID": "o1", "startTime": str(ts + 100), "externalNumber": "87051119900", "internalNumber": "901", "disposition": "ANSWER",
+               "billsec": "61", "employeeData": {"name": "Айгерим"}},
+        "o2": {"generalCallID": "o2", "startTime": str(ts + 110), "externalNumber": "87051119902", "disposition": "NOANSWER", "billsec": "0"},
+        "o3": {"generalCallID": "o3", "startTime": str(ts + 120), "externalNumber": "87770001122", "disposition": "ANSWER", "billsec": "20"},
+        "o4": {"generalCallID": "o4", "startTime": str(ts + 130), "externalNumber": "87051119901", "disposition": "ANSWER", "billsec": "15"},
+    })
+    assert (await binotel.sync(db))["taken"] == 4 and (await binotel.sync(db))["taken"] == 0
+    assert len(list(await db.scalars(select(Lead)))) == n_leads
+    texts = [e.text for e in await db.scalars(select(LeadEvent).where(LeadEvent.lead_id == new.id).order_by(LeadEvent.id))]
+    assert texts[-1] == "Исходящий звонок: разговор 1:01, звонил(а) Айгерим"
+    texts = [e.text for e in await db.scalars(select(LeadEvent).where(LeadEvent.lead_id == old["id"]).order_by(LeadEvent.id))]
+    assert texts[-1] == "Исходящий звонок: не дозвонились"
+    lst = (await client.get("/api/crm/calls", headers=owner_h)).json()
+    # the school reached the client whose last ring was missed: nobody is waiting for a call back now
+    assert lst["stats"] == {"all": 9, "answered": 3, "missed": 2, "waiting": 0, "outgoing": 4}
+    outs = (await client.get("/api/crm/calls?kind=outgoing", headers=owner_h)).json()["items"]
+    assert [(x["status"], bool(x["lead"]), bool(x["student"])) for x in outs] == [
+        ("out", False, True), ("out", False, False), ("out_missed", True, False), ("out", True, False)]
+    assert all(x["incoming"] is False and x["called_back"] is None for x in outs)
+
+    async def refused(since):
+        raise RuntimeError("No such method")
+
+    monkeypatch.setattr(binotel, "outgoing_since", refused)
+    assert (await binotel.sync(db))["ok"] is True  # incoming calls go on even if the outgoing list is refused

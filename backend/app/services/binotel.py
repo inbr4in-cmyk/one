@@ -1,6 +1,10 @@
 """Binotel telephony → CRM (owner, 28.11.2026): an incoming call from an unknown number becomes a lead, a call from
 a known one goes into the history of that lead. Calls are read from Binotel's REST API every minute; nothing is ever
-changed on Binotel's side."""
+changed on Binotel's side.
+
+Owner, 30.11.2026: outgoing calls are read too. They are listed and written into the history of the lead they went
+to; a call the school made to a number nobody knows makes no lead."""
+import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 
@@ -23,6 +27,7 @@ log = logging.getLogger("binotel")
 HOST = "https://api.binotel.com/api/4.0/"
 LIVE = {"ONLINE", "CALLING", "RINGING", "DIALING"}  # the call is still going on: taken on a later reading, with its final state
 ANSWERED = {"ANSWER", "TRANSFER", "VM-SUCCESS"}
+PAUSE = 5
 
 
 def ready() -> bool:
@@ -44,10 +49,18 @@ async def request(path: str, body: dict) -> dict:
     return data
 
 
-async def incoming_since(ts: int) -> list[dict]:
-    details = (await request("stats/all-incoming-calls-since.json", {"timestamp": ts})).get("callDetails") or {}
+def _rows(data: dict) -> list[dict]:
+    details = data.get("callDetails") or {}
     rows = details.values() if isinstance(details, dict) else details
     return [x for x in rows if isinstance(x, dict)]
+
+
+async def incoming_since(ts: int) -> list[dict]:
+    return _rows(await request("stats/all-incoming-calls-since.json", {"timestamp": ts}))
+
+
+async def outgoing_since(ts: int) -> list[dict]:
+    return _rows(await request("stats/all-outgoing-calls-since.json", {"timestamp": ts}))
 
 
 def _int(v) -> int:
@@ -96,15 +109,16 @@ async def callback(db: AsyncSession, lead: Lead, at: datetime) -> Task | None:
 
 
 async def take(db: AsyncSession, row: dict) -> PhoneCall | None:
-    """One finished incoming call. None when it is not for us yet (still going on, no id, already taken)."""
+    """One finished call. None when it is not for us yet (still going on, no id, already taken)."""
     ext = str(row.get("generalCallID") or "").strip()[:64]
     disposition = str(row.get("disposition") or "").strip().upper()[:32]
-    if not ext or disposition in LIVE or str(row.get("callType", "0")) not in ("0", ""):
+    if not ext or disposition in LIVE:
         return None
+    incoming = str(row.get("callType", "0")) != "1"
     if await db.scalar(select(PhoneCall.id).where(PhoneCall.external_id == ext)):
         return None
     started = datetime.fromtimestamp(_int(row.get("startTime")), UTC) if _int(row.get("startTime")) else now()
-    call = PhoneCall(external_id=ext, started_at=started, incoming=True, phone=_phone(row.get("externalNumber")),
+    call = PhoneCall(external_id=ext, started_at=started, incoming=incoming, phone=_phone(row.get("externalNumber")),
                      line=_sub(row, "pbxNumberData", "number"), internal=str(row.get("internalNumber") or "")[:255] or None,
                      employee=_sub(row, "employeeData", "name"), disposition=disposition, answered=disposition in ANSWERED,
                      waitsec=_int(row.get("waitsec")), billsec=_int(row.get("billsec")))
@@ -119,9 +133,23 @@ async def take(db: AsyncSession, row: dict) -> PhoneCall | None:
         call.student_id = student.id
         await db.flush()
         return call
+    lead = await crm_service.find_by_phone(db, call.phone)
+    if not incoming:
+        if lead is None:  # the school rang a number nobody knows: listed, no lead
+            await db.flush()
+            return call
+        who = f", звонил(а) {call.employee}" if call.employee else ""
+        db.add(LeadEvent(lead_id=lead.id, at=started, kind="call" if call.answered else "note", actor_id=None,
+                         text=f"Исходящий звонок: разговор {_mmss(call.billsec)}{who}" if call.answered else f"Исходящий звонок: не дозвонились{who}",
+                         meta={"binotel": ext, "incoming": False, "billsec": call.billsec, "missed": False}))
+        lead.last_activity_at = now()
+        call.lead_id = lead.id
+        if call.answered:
+            await crm_svc.close_callbacks(db, lead.id)  # the client was reached
+        await db.flush()
+        return call
     text = (f"Входящий звонок: разговор {_mmss(call.billsec)}" + (f", принял(а) {call.employee}" if call.employee else "")
             if call.answered else "Пропущенный звонок")
-    lead = await crm_service.find_by_phone(db, call.phone)
     fresh = lead is None
     if fresh:
         lead = await crm_service.create_lead(db, full_name=_sub(row, "customerData", "name") or f"Звонок {call.phone}", phone=call.phone,
@@ -151,6 +179,11 @@ async def sync(db: AsyncSession) -> dict:
     last = await db.scalar(select(func.max(PhoneCall.started_at)))
     since = max(last - timedelta(hours=2), now() - timedelta(days=2)) if last else now() - timedelta(minutes=10)
     rows = await incoming_since(int(since.timestamp()))
+    try:
+        await asyncio.sleep(PAUSE)  # Binotel refuses requests that come one right after another
+        rows += [{**r, "callType": "1"} for r in await outgoing_since(int(since.timestamp()))]
+    except RuntimeError as e:  # the incoming calls are still taken
+        log.warning("Binotel outgoing calls: %s", e)
     taken = leads = 0
     for row in sorted(rows, key=lambda r: _int(r.get("startTime"))):
         before = await db.scalar(select(func.count()).select_from(Lead))

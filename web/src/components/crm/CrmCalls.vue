@@ -7,13 +7,13 @@ import { addDays, dmy, hm, isoDate, schoolNow } from '@/utils/dates'
 import { formatPhone } from '@/utils/phone'
 import type { Locale } from '@/i18n'
 
-/** Calls of the Binotel telephony (owner, 30.11.2026): every incoming call, answered or missed. */
+/** Calls of the Binotel telephony (owner, 30.11.2026): every incoming call, answered or missed, and the outgoing ones. */
 const emit = defineEmits<{ open: [number] }>()
 const { t, locale } = useI18n()
 const loc = computed(() => locale.value as Locale)
 const now = schoolNow()
 const f = reactive({ from: isoDate(addDays(now, -6)), to: isoDate(now) })
-const kind = ref<'all' | 'missed' | 'answered' | 'waiting'>('all')
+const kind = ref<'all' | 'missed' | 'answered' | 'waiting' | 'outgoing'>('all')
 const q = ref('')
 const offset = ref(0)
 const LIMIT = 50
@@ -24,6 +24,7 @@ const kinds = computed(() => [
   { value: 'missed' as const, label: `${t('nv.calls.missed')} · ${data.value?.stats.missed ?? 0}` },
   { value: 'waiting' as const, label: `${t('nv.calls.waiting')} · ${data.value?.stats.waiting ?? 0}` },
   { value: 'answered' as const, label: `${t('nv.calls.answered')} · ${data.value?.stats.answered ?? 0}` },
+  { value: 'outgoing' as const, label: `${t('nv.calls.outgoing')} · ${data.value?.stats.outgoing ?? 0}` },
 ])
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
@@ -64,7 +65,7 @@ onBeforeUnmount(() => { if (poll) clearInterval(poll); if (typing) clearTimeout(
         <tbody>
           <tr v-for="c in data.items" :key="c.id" :class="{ miss: c.called_back === false }">
             <td class="num nw">{{ dmy(c.started_at, loc) }} {{ hm(c.started_at, loc) }}</td>
-            <td><span class="cl-st" :class="c.status === 'answered' ? 'ok' : 'bad'"><UiIcon :name="c.status === 'answered' ? 'call' : 'refusal'" :size="14" />{{ t(`nv.calls.st.${c.status}`) }}</span></td>
+            <td><span class="cl-st" :class="c.status === 'answered' ? 'ok' : c.status === 'out' ? 'out' : 'bad'"><UiIcon :name="c.answered ? 'call' : 'refusal'" :size="14" />{{ t(`nv.calls.st.${c.status}`) }}</span></td>
             <td class="num nw"><a v-if="c.phone && !c.phone.includes('*')" :href="`tel:${c.phone}`">{{ formatPhone(c.phone) }}</a><template v-else>{{ c.phone ?? t('nv.calls.hidden') }}</template></td>
             <td>
               <button v-if="c.lead" type="button" class="linkbtn" @click="emit('open', c.lead.id)">{{ c.lead.name }}</button>
@@ -74,7 +75,7 @@ onBeforeUnmount(() => { if (poll) clearInterval(poll); if (typing) clearTimeout(
             </td>
             <td>{{ c.employee ?? (c.internal ? `№ ${c.internal}` : '—') }}</td>
             <td><span v-if="c.called_back === true" class="cl-cb ok"><UiIcon name="ok" :size="14" />{{ t('nv.calls.backYes') }}</span><b v-else-if="c.called_back === false" class="cl-cb bad">{{ t('nv.calls.backNo') }}</b><span v-else class="muted">—</span></td>
-            <td class="r num">{{ mmss(c.waitsec) }}</td>
+            <td class="r num">{{ c.incoming ? mmss(c.waitsec) : '—' }}</td>
             <td class="r num">{{ c.answered ? mmss(c.billsec) : '—' }}</td>
           </tr>
         </tbody>
@@ -90,6 +91,7 @@ tr.miss td { background: color-mix(in srgb, var(--red-100) 35%, transparent) }
 .nw { white-space: nowrap }
 .cl-st { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap }
 .cl-st.ok { background: var(--ok-bg); color: var(--ok) }
+.cl-st.out { background: var(--info-bg); color: var(--info) }
 .cl-st.bad { background: var(--red-100); color: var(--red-ink) }
 .cl-tag { margin-left: 8px; color: var(--muted); font-size: 12px }
 .cl-cb { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; white-space: nowrap }

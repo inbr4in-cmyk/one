@@ -240,9 +240,10 @@ export const sourcesApi = {
 export interface PhoneCallRow {
   id: number
   started_at: string
+  incoming: boolean
   answered: boolean
-  status: 'answered' | 'missed' | 'busy' | 'voicemail'
-  /** a missed call: has anybody reached the client since; null for an answered one */
+  status: 'answered' | 'missed' | 'busy' | 'voicemail' | 'out' | 'out_missed'
+  /** a missed call: has anybody reached the client since; null for an answered or an outgoing one */
   called_back: boolean | null
   waitsec: number
   billsec: number
@@ -253,8 +254,8 @@ export interface PhoneCallRow {
   lead: { id: number; name: string | null } | null
   student: { id: number; name: string | null } | null
 }
-export interface CallsPage { date_from: string; date_to: string; total: number; limit: number; offset: number; stats: { all: number; answered: number; missed: number; waiting: number }; items: PhoneCallRow[] }
+export interface CallsPage { date_from: string; date_to: string; total: number; limit: number; offset: number; stats: { all: number; answered: number; missed: number; waiting: number; outgoing: number }; items: PhoneCallRow[] }
 export const callsApi = {
-  list: (p: { date_from: string; date_to: string; kind: 'all' | 'missed' | 'answered' | 'waiting'; q?: string | null; limit: number; offset: number }) =>
+  list: (p: { date_from: string; date_to: string; kind: 'all' | 'missed' | 'answered' | 'waiting' | 'outgoing'; q?: string | null; limit: number; offset: number }) =>
     http.get<CallsPage>(`/crm/calls${qs(p)}`),
 }
