@@ -188,14 +188,15 @@ async def accrue_lesson(db: AsyncSession, *, teacher_id: int, lesson_id: int, n:
     existing.description = f"{existing.description} (исправлено)"
 
 
-async def recalc_noshow(db: AsyncSession, commit: bool) -> dict:
+async def recalc_noshow(db: AsyncSession, commit: bool, rows: list | None = None) -> dict:
     """One-off after the rule of 27.11.2026: individual lessons since 01.11 that the student missed and lost were paid
     a fixed 1000; now they pay half of the lesson's own rate. Every such lesson is counted again by the current rule
     (the same code as marking attendance). Preview changes nothing; an approved period gets a correction line."""
     from app.modules.academics.router import accrue_for_lesson
 
-    rows = list(await db.scalars(select(Accrual).where(Accrual.kind == "lesson", Accrual.ref_type == "lesson",
-                                                       Accrual.description.like(f"%{NOSHOW_TEXT}%")).order_by(Accrual.id)))
+    if rows is None:
+        rows = list(await db.scalars(select(Accrual).where(Accrual.kind == "lesson", Accrual.ref_type == "lesson",
+                                                           Accrual.description.like(f"%{NOSHOW_TEXT}%")).order_by(Accrual.id)))
     out = {"lessons": len(rows), "changed": 0, "before": 0, "after": 0, "by_teacher": {}, "lines": []}
     from app.models import User
 
@@ -226,3 +227,23 @@ async def recalc_noshow(db: AsyncSession, commit: bool) -> dict:
         await db.rollback()
     out["applied"] = commit
     return out
+
+
+async def recalc_absent(db: AsyncSession, commit: bool) -> dict:
+    """One-off (owner, 30.11.2026): individual and duo lessons since 01.11 that nobody came to but that still carry
+    a pay counted the old way (a lesson marked before the rule, or a rate put on the course later). Each is counted
+    again by the current rule: asked off and not charged → 0, missed and charged → half. Preview changes nothing."""
+    from app.models import Attendance, Group
+    from app.models.learning import AttendanceStatus
+    from app.services.clock import at_local
+    from datetime import time
+
+    came = select(Attendance.id).where(Attendance.lesson_id == Lesson.id,
+                                       Attendance.status.in_((AttendanceStatus.PRESENT, AttendanceStatus.LATE))).exists()
+    marked = select(Attendance.id).where(Attendance.lesson_id == Lesson.id).exists()
+    rows = list(await db.scalars(
+        select(Accrual).join(Lesson, Lesson.id == Accrual.ref_id).join(Group, Group.id == Lesson.group_id)
+        .where(Accrual.kind == "lesson", Accrual.ref_type == "lesson", Accrual.amount > 0, Group.kind.in_(("individual", "duo")),
+               Lesson.is_support.is_(False), Lesson.starts_at >= at_local(date(2026, 11, 1), time(0)), marked, ~came)
+        .order_by(Accrual.id)))
+    return await recalc_noshow(db, commit, rows)

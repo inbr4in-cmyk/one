@@ -368,6 +368,21 @@ async def test_missed_individual_lesson_pays_half_of_its_own_rate_and_old_ones_a
     assert done["diff"] == 2250 and done["by_teacher"] == {"Половина Ставки 1": 750, "Половина Ставки 2": 1500}
     assert [(await paid(lid)).amount for lid, _ in lessons] == [1000, 1750, 2500]
     assert (await recalc_noshow(db, False))["changed"] == 0
+    # owner, 30.11.2026: a lesson the student asked off (not charged) still carried the full pay counted the old way
+    from app.services.payroll import recalc_absent
+    lid, sid = lessons[2]
+    r = await client.put(f"/api/lessons/{lid}/attendance", headers=owner_h,
+                         json={"marks": [{"student_id": sid, "status": "excused"}], "reason": "предупредил"})
+    assert r.status_code == 200, r.text
+    assert (await paid(lid)).amount == 0
+    stale = await paid(lid)
+    stale.amount, stale.description = 5000, "Урок Индив П2: 0 уч."
+    await db.commit()
+    pre = await recalc_absent(db, False)
+    assert pre["changed"] == 1 and pre["diff"] == -5000 and (await paid(lid)).amount == 5000
+    assert (await recalc_absent(db, True))["by_teacher"] == {"Половина Ставки 2": -5000}
+    assert (await paid(lid)).amount == 0 and (await recalc_absent(db, False))["lessons"] == 2
+
 
 
 async def test_student_who_left_is_at_once_a_card_in_the_return_funnel(client, db, owner_h):
