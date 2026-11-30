@@ -26,6 +26,22 @@ from app.services.messaging import notify_user
 log = logging.getLogger("binotel")
 HOST = "https://api.binotel.com/api/4.0/"
 LIVE = {"ONLINE", "CALLING", "RINGING", "DIALING"}  # the call is still going on: taken on a later reading, with its final state
+async def names(db: AsyncSession) -> dict[str, str]:
+    """Setting «phone_names»: «901=Сымбат, Менеджер=Сымбат» → who is shown for an internal number or a telephony name."""
+    from app.services.values import setting
+
+    out = {}
+    for part in str(await setting(db, "phone_names") or "").replace("\n", ",").replace(";", ",").split(","):
+        key, _, name = part.partition("=")
+        if key.strip() and name.strip():
+            out[key.strip().lower()] = name.strip()[:64]
+    return out
+
+
+def who(known: dict[str, str], employee: str | None, internal: str | None) -> str | None:
+    return known.get((internal or "").strip().lower()) or known.get((employee or "").strip().lower()) or employee
+
+
 ANSWERED = {"ANSWER", "TRANSFER", "VM-SUCCESS"}
 PAUSE = 5
 
@@ -138,9 +154,10 @@ async def take(db: AsyncSession, row: dict) -> PhoneCall | None:
         if lead is None:  # the school rang a number nobody knows: listed, no lead
             await db.flush()
             return call
-        who = f", звонил(а) {call.employee}" if call.employee else ""
+        person = who(await names(db), call.employee, call.internal)
+        by = f", звонил(а) {person}" if person else ""
         db.add(LeadEvent(lead_id=lead.id, at=started, kind="call" if call.answered else "note", actor_id=None,
-                         text=f"Исходящий звонок: разговор {_mmss(call.billsec)}{who}" if call.answered else f"Исходящий звонок: не дозвонились{who}",
+                         text=f"Исходящий звонок: разговор {_mmss(call.billsec)}{by}" if call.answered else f"Исходящий звонок: не дозвонились{by}",
                          meta={"binotel": ext, "incoming": False, "billsec": call.billsec, "missed": False}))
         lead.last_activity_at = now()
         call.lead_id = lead.id
@@ -148,7 +165,8 @@ async def take(db: AsyncSession, row: dict) -> PhoneCall | None:
             await crm_svc.close_callbacks(db, lead.id)  # the client was reached
         await db.flush()
         return call
-    text = (f"Входящий звонок: разговор {_mmss(call.billsec)}" + (f", принял(а) {call.employee}" if call.employee else "")
+    person = who(await names(db), call.employee, call.internal)
+    text = (f"Входящий звонок: разговор {_mmss(call.billsec)}" + (f", принял(а) {person}" if person else "")
             if call.answered else "Пропущенный звонок")
     fresh = lead is None
     if fresh:

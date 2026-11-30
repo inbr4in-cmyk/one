@@ -805,7 +805,7 @@ async def test_binotel_incoming_calls_become_leads_without_doubles(client, db, o
     new = await db.scalar(select(Lead).where(Lead.phone == "+77051119900"))
     assert new.source == "call" and new.branch_id is None and new.full_name == "Звонок +77051119900"
     texts = [e.text for e in await db.scalars(select(LeadEvent).where(LeadEvent.lead_id == new.id).order_by(LeadEvent.id))]
-    assert "Входящий звонок: разговор 2:15, принял(а) Айгерим" in texts and texts.count("Пропущенный звонок") == 1
+    assert "Входящий звонок: разговор 2:15, принял(а) Сымбат" in texts and texts.count("Пропущенный звонок") == 1
     missed = await db.scalar(select(LeadEvent).where(LeadEvent.lead_id == old["id"], LeadEvent.text == "Пропущенный звонок"))
     assert missed is not None and missed.kind == "note" and "result" not in missed.meta
     calls = {c.external_id: c for c in await db.scalars(select(PhoneCall))}
@@ -848,7 +848,7 @@ async def test_binotel_incoming_calls_become_leads_without_doubles(client, db, o
     lst = (await client.get("/api/crm/calls", headers=owner_h)).json()
     del lst["stats"]["waiting"]
     first = lst["items"][-1]
-    assert first["phone"] == "+77051119900" and first["answered"] and first["billsec"] == 135 and first["employee"] == "Айгерим"
+    assert first["phone"] == "+77051119900" and first["answered"] and first["billsec"] == 135 and first["employee"] == "Сымбат"
     assert first["lead"] == {"id": new.id, "name": "Звонок +77051119900"} and first["student"] is None and first["line"] == "0725300000"
     assert next(x for x in lst["items"] if x["student"])["student"]["name"] == "Ученик Звонит"
     missed_only = (await client.get("/api/crm/calls?kind=missed&q=8 705 111 99 02", headers=owner_h)).json()
@@ -867,7 +867,7 @@ async def test_binotel_incoming_calls_become_leads_without_doubles(client, db, o
     assert (await binotel.sync(db))["taken"] == 4 and (await binotel.sync(db))["taken"] == 0
     assert len(list(await db.scalars(select(Lead)))) == n_leads
     texts = [e.text for e in await db.scalars(select(LeadEvent).where(LeadEvent.lead_id == new.id).order_by(LeadEvent.id))]
-    assert texts[-1] == "Исходящий звонок: разговор 1:01, звонил(а) Айгерим"
+    assert texts[-1] == "Исходящий звонок: разговор 1:01, звонил(а) Сымбат"
     texts = [e.text for e in await db.scalars(select(LeadEvent).where(LeadEvent.lead_id == old["id"]).order_by(LeadEvent.id))]
     assert texts[-1] == "Исходящий звонок: не дозвонились"
     lst = (await client.get("/api/crm/calls", headers=owner_h)).json()
@@ -877,6 +877,12 @@ async def test_binotel_incoming_calls_become_leads_without_doubles(client, db, o
     assert [(x["status"], bool(x["lead"]), bool(x["student"])) for x in outs] == [
         ("out", False, True), ("out", False, False), ("out_missed", True, False), ("out", True, False)]
     assert all(x["incoming"] is False and x["called_back"] is None for x in outs)
+    # owner, 30.11.2026: the site shows the employee's own name for an internal number or a telephony name
+    assert {x["employee"] for x in outs} == {"Сымбат", None}  # 901 «Айгерим» in the telephony is Сымбат on the site
+    r = await client.put("/api/settings/phone_names", headers=owner_h, json={"value": "901 = Камила; айгерим=Ару"})
+    assert r.status_code == 204, r.text
+    lst = (await client.get("/api/crm/calls", headers=owner_h)).json()["items"]
+    assert {x["employee"] for x in lst if x["internal"] == "901"} == {"Камила"}
 
     async def refused(since):
         raise RuntimeError("No such method")

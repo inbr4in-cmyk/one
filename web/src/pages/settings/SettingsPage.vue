@@ -16,7 +16,7 @@ type Val = boolean | number | string | Record<string, number> | null
 const GROUPS: Record<string, string[]> = {
   attendance: ['charge_unexcused_absence', 'charge_late', 'trial_counts_in_n', 'absence_notice_hours', 'attendance_reminder_min', 'attendance_admin_alert_min', 'attendance_teacher_window', 'notify_present', 'notify_late'],
   balance: ['low_balance_lessons', 'nonpayment_block_days', 'freeze_max_days', 'freeze_max_per_course', 'left_after_days'],
-  crm: ['lead_first_reply_warn_min', 'lead_stale_hours', 'ig_comment_lead_words'],
+  crm: ['lead_first_reply_warn_min', 'lead_stale_hours', 'ig_comment_lead_words', 'phone_names'],
   coins: ['coins'],
 }
 const { t, te, locale } = useI18n()

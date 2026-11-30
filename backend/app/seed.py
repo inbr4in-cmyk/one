@@ -88,6 +88,8 @@ DEFAULT_SETTINGS = {
     "lead_stale_hours": 1,
     # A lead with no note and no task for this long: its manager is told to work it (0 = off).
     "lead_idle_hours": 3,
+    # Binotel: internal number or the employee's name in the telephony = the name shown on the site (owner, 30.11.2026)
+    "phone_names": "901=Сымбат, 902=Ару, 903=Камила, 906=Аружан, Менеджер=Сымбат, Администратор=Ару",
     # An Instagram comment makes a lead only when it has one of these words (comma-separated; empty = every comment).
     # Official WhatsApp numbers of the branches: {branch id: Meta phone number id}. The first number is in the env.
     "wa_numbers": {},

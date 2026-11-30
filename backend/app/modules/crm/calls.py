@@ -9,6 +9,7 @@ from app.core.deps import DB, Actor, require
 from app.core.query import paginate
 from app.core.security import mask_phone
 from app.models import Lead, LeadEvent, PhoneCall, Student
+from app.services import binotel
 from app.services.clock import local_range, today
 
 router = APIRouter(prefix="/crm", tags=["crm"])
@@ -53,6 +54,7 @@ async def calls(db: DB, actor: Actor = require("crm", "view"), date_from: date |
     rows, n = await paginate(db, query.order_by(PhoneCall.started_at.desc(), PhoneCall.id.desc()), limit, offset)
     leads = dict((await db.execute(select(Lead.id, Lead.full_name).where(Lead.id.in_({c.lead_id for c in rows if c.lead_id} or {0})))).all())
     students = dict((await db.execute(select(Student.id, Student.full_name).where(Student.id.in_({c.student_id for c in rows if c.student_id} or {0})))).all())
+    known = await binotel.names(db)
     full = actor.can("students", "view_contacts") or actor.can("crm", "edit")  # the same rule as a lead's phone
     return {
         "date_from": d0, "date_to": d1, "total": n, "limit": limit, "offset": offset,
@@ -62,7 +64,7 @@ async def calls(db: DB, actor: Actor = require("crm", "view"), date_from: date |
             # a missed call: has anybody reached the client since
             "called_back": None if c.answered or not c.incoming or not c.phone else c.id not in open_ids, "waitsec": c.waitsec, "billsec": c.billsec,
             "phone": (c.phone if full else mask_phone(c.phone)) or None,
-            "employee": c.employee, "internal": c.internal, "line": c.line,
+            "employee": binotel.who(known, c.employee, c.internal), "internal": c.internal, "line": c.line,
             "lead": {"id": c.lead_id, "name": leads.get(c.lead_id)} if c.lead_id else None,
             "student": {"id": c.student_id, "name": students.get(c.student_id)} if c.student_id else None,
         } for c in rows],
