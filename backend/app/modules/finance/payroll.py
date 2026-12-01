@@ -186,7 +186,7 @@ async def person(user_id: int, db: DB, actor: Actor = require("payroll", "view")
             key = f"g{g.id}" if g else kind
             name = g.name if g else ("Support-уроки" if lesson.is_support else "Индивидуальные уроки")
             sec = groups.setdefault(key, {"key": key, "group_id": g.id if g else None, "name": name, "kind": kind,
-                                          "count": 0, "amount": 0, "base": 0, "kpi": 0, "lessons": []})
+                                          "count": 0, "amount": 0, "base": 0, "kpi": 0, "bonus": 0, "bonus_note": None, "lessons": []})
             at = local(lesson.starts_at)
             sec["count"] += 1
             sec["amount"] += a.amount
@@ -203,6 +203,11 @@ async def person(user_id: int, db: DB, actor: Actor = require("payroll", "view")
         else:
             other.append({"id": a.id, "kind": a.kind, "title": KIND_NAMES.get(a.kind, a.kind), "amount": a.amount,
                           "description": a.description, "created_at": a.created_at.isoformat()})
+    # the bonus for a group kept full is shown next to its group too (it stays a line of «other», the sums do not change)
+    for a, *_ in rows:
+        if a.kind == "group_keep" and f"g{a.ref_id}" in groups:
+            groups[f"g{a.ref_id}"]["bonus"] += a.amount
+            groups[f"g{a.ref_id}"]["bonus_note"] = a.description.split(": ", 1)[-1]
     for sec in groups.values():
         sec["lessons"].sort(key=lambda x: (x["date"], x["time"]))
     total = sum(r[0].amount for r in rows)

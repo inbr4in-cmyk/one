@@ -96,7 +96,7 @@ const canSettle = computed(() => auth.can('payroll.adjust') && (userId.value !==
                   <template v-else>{{ g.name }}</template>
                   <span>{{ formatLabel(g.kind) }} · {{ t('nv.payp.nLessons', { n: g.count }) }}</span>
                 </th>
-                <td class="tot num"><b>{{ short(g.amount) }}</b><span class="pp-split">{{ t('nv.payp.rateShort') }} {{ short(g.base) }}</span><span class="pp-split k">KPI {{ short(g.kpi) }}</span></td>
+                <td class="tot num"><b>{{ short(g.amount) }}</b><span class="pp-split">{{ t('nv.payp.rateShort') }} {{ short(g.base) }}</span><span class="pp-split k">KPI {{ short(g.kpi) }}</span><span v-if="g.bonus" class="pp-split b" :title="g.bonus_note ?? undefined">{{ t('nv.payp.bonus') }} {{ short(g.bonus) }}</span><span v-if="g.bonus && g.bonus_note" class="pp-split bn">{{ g.bonus_note }}</span></td>
                 <td v-for="d in days" :key="d.n" :class="{ sun: d.sun }">
                   <template v-for="c in [cell(g, d.n)]" :key="0">
                     <span v-if="c" class="pp-cell num" :class="{ zero: c.amount === 0 }" :title="c.tip">{{ short(c.base) }}<i v-if="c.count > 1">×{{ c.count }}</i></span>
@@ -156,6 +156,8 @@ const canSettle = computed(() => auth.can('payroll.adjust') && (userId.value !==
 .crumbs { color: var(--muted); font-size: 13px; margin-bottom: 10px }
 .crumbs a { color: inherit }
 .pp-split { display: block; font-size: 11px; font-weight: 500; color: var(--muted); white-space: nowrap }
+.pp-split.b { color: var(--red-ink); font-weight: 700 }
+.pp-split.bn { white-space: normal; max-width: 150px; font-size: 10.5px }
 .pp-split.k, .pp-kpi, tr.sub.k td { color: var(--ok, #1a8a4a) }
 .pp-kpi { display: block; font-size: 11px; font-weight: 600; margin-top: 2px }
 tr.sub th, tr.sub td { font-weight: 500; font-size: 12px }

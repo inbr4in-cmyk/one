@@ -1072,5 +1072,8 @@ async def test_second_lesson_at_the_same_time_pays_the_rate_only_and_group_keepi
     b = await db.scalar(select(Accrual).where(Accrual.kind == "group_keep", Accrual.ref_id == groups[0]["id"]))
     assert b.amount == 1000 and b.user_id == t1_id and b.period == period and "Бонус за сохранение группы" in b.description
     assert (await group_bonus.run(db, period, True))["new"] == 0  # once a month
+    page = (await client.get(f"/api/payroll/person?user_id={t1_id}&period={period}", headers=owner_h)).json()
+    sec = next(x for x in page["groups"] if x["group_id"] == groups[0]["id"])
+    assert sec["bonus"] == 1000 and sec["bonus_note"].startswith("12 уч. в начале")  # shown next to its group
     monkeypatch.setattr(group_bonus, "today", lambda: today().replace(day=2))
     assert await group_bonus.monthly(db) is None  # only on the 1st
