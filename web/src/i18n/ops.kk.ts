@@ -121,6 +121,7 @@ const ops: typeof ru = {
     kind: {
       lesson: 'Сабақтар',
       trial_retention: 'Сынақ сабақтан кейін қалды',
+      group_keep: 'Топты сақтағаны үшін бонус',
       final_test: 'Қорытынды тест',
       trial_visit: 'Сынақ сабаққа келді',
       return: 'Оқушыны қайтару',

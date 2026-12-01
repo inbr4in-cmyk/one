@@ -994,3 +994,83 @@ async def test_admin_corrects_lesson_pay_with_reason_and_second_miss_in_a_row_is
     assert await paid(ids[2]) == 0
     r = await client.put(f"/api/lessons/{ids[2]}/pay", headers=owner_h, json={"amount": None, "reason": "вернуть расчёт"})
     assert r.json()["amount"] == 1000 and r.json()["fixed"] is False and len([h for h in r.json()["history"] if h["kind"] == "pay"]) == 2
+
+
+async def test_second_lesson_at_the_same_time_pays_the_rate_only_and_group_keeping_bonus(client, db, owner_h, monkeypatch):
+    """Owner, 01.12.2026: a teacher with two lessons at once gets no per-student extra for the second (the substitution);
+    a group that kept 12 students through the month brings its teacher 1000 a held lesson, 10–11 → 500."""
+    from datetime import timedelta
+
+    from app.models import Accrual, GroupMember, Lesson, Room
+    from app.services import group_bonus
+    from app.services.clock import period_of, today
+    from app.services.payroll import recalc_at_once
+    from tests.conftest import branch_id, level_id
+    from tests.test_core_learning import _lesson_now, _student
+
+    bid = await branch_id(db, "Янги шахар")
+    t1 = await make_staff(db, "teacher", ["Янги шахар"], "+77052228300", "Свой Урок")
+    t2 = await make_staff(db, "teacher", ["Янги шахар"], "+77052228301", "Чужой Урок")
+    rooms = list(await db.scalars(select(Room).where(Room.branch_id == bid).order_by(Room.id)))
+    lessons, groups = [], []
+    for i, (t, n) in enumerate(((t1, 12), (t2, 10))):
+        g = (await client.post("/api/groups", headers=owner_h, json={"name": f"Вместе {i}", "branch_id": bid, "level_id": await level_id(db, "ELE"),
+                                                                    "teacher_id": t.id, "room_id": rooms[i].id, "capacity": 15})).json()
+        sids = []
+        for k in range(n):
+            s = await _student(db, client, owner_h, bid, f"Вместе Ученик {i}{k:02d}", f"+770599{i}{k:02d}00")
+            r = await client.post(f"/api/groups/{g['id']}/members", headers=owner_h, json={"student_id": s["id"]})
+            assert r.status_code in (200, 201), r.text
+            sids.append(s["id"])
+        for m in await db.scalars(select(GroupMember).where(GroupMember.group_id == g["id"])):
+            m.joined_on = today().replace(day=1) - timedelta(days=40)
+        await db.commit()
+        lesson = await _lesson_now(db, g, t, rooms[i])
+        lessons.append((lesson, sids))
+        groups.append(g)
+
+    async def mark(lesson, sids):
+        r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=owner_h,
+                             json={"marks": [{"student_id": x, "status": "present"} for x in sids], "reason": "позже"})
+        assert r.status_code == 200, r.text
+
+    async def paid(lesson):
+        a = await db.scalar(select(Accrual).where(Accrual.kind == "lesson", Accrual.ref_id == (lesson if isinstance(lesson, int) else lesson.id)))
+        await db.refresh(a)
+        return a
+
+    for lesson, sids in lessons:
+        await mark(lesson, sids)
+    assert [(await paid(x)).amount for x, _ in lessons] == [2500 + 700, 2500 + 500]
+    # the first teacher takes the second group's lesson too: for that one the rate only
+    other = lessons[1][0]
+    other.actual_teacher_id = t1.id
+    await db.commit()
+    t1_id, first_id, other_lesson, other = t1.id, lessons[0][0].id, other, other.id
+    pre = await recalc_at_once(db, False)
+    assert pre["changed"] == 1 and pre["diff"] == -500 and (await paid(other)).amount == 3000
+    assert (await recalc_at_once(db, True))["diff"] == -500
+    a = await paid(other)
+    assert a.amount == 2500 and a.user_id == t1_id and "без доплаты" in a.description
+    assert (await paid(first_id)).amount == 3200
+    await db.refresh(other_lesson)
+    await mark(other_lesson, lessons[1][1])  # marking again keeps it
+    assert (await paid(other)).amount == 2500
+
+    # the bonus of the month: both groups kept their students
+    period = period_of(today())
+    out = await group_bonus.run(db, period, False)
+    mine = {x.split(" (")[0]: x for x in out["lines"] if x.startswith("Вместе")}
+    assert "12 -> 12 уч., 1 ур. x 1000 = 1000" in mine["Вместе 0"] and "10 -> 10 уч., 1 ур. x 500 = 500" in mine["Вместе 1"]
+    assert not await db.scalar(select(Accrual.id).where(Accrual.kind == "group_keep"))
+    # one student leaves the second group before the end of the month: no bonus for it
+    m = await db.scalar(select(GroupMember).where(GroupMember.group_id == groups[1]["id"]).limit(1))
+    m.left_on = today().replace(day=1) + timedelta(days=1)
+    await db.commit()
+    out = await group_bonus.run(db, period, True)
+    assert [x for x in out["lines"] if x.startswith("Вместе")] == [mine["Вместе 0"]] and out["new"] >= 1
+    b = await db.scalar(select(Accrual).where(Accrual.kind == "group_keep", Accrual.ref_id == groups[0]["id"]))
+    assert b.amount == 1000 and b.user_id == t1_id and b.period == period and "Бонус за сохранение группы" in b.description
+    assert (await group_bonus.run(db, period, True))["new"] == 0  # once a month
+    monkeypatch.setattr(group_bonus, "today", lambda: today().replace(day=2))
+    assert await group_bonus.monthly(db) is None  # only on the 1st

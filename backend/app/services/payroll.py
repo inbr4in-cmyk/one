@@ -127,6 +127,7 @@ async def accrue_lesson(db: AsyncSession, *, teacher_id: int, lesson_id: int, n:
     period is approved, the difference goes into the next open period as a correction."""
     room_rate = await db.scalar(select(Room.teacher_rate).join(Lesson, Lesson.room_id == Room.id).where(Lesson.id == lesson_id))
     level_rate = await db.scalar(select(Level.teacher_rate).join(Lesson, Lesson.level_id == Level.id).where(Lesson.id == lesson_id))
+    at_once = False
     if kind == "support":
         # Support: paid by the length of the lesson, the rate is for 30 minutes (1000 → an hour is 2000).
         les = await db.get(Lesson, lesson_id)
@@ -148,6 +149,8 @@ async def accrue_lesson(db: AsyncSession, *, teacher_id: int, lesson_id: int, n:
         extra = await rate(db, "teacher_extra_per_student", on)
         threshold = await rate(db, "teacher_extra_threshold", on)
         amount = teacher_lesson_pay(n, base, extra, threshold)
+        if on >= AT_ONCE_FROM and await second_at_once(db, lesson_id, teacher_id):
+            amount, at_once = base, True  # two lessons at the same time: the second pays the rate only
     nobody = noshow = trial_lesson = repeat = False
     if kind in ("individual", "duo"):
         # An individual (or duo) lesson nobody came to — the student asked off or did not show up — is not paid,
@@ -177,7 +180,7 @@ async def accrue_lesson(db: AsyncSession, *, teacher_id: int, lesson_id: int, n:
         amount, noshow, trial_lesson = 0, False, True  # a trial lesson is not paid to the teacher (owner, 30.11.2026)
     if not await on_rates(db, teacher_id):
         amount = 0  # оклад only: the lesson is recorded, the pay is in the salary
-    desc = f"Урок {group_name} {on.strftime('%d.%m')}: " + (NOSHOW_TEXT if noshow else "пробный урок, без оплаты" if trial_lesson else "ученик не пришёл повторно, без оплаты" if repeat else "ученик не пришёл, без оплаты" if nobody else f"{n} уч.")
+    desc = f"Урок {group_name} {on.strftime('%d.%m')}: " + (NOSHOW_TEXT if noshow else "пробный урок, без оплаты" if trial_lesson else "ученик не пришёл повторно, без оплаты" if repeat else "ученик не пришёл, без оплаты" if nobody else f"{n} уч." + (", второй урок в то же время: без доплаты за учеников" if at_once else ""))
     existing = await db.scalar(select(Accrual).where(Accrual.kind == "lesson", Accrual.ref_type == "lesson",
                                                      Accrual.ref_id == lesson_id))
     if existing is None:
@@ -200,6 +203,52 @@ async def accrue_lesson(db: AsyncSession, *, teacher_id: int, lesson_id: int, n:
     db.add(Accrual(user_id=teacher_id, kind="correction", amount=amount, ref_type=f"lesson:{lesson_id}", ref_id=None,
                    period=period_of(today()), branch_id=branch_id, description=f"Исправление: {desc}", created_by=actor_id))
     existing.description = f"{existing.description} (исправлено)"
+
+
+AT_ONCE_FROM = date(2026, 11, 1)  # owner, 01.12.2026
+
+
+async def second_at_once(db: AsyncSession, lesson_id: int, teacher_id: int) -> bool:
+    """The teacher runs two lessons at the same time (his own and a substitution): is this one the second? The
+    substitution is the second one; of two of the same sort, the one made later."""
+    from app.models.learning import LessonStatus
+
+    lesson = await db.get(Lesson, lesson_id)
+    if lesson is None:
+        return False
+    who = func.coalesce(Lesson.actual_teacher_id, Lesson.teacher_id)
+    others = list(await db.scalars(select(Lesson).where(
+        Lesson.id != lesson.id, who == teacher_id, Lesson.status != LessonStatus.CANCELLED,
+        Lesson.starts_at < lesson.ends_at, Lesson.ends_at > lesson.starts_at)))
+    mine = lesson.actual_teacher_id is not None and lesson.actual_teacher_id != lesson.teacher_id
+    for o in others:
+        theirs = o.actual_teacher_id is not None and o.actual_teacher_id != o.teacher_id
+        if (mine and not theirs) or (mine == theirs and lesson.id > o.id):
+            return True
+    return False
+
+
+async def recalc_at_once(db: AsyncSession, commit: bool) -> dict:
+    """One-off (owner, 01.12.2026): group lessons since 01.11 held by a teacher who had another lesson at the same
+    time are counted again — the second of the two pays the rate only. Preview changes nothing."""
+    from datetime import time
+
+    from sqlalchemy.orm import aliased
+
+    from app.models import Group
+    from app.models.learning import LessonStatus
+    from app.services.clock import at_local
+
+    other = aliased(Lesson)
+    twin = select(other.id).where(
+        other.id != Lesson.id, other.status != LessonStatus.CANCELLED,
+        func.coalesce(other.actual_teacher_id, other.teacher_id) == func.coalesce(Lesson.actual_teacher_id, Lesson.teacher_id),
+        other.starts_at < Lesson.ends_at, other.ends_at > Lesson.starts_at).exists()
+    rows = list(await db.scalars(
+        select(Accrual).join(Lesson, Lesson.id == Accrual.ref_id).join(Group, Group.id == Lesson.group_id)
+        .where(Accrual.kind == "lesson", Accrual.ref_type == "lesson", Group.kind == "group", Lesson.is_support.is_(False),
+               Lesson.starts_at >= at_local(AT_ONCE_FROM, time(0)), twin).order_by(Accrual.id)))
+    return await recalc_noshow(db, commit, rows)
 
 
 async def _missed_before(db: AsyncSession, lesson_id: int) -> bool:

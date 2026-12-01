@@ -23,7 +23,7 @@ router = APIRouter(tags=["payroll"])
 KIND_NAMES = {
     "lesson": "Уроки", "trial_retention": "Удержание после пробного", "final_test": "Финальный тест",
     "trial_visit": "Пришёл на пробный", "return": "Возврат ученика", "sale": "Продажа курса", "salary": "Оклад",
-    "bonus": "Премия", "deduction": "Удержание", "reversal": "Сторно", "correction": "Исправление",
+    "bonus": "Премия", "group_keep": "Бонус за сохранение группы", "deduction": "Удержание", "reversal": "Сторно", "correction": "Исправление",
 }
 
 
@@ -244,7 +244,7 @@ async def settlement(db: DB, user: User, period: str) -> dict:
     accrued["kpi"] = bd["kpi"]["amount"]
     for o in bd["other"]:
         k = o["key"]
-        accrued[k if k in ("salary", "bonus", "deduction") else "kpi" if k in KPI_KINDS else "rate"] += o["amount"]
+        accrued[k if k in ("salary", "bonus", "deduction") else "bonus" if k == "group_keep" else "kpi" if k in KPI_KINDS else "rate"] += o["amount"]
     paid = {k: int(v) for k, v in (await db.execute(
         select(StaffPayout.part, func.sum(StaffPayout.amount)).where(
             StaffPayout.user_id == user.id, StaffPayout.period == period, StaffPayout.cancelled_at.is_(None))

@@ -541,6 +541,8 @@ async def nightly(db: AsyncSession) -> dict:
     out["coins"] = await auto_coins(db)
     from app.services.payroll import accrue_salaries
     out["salaries"] = await accrue_salaries(db)
+    from app.services import group_bonus
+    out["group_bonus"] = await group_bonus.monthly(db)  # accruals are made once per group and month, a second run adds nothing
     from app.services import meta
     out["instagram_token"] = await meta.ig_refresh()
     out["instagram_names"] = await instagram_names(db)
@@ -598,6 +600,10 @@ if __name__ == "__main__":
                                  "noshow-pay-fix": lambda db: __import__("app.services.payroll", fromlist=["recalc_noshow"]).recalc_noshow(db, True),
                                  "trial-duo-pay-preview": lambda db: __import__("app.services.payroll", fromlist=["recalc_trial_duo"]).recalc_trial_duo(db, False),
                                  "trial-duo-pay-fix": lambda db: __import__("app.services.payroll", fromlist=["recalc_trial_duo"]).recalc_trial_duo(db, True),
+                                 "at-once-pay-preview": lambda db: __import__("app.services.payroll", fromlist=["recalc_at_once"]).recalc_at_once(db, False),
+                                 "at-once-pay-fix": lambda db: __import__("app.services.payroll", fromlist=["recalc_at_once"]).recalc_at_once(db, True),
+                                 "group-bonus-preview": lambda db: (lambda gb: gb.run(db, gb.prev_period(), False))(__import__("app.services.group_bonus", fromlist=["run"])),
+                                 "group-bonus-fix": lambda db: (lambda gb: gb.run(db, gb.prev_period(), True))(__import__("app.services.group_bonus", fromlist=["run"])),
                                  "absent-pay-preview": lambda db: __import__("app.services.payroll", fromlist=["recalc_absent"]).recalc_absent(db, False),
                                  "absent-pay-fix": lambda db: __import__("app.services.payroll", fromlist=["recalc_absent"]).recalc_absent(db, True),
                                  "book-lessons-preview": lambda db: bookpay.restore_lessons(db, commit=False),

@@ -119,6 +119,7 @@ export default {
     kind: {
       lesson: 'Уроки',
       trial_retention: 'Удержание после пробного',
+      group_keep: 'Бонус за сохранение группы',
       final_test: 'Финальный тест',
       trial_visit: 'Пришёл на пробный',
       return: 'Возврат ученика',
