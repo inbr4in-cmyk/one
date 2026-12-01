@@ -1075,5 +1075,13 @@ async def test_second_lesson_at_the_same_time_pays_the_rate_only_and_group_keepi
     page = (await client.get(f"/api/payroll/person?user_id={t1_id}&period={period}", headers=owner_h)).json()
     sec = next(x for x in page["groups"] if x["group_id"] == groups[0]["id"])
     assert sec["bonus"] == 1000 and sec["bonus_note"].startswith("12 уч. в начале")  # shown next to its group
+    assert (sec["base"], sec["kpi"]) == (2500, 700)
+    # a fixed course sum on a lesson that no longer shows its course is not «KPI» (group 236-В on prod, 01.12.2026)
+    acc = await paid(first_id)
+    acc.amount, acc.description = 5000, "Урок Вместе 0: 12 уч. · IELTS 5000"
+    await db.commit()
+    page = (await client.get(f"/api/payroll/person?user_id={t1_id}&period={period}", headers=owner_h)).json()
+    sec = next(x for x in page["groups"] if x["group_id"] == groups[0]["id"])
+    assert (sec["base"], sec["kpi"]) == (5000, 0)
     monkeypatch.setattr(group_bonus, "today", lambda: today().replace(day=2))
     assert await group_bonus.monthly(db) is None  # only on the 1st

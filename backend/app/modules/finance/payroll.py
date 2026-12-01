@@ -1,3 +1,4 @@
+import re
 """Payroll sheets, manual bonuses/deductions, approval and ratings (ТЗ 10)."""
 
 from datetime import date, timedelta
@@ -196,6 +197,14 @@ async def person(user_id: int, db: DB, actor: Actor = require("payroll", "view")
                 if at.date() not in bases:
                     bases[at.date()] = await rate(db, "teacher_lesson_base", at.date())
                 base = min(a.amount, bases[at.date()])
+                # a fixed sum counted another way (a course rate the lesson no longer shows) is all «ставка»: it is
+                # KPI only when it is exactly the base plus the extra for the students written in the line
+                seen = re.search(r": (\d+) уч", a.description or "")
+                if seen and a.amount > base:
+                    extra = await rate(db, "teacher_extra_per_student", at.date())
+                    over = max(0, int(seen.group(1)) - await rate(db, "teacher_extra_threshold", at.date()))
+                    if a.amount != base + extra * over:
+                        base = a.amount
             sec["base"] += base
             sec["kpi"] += a.amount - base
             sec["lessons"].append({"lesson_id": lesson.id, "day": at.day, "date": at.date().isoformat(), "time": f"{at:%H:%M}",
