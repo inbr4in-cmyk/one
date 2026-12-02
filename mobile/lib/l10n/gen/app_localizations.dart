@@ -2545,6 +2545,66 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Квиз'**
   String get qzTitle;
+
+  /// No description provided for @blockUser.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заблокировать автора'**
+  String get blockUser;
+
+  /// No description provided for @blockTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заблокировать {name}?'**
+  String blockTitle(String name);
+
+  /// No description provided for @blockText.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вы больше не увидите сообщения этого человека, а личная переписка с ним закроется. Школа узнает о блокировке. Разблокировать можно в профиле.'**
+  String get blockText;
+
+  /// No description provided for @block.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заблокировать'**
+  String get block;
+
+  /// No description provided for @userBlocked.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пользователь заблокирован'**
+  String get userBlocked;
+
+  /// No description provided for @blockedUsers.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заблокированные'**
+  String get blockedUsers;
+
+  /// No description provided for @blockedUsersEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вы никого не заблокировали'**
+  String get blockedUsersEmpty;
+
+  /// No description provided for @blockedUsersHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Их сообщения скрыты от вас, личная переписка закрыта'**
+  String get blockedUsersHint;
+
+  /// No description provided for @unblock.
+  ///
+  /// In ru, this message translates to:
+  /// **'Разблокировать'**
+  String get unblock;
+
+  /// No description provided for @userUnblocked.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пользователь разблокирован'**
+  String get userUnblocked;
 }
 
 class _AppLocalizationsDelegate

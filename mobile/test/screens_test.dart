@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:one_english/api/api_client.dart';
 import 'package:one_english/api/secret_store.dart';
 
@@ -180,10 +181,69 @@ void main() {
     await signedIn(tester, 'parent');
     await tester.tap(find.byKey(const Key('tab/profile')));
     await settle(tester);
+    // the language switch sits below the fold on a phone: bring it above the tab bar
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
+    await settle(tester);
     await tester.tap(find.text('Қаз'));
     await settle(tester);
     expect(find.text('Басты'), findsWidgets);
     expect(find.text('Тіл'), findsOneWidget);
+    await unmount(tester);
+  });
+  testWidgets('a message author can be blocked from the message menu and unblocked in the profile', (tester) async {
+    final (be, _) = await signedIn(tester, 'parent');
+    final at = DateTime.now().toUtc().toIso8601String();
+    final blocked = <Map<String, Object?>>[];
+    be.overrides['GET /chats/7/messages'] = (_) => [
+          {'id': 5, 'chat_id': 7, 'sender_id': 60, 'sender_name': 'Динара Сапарова', 'sender_kind': 'staff', 'kind': 'text', 'text': 'Грубое сообщение', 'at': at},
+          {'id': 6, 'chat_id': 7, 'sender_id': 61, 'sender_name': 'Айгерим Нурланова', 'sender_kind': 'staff', 'kind': 'text', 'text': 'Не забудьте тетради', 'at': at},
+        ];
+    be.overrides['GET /chats/7/pinned'] = (_) => [];
+    be.overrides['POST /chats/7/read'] = (_) => {'ok': true};
+    String? sent;
+    be.overrides['POST /chats/blocks'] = (r) {
+      sent = r.body;
+      blocked.add({'id': 60, 'full_name': 'Динара Сапарова', 'kind': 'staff', 'position': 'Менеджер', 'at': at});
+      return blocked.last;
+    };
+    be.overrides['GET /chats/blocks'] = (_) => blocked;
+    be.overrides['DELETE /chats/blocks/60'] = (_) {
+      blocked.clear();
+      return null;
+    };
+
+    await tester.tap(find.byKey(const Key('tab/chats')));
+    await settle(tester);
+    await tester.tap(find.text('PI-3'));
+    await settle(tester);
+    if (find.text('Понятно').evaluate().isNotEmpty) {
+      await tester.tap(find.text('Понятно'));
+      await settle(tester, 10);
+    }
+    await tester.longPress(find.text('Грубое сообщение'));
+    await settle(tester, 10);
+    await tester.tap(find.text('Заблокировать автора'));
+    await settle(tester, 10);
+    expect(find.text('Заблокировать Динара Сапарова?'), findsOneWidget);
+    await tester.tap(find.text('Заблокировать'));
+    await settle(tester, 10);
+    expect(sent, contains('"user_id":60'));
+    expect(find.text('Грубое сообщение'), findsNothing);
+    expect(find.text('Не забудьте тетради'), findsOneWidget);
+
+    // Profile → «Заблокированные» → unblock
+    GoRouter.of(tester.element(find.text('Не забудьте тетради'))).pop();
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('tab/profile')));
+    await settle(tester);
+    await tester.scrollUntilVisible(find.text('Заблокированные'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('Заблокированные'));
+    await settle(tester);
+    expect(find.text('Динара Сапарова'), findsOneWidget);
+    await tester.tap(find.text('Разблокировать'));
+    await settle(tester);
+    expect(blocked, isEmpty);
+    expect(find.text('Вы никого не заблокировали'), findsOneWidget);
     await unmount(tester);
   });
 }

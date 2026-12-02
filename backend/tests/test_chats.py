@@ -134,3 +134,49 @@ async def test_student_cannot_send_phone_and_chat_metadata(db, client, owner_h):
     chat = (await client.post("/api/chats/direct", headers=pa, json={"user_id": teacher.id})).json()
     mine = (await client.get("/api/chats", headers=pa)).json()
     assert next(c for c in mine if c["id"] == chat["id"])["about_student_id"] == a["id"]
+
+
+async def test_block_user_hides_messages_and_closes_direct_chat(db, client, owner_h):
+    """App Store guideline 1.2: a user can block another; the school still sees everything."""
+    _, teacher, g, (a, b) = await _world(db, client, owner_h)
+    th = await login(client, teacher.phone)
+    group_chat = next(c for c in (await client.get("/api/chats", headers=th)).json() if c["kind"] == "group")
+    sa = await _portal_login(db, client, a["user_id"])
+    sb = await _portal_login(db, client, b["user_id"])
+    assert (await client.post(f"/api/chats/{group_chat['id']}/messages", headers=sb, json={"text": "грубость"})).status_code == 201
+
+    # Only someone met in a chat can be blocked, never oneself
+    pb = await _portal_login(db, client, b["guardians"][0]["user_id"])
+    assert (await client.post("/api/chats/blocks", headers=sa, json={"user_id": b["guardians"][0]["user_id"]})).status_code == 404
+    assert (await client.post("/api/chats/blocks", headers=sa, json={"user_id": a["user_id"]})).status_code == 400
+
+    r = await client.post("/api/chats/blocks", headers=sa, json={"user_id": b["user_id"]})
+    assert r.status_code == 201, r.text
+    assert (await client.post("/api/chats/blocks", headers=sa, json={"user_id": b["user_id"]})).status_code == 201  # idempotent
+    assert [x["id"] for x in (await client.get("/api/chats/blocks", headers=sa)).json()] == [b["user_id"]]
+    assert len((await db.scalars(select(AuditLog).where(AuditLog.action == "chat.block"))).all()) == 1
+
+    # The blocker no longer sees the blocked person's messages, in the list preview, unread or the thread
+    texts = [m["text"] for m in (await client.get(f"/api/chats/{group_chat['id']}/messages", headers=sa)).json()]
+    assert "грубость" not in texts
+    preview = next(c for c in (await client.get("/api/chats", headers=sa)).json() if c["id"] == group_chat["id"])
+    assert preview["unread"] == 0 and (preview["last_message"] is None or preview["last_message"]["text"] != "грубость")
+    assert (await client.get("/api/counters", headers=sa)).json()["chats"] == 0
+    # The others and the school still do
+    assert "грубость" in [m["text"] for m in (await client.get(f"/api/chats/{group_chat['id']}/messages", headers=th)).json()]
+    assert "грубость" in [m["text"] for m in (await client.get(f"/api/chats/{group_chat['id']}/messages", headers=owner_h)).json()]
+
+    # Unblock: the messages come back
+    assert (await client.delete(f"/api/chats/blocks/{b['user_id']}", headers=sa)).status_code == 204
+    assert (await client.get("/api/chats/blocks", headers=sa)).json() == []
+    assert "грубость" in [m["text"] for m in (await client.get(f"/api/chats/{group_chat['id']}/messages", headers=sa)).json()]
+
+    # A direct chat is closed both ways while a block stands
+    pa = await _portal_login(db, client, a["guardians"][0]["user_id"])
+    chat = (await client.post("/api/chats/direct", headers=pa, json={"user_id": teacher.id})).json()
+    assert (await client.post(f"/api/chats/{chat['id']}/messages", headers=th, json={"text": "Добрый день"})).status_code == 201
+    assert (await client.post("/api/chats/blocks", headers=pa, json={"user_id": teacher.id})).status_code == 201
+    assert (await client.post(f"/api/chats/{chat['id']}/messages", headers=th, json={"text": "Ещё раз"})).status_code == 403
+    r = await client.post(f"/api/chats/{chat['id']}/messages", headers=pa, json={"text": "Привет"})
+    assert r.status_code == 403 and "Разблокировать" in r.json()["detail"]
+    assert pb  # the other parent stays untouched

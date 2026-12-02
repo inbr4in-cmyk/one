@@ -155,9 +155,11 @@ class DemoBackend {
       final term = (q['q'] ?? '').toLowerCase();
       return _json([for (final c in list) if (term.isEmpty || '${(c as Map)['full_name']}'.toLowerCase().contains(term)) c]);
     }
+    if (path == '/chats/blocks') return _json(a.blocks);
     final m = RegExp(r'^/chats/(\d+)/messages$').firstMatch(path);
     if (m != null) {
-      final list = a.messages(int.parse(m.group(1)!));
+      final blocked = a.blockedIds;
+      final list = a.messages(int.parse(m.group(1)!)).where((x) => !blocked.contains(x['sender_id'])).toList();
       if (q['before_id'] != null) return _json(const []);
       final after = int.tryParse(q['after_id'] ?? '');
       return _json(after == null ? list : list.where((x) => (x['id'] as num) > after).toList());
@@ -281,6 +283,20 @@ class DemoBackend {
       a.routes['GET /chats/${chat['id']}/pinned'] = {'status': 200, 'body': <Object>[]};
       return _json(chat, 201);
     }
+    if (path == '/chats/blocks') {
+      final uid = (body['user_id'] as num).toInt();
+      final sender = a.messageLists.expand((l) => l).where((x) => x['sender_id'] == uid).firstOrNull;
+      if (sender == null) return _error(404, 'Пользователь не найден');
+      final b = {'id': uid, 'full_name': sender['sender_name'], 'kind': sender['sender_kind'],
+        'position': sender['sender_position'], 'at': DateTime.now().toUtc().toIso8601String()};
+      if (!a.blockedIds.contains(uid)) a.blocks.insert(0, b);
+      return _json(b, 201);
+    }
+    if ((m = RegExp(r'^/chats/blocks/(\d+)$').firstMatch(path)) != null && method == 'DELETE') {
+      final uid = int.parse(m!.group(1)!);
+      a.blocks.removeWhere((b) => b['id'] == uid);
+      return _json(null, 204);
+    }
     if ((m = RegExp(r'^/chat-messages/(\d+)$').firstMatch(path)) != null && method == 'DELETE') {
       final id = int.parse(m!.group(1)!);
       for (final list in a.messageLists) {
@@ -403,6 +419,9 @@ class _Account {
   final Map<String, _Json> routes;
   final uploads = <Object?, String>{};
   final ordersBy = <int, List<_Json>>{};
+  final blocks = <_Json>[];
+
+  Set<Object?> get blockedIds => {for (final b in blocks) b['id']};
 
   bool get isStudent => me['kind'] == 'student';
 

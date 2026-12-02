@@ -17,7 +17,7 @@ from app.core.kv import get_kv
 from app.core.permissions import NETWORK
 from app.core.ratelimit import hit
 from app.core.schemas import In
-from app.models import Chat, ChatMember, ChatMessage, Group, GroupMember, Notification, Student, StudentGuardian, User, UserBranch
+from app.models import Chat, ChatBlock, ChatMember, ChatMessage, Group, GroupMember, Notification, Student, StudentGuardian, User, UserBranch
 from app.models.identity import UserKind
 from app.services import chats as policy
 from app.services.access import ensure_user_access
@@ -75,20 +75,31 @@ async def _member(db: DB, chat_id: int, user_id: int) -> ChatMember | None:
                                                     ChatMember.left_on.is_(None)))
 
 
+async def _blocked_by(db: DB, user_id: int) -> set[int]:
+    """Users this person blocked: their messages are not shown to them (App Store guideline 1.2)."""
+    return set((await db.scalars(select(ChatBlock.blocked_user_id).where(ChatBlock.user_id == user_id))).all())
+
+
+def _not_from(blocked: set[int]):
+    return ChatMessage.sender_id.not_in(blocked) if blocked else ChatMessage.id.is_not(None)
+
+
 async def _can_monitor(actor: Actor, chat: Chat) -> bool:
     if not actor.can("chats", "monitor"):
         return False
     return actor.scope("chats", "monitor") == NETWORK or (chat.branch_id in actor.branch_ids)
 
 
-async def _chat_out(db: DB, chat: Chat, me: int, member: ChatMember | None) -> ChatOut:
-    last = await db.scalar(select(ChatMessage).where(ChatMessage.chat_id == chat.id, ChatMessage.hidden_at.is_(None))
+async def _chat_out(db: DB, chat: Chat, me: int, member: ChatMember | None, blocked: set[int] | None = None) -> ChatOut:
+    blocked = blocked or set()
+    last = await db.scalar(select(ChatMessage).where(ChatMessage.chat_id == chat.id, ChatMessage.hidden_at.is_(None),
+                                                     _not_from(blocked))
                            .order_by(ChatMessage.id.desc()).limit(1))
     unread = 0
     if member:
         unread = await db.scalar(select(func.count()).select_from(ChatMessage).where(
             ChatMessage.chat_id == chat.id, ChatMessage.id > (member.last_read_id or 0), ChatMessage.sender_id != me,
-            ChatMessage.hidden_at.is_(None)))
+            ChatMessage.hidden_at.is_(None), _not_from(blocked)))
     other = None
     title = chat.title or ""
     if chat.kind == "direct":
@@ -113,7 +124,8 @@ async def my_chats(db: DB, actor: Actor = require("chats", "use")) -> list[ChatO
         .where(ChatMember.user_id == actor.id, ChatMember.left_on.is_(None))
         .order_by(Chat.last_message_at.desc().nulls_last()).limit(300)
     )).all()
-    out = [await _chat_out(db, c, actor.id, m) for c, m in rows]
+    blocked = await _blocked_by(db, actor.id)
+    out = [await _chat_out(db, c, actor.id, m, blocked) for c, m in rows]
     if actor.user.kind == UserKind.PARENT:
         # A parent with several children: a direct chat without a child is about the one child this person teaches.
         kids = list((await db.scalars(select(StudentGuardian.student_id).where(StudentGuardian.user_id == actor.id))).all())
@@ -231,7 +243,7 @@ async def open_direct(body: DirectIn, db: DB, actor: Actor = require("chats", "u
         await policy.add_member(db, chat.id, actor.id)
         await policy.add_member(db, chat.id, other.id)
         await db.commit()
-    return await _chat_out(db, chat, actor.id, await _member(db, chat.id, actor.id))
+    return await _chat_out(db, chat, actor.id, await _member(db, chat.id, actor.id), await _blocked_by(db, actor.id))
 
 
 async def _open_chat(db: DB, actor: Actor, chat_id: int) -> tuple[Chat, ChatMember | None]:
@@ -250,6 +262,8 @@ async def chat_messages(chat_id: int, db: DB, actor: Actor = require("chats", "u
     chat, m = await _open_chat(db, actor, chat_id)
     monitoring = m is None
     q = select(ChatMessage).where(ChatMessage.chat_id == chat.id)
+    if not monitoring:
+        q = q.where(_not_from(await _blocked_by(db, actor.id)))
     if before_id:
         q = q.where(ChatMessage.id < before_id)
     if after_id:
@@ -296,6 +310,12 @@ async def send(chat_id: int, body: SendIn, db: DB, actor: Actor = require("chats
         ok, reason = (await policy.direct_allowed(db, actor.user, other)) if other else (False, "Собеседник недоступен")
         if not ok:
             raise forbidden(reason)
+        block = await db.scalar(select(ChatBlock).where(or_(
+            (ChatBlock.user_id == actor.id) & (ChatBlock.blocked_user_id == other.id),
+            (ChatBlock.user_id == other.id) & (ChatBlock.blocked_user_id == actor.id))).limit(1))
+        if block is not None:
+            raise forbidden("Вы заблокировали этого пользователя. Разблокировать можно в профиле"
+                            if block.user_id == actor.id else "Переписка с этим пользователем недоступна")
     msg = ChatMessage(chat_id=chat.id, sender_id=actor.id, at=now(), kind=body.kind, text=(body.text or "").strip() or None,
                       file_url=body.file_key, file_name=body.file_name)
     db.add(msg)
@@ -304,13 +324,19 @@ async def send(chat_id: int, body: SendIn, db: DB, actor: Actor = require("chats
     m.last_read_id = msg.id
     await db.commit()
     out = _msg(msg, {actor.id: actor.user})
-    await _broadcast(db, chat.id, {"type": "chat.message", "chat_id": chat.id, "message": out.model_dump()})
+    await _broadcast(db, chat.id, {"type": "chat.message", "chat_id": chat.id, "message": out.model_dump()}, sender_id=actor.id)
     return out
 
 
-async def _broadcast(db: DB, chat_id: int, event: dict) -> None:
-    for uid in (await db.scalars(select(ChatMember.user_id).where(ChatMember.chat_id == chat_id, ChatMember.left_on.is_(None)))).all():
-        await publish(f"user:{uid}", event)
+async def _broadcast(db: DB, chat_id: int, event: dict, sender_id: int | None = None) -> None:
+    members = (await db.scalars(select(ChatMember.user_id).where(ChatMember.chat_id == chat_id, ChatMember.left_on.is_(None)))).all()
+    skip: set[int] = set()
+    if sender_id is not None:  # people who blocked the sender do not get the message live either
+        skip = set((await db.scalars(select(ChatBlock.user_id).where(ChatBlock.blocked_user_id == sender_id,
+                                                                     ChatBlock.user_id.in_(members)))).all())
+    for uid in members:
+        if uid not in skip:
+            await publish(f"user:{uid}", event)
 
 
 @router.post("/chats/{chat_id}/read", status_code=204)
@@ -338,9 +364,11 @@ async def pin(message_id: int, db: DB, actor: Actor = require("chats", "pin")) -
 
 @router.get("/chats/{chat_id}/pinned", response_model=list[MessageOut])
 async def pinned(chat_id: int, db: DB, actor: Actor = require("chats", "use")) -> list[MessageOut]:
-    chat, _ = await _open_chat(db, actor, chat_id)
+    chat, m = await _open_chat(db, actor, chat_id)
+    blocked = await _blocked_by(db, actor.id) if m else set()
     rows = list(await db.scalars(select(ChatMessage).where(ChatMessage.chat_id == chat.id, ChatMessage.pinned.is_(True),
-                                                           ChatMessage.hidden_at.is_(None)).order_by(ChatMessage.id.desc())))
+                                                           ChatMessage.hidden_at.is_(None), _not_from(blocked))
+                                 .order_by(ChatMessage.id.desc())))
     users = {u.id: u for u in await db.scalars(select(User).where(User.id.in_({r.sender_id for r in rows})))} if rows else {}
     return [_msg(r, users) for r in rows]
 
@@ -354,6 +382,52 @@ async def hide(message_id: int, db: DB, actor: Actor = require("chats", "use")) 
     msg.hidden_at = now()
     await db.commit()
     await _broadcast(db, msg.chat_id, {"type": "chat.hidden", "chat_id": msg.chat_id, "message_id": msg.id})
+
+
+# ---------- blocking (App Store guideline 1.2) ----------
+class BlockIn(In):
+    user_id: int = Field(ge=1)
+
+
+def _block_out(b: ChatBlock, u: User) -> dict:
+    return {"id": u.id, "full_name": u.full_name, "kind": u.kind, "position": u.position if u.kind == UserKind.STAFF else None,
+            "at": b.at.isoformat()}
+
+
+@router.get("/chats/blocks")
+async def my_blocks(db: DB, actor: Actor = require("chats", "use")) -> list[dict]:
+    rows = (await db.execute(select(ChatBlock, User).join(User, User.id == ChatBlock.blocked_user_id)
+                             .where(ChatBlock.user_id == actor.id).order_by(ChatBlock.id.desc()))).all()
+    return [_block_out(b, u) for b, u in rows]
+
+
+@router.post("/chats/blocks", status_code=201)
+async def block_user(body: BlockIn, db: DB, actor: Actor = require("chats", "use")) -> dict:
+    """Only someone met in a chat can be blocked; the school sees the block in the action log."""
+    if body.user_id == actor.id:
+        raise bad_request("Нельзя заблокировать себя")
+    other = await db.get(User, body.user_id)
+    mine = select(ChatMember.chat_id).where(ChatMember.user_id == actor.id, ChatMember.left_on.is_(None))
+    shared = await db.scalar(select(ChatMember.id).where(ChatMember.user_id == body.user_id, ChatMember.chat_id.in_(mine)).limit(1))
+    if other is None or shared is None:
+        raise not_found("Пользователь")
+    b = await db.scalar(select(ChatBlock).where(ChatBlock.user_id == actor.id, ChatBlock.blocked_user_id == other.id))
+    if b is None:
+        b = ChatBlock(user_id=actor.id, blocked_user_id=other.id, at=now())
+        db.add(b)
+        await write_audit(db, actor_id=actor.id, action="chat.block", entity="user", entity_id=other.id, ip=actor.ip,
+                          note=other.full_name)
+        await db.commit()
+    return _block_out(b, other)
+
+
+@router.delete("/chats/blocks/{user_id}", status_code=204)
+async def unblock_user(user_id: int, db: DB, actor: Actor = require("chats", "use")) -> None:
+    b = await db.scalar(select(ChatBlock).where(ChatBlock.user_id == actor.id, ChatBlock.blocked_user_id == user_id))
+    if b is not None:
+        await db.delete(b)
+        await write_audit(db, actor_id=actor.id, action="chat.unblock", entity="user", entity_id=user_id, ip=actor.ip)
+        await db.commit()
 
 
 @router.get("/chats/monitor", response_model=list[ChatOut])
@@ -439,10 +513,11 @@ async def counters(db: DB, actor: CurrentActor) -> dict:
         Notification.user_id == actor.id, Notification.read_at.is_(None)))}
     if actor.can("chats", "use"):
         total = 0
+        blocked = await _blocked_by(db, actor.id)
         for m in await db.scalars(select(ChatMember).where(ChatMember.user_id == actor.id, ChatMember.left_on.is_(None))):
             total += await db.scalar(select(func.count()).select_from(ChatMessage).where(
                 ChatMessage.chat_id == m.chat_id, ChatMessage.id > (m.last_read_id or 0), ChatMessage.sender_id != actor.id,
-                ChatMessage.hidden_at.is_(None)))
+                ChatMessage.hidden_at.is_(None), _not_from(blocked)))
         out["chats"] = total
     if actor.can("inbox", "view"):
         from app.models import Conversation

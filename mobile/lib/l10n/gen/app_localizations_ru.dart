@@ -1478,4 +1478,38 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get qzTitle => 'Квиз';
+
+  @override
+  String get blockUser => 'Заблокировать автора';
+
+  @override
+  String blockTitle(String name) {
+    return 'Заблокировать $name?';
+  }
+
+  @override
+  String get blockText =>
+      'Вы больше не увидите сообщения этого человека, а личная переписка с ним закроется. Школа узнает о блокировке. Разблокировать можно в профиле.';
+
+  @override
+  String get block => 'Заблокировать';
+
+  @override
+  String get userBlocked => 'Пользователь заблокирован';
+
+  @override
+  String get blockedUsers => 'Заблокированные';
+
+  @override
+  String get blockedUsersEmpty => 'Вы никого не заблокировали';
+
+  @override
+  String get blockedUsersHint =>
+      'Их сообщения скрыты от вас, личная переписка закрыта';
+
+  @override
+  String get unblock => 'Разблокировать';
+
+  @override
+  String get userUnblocked => 'Пользователь разблокирован';
 }

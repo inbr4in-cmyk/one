@@ -80,6 +80,7 @@ class ProfileScreen extends StatelessWidget {
             if (!s.isParent) link('bell', t.navNotifications, '/notifications'),
             link('flag', t.feedback, '/feedback', bg: oe.warn100, fg: oe.warn),
             link('file', t.rulesTitle, '/rules'),
+            link('lock', t.blockedUsers, '/blocked'),
           ]),
           OeList(children: [
             OeRow(

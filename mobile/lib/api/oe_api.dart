@@ -74,6 +74,11 @@ class OeApi {
       parseList(await client.get('/chats/$chatId/pinned'), ChatMessage.fromJson);
   Future<void> hideMessage(int messageId) => client.delete('/chat-messages/$messageId');
 
+  /// People I blocked: their messages are not shown to me, a direct chat with them is closed (App Store guideline 1.2).
+  Future<List<ChatUser>> blocks() async => parseList(await client.get('/chats/blocks'), ChatUser.fromJson);
+  Future<void> block(int userId) => client.post('/chats/blocks', {'user_id': userId});
+  Future<void> unblock(int userId) => client.delete('/chats/blocks/$userId');
+
   Future<UploadedFile> upload(Uint8List bytes, String name, String contentType) async =>
       UploadedFile.fromJson(await client.upload(bytes, name, contentType));
 

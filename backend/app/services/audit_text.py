@@ -53,7 +53,8 @@ ACTIONS = {
     "lead_stage.order": "Изменён порядок этапов", "expense_category.create": "Создана статья расходов", "expense_category.update": "Изменена статья расходов",
     "expense_category.archive": "Статья расходов удалена", "homework.create": "Создано домашнее задание", "homework.update": "Изменено домашнее задание",
     "inbox.reply": "Ответ клиенту", "inbox.update": "Изменён чат с клиентом", "inbox.link_student": "Чат привязан к ученику", "level.plan": "Изменён план уровня",
-    "chat.monitor_view": "Просмотр чужого чата", "chat.denied": "Отказ в доступе к чату", "ads.sync": "Обновлены данные рекламы",
+    "chat.monitor_view": "Просмотр чужого чата", "chat.denied": "Отказ в доступе к чату",
+    "chat.block": "Заблокировал(а) пользователя в чатах", "chat.unblock": "Разблокировал(а) пользователя в чатах", "ads.sync": "Обновлены данные рекламы",
     "auth.session_ended": "Сессия завершена", "auth.sessions_ended_others": "Завершены другие сессии", "security.session_ended": "Сессия сотрудника завершена",
     "auth.active_role": "Смена активной роли", "auth.refresh_reuse": "Повторное использование ключа входа", "auth.test_code": "Вход по тестовому коду",
     "training.course_create": "Создан курс обучения", "training.material_add": "Добавлен материал обучения", "lesson_survey.open": "Открыта оценка урока",
@@ -67,7 +68,7 @@ IMPORTANT = {
     "payment.delete", "payment.refund", "payment.edit", "payroll.payout_cancel", "expense.archive", "rates.add",
     "lead.archive", "lead.trial_delete", "lead.event_delete", "staff.archive", "staff.password_reset", "role.update", "role.archive",
     "settings.update", "import.annul_money", "coins.writeoff", "book.writeoff", "level.archive", "room.archive", "task.archive",
-    "homework.archive", "whatsapp.unlink", "student.freeze",
+    "homework.archive", "whatsapp.unlink", "student.freeze", "chat.block",
 }
 KEYS = {
     "name": "Название", "full_name": "Имя", "phone": "Телефон", "status": "Статус", "kind": "Формат", "capacity": "Мест",
