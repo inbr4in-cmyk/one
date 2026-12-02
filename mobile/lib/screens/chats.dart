@@ -636,6 +636,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
         if (m.text != null) ('copy', t.copy, 'copy'),
         if (mine) ('hide', t.hideMessage, 'x'),
         if (!mine) ('report', t.report, 'flag'),
+        if (!mine) ('block', t.blockUser, 'lock'),
       ],
       message: mine ? null : t.reportHint,
     );
@@ -653,6 +654,23 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
       }
     } else if (r == 'report') {
       await _report(m);
+    } else if (r == 'block') {
+      await _block(m);
+    }
+  }
+
+  /// App Store guideline 1.2: the server stops showing this person's messages to me and closes a direct chat with them.
+  Future<void> _block(ChatMessage m) async {
+    final t = context.t;
+    final name = m.senderName ?? _chat?.other?.fullName ?? '';
+    if (!await confirm(context, title: t.blockTitle(name), text: t.blockText, ok: t.block, danger: true)) return;
+    try {
+      await _api.block(m.senderId);
+      if (!mounted) return;
+      setState(() => _msgs.removeWhere((x) => x.senderId == m.senderId));
+      toast(context, t.userBlocked);
+    } catch (e) {
+      if (mounted) toastError(context, e);
     }
   }
 
@@ -1206,6 +1224,45 @@ class _NewChatScreenState extends State<NewChatScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Profile → «Заблокированные»: people whose messages are hidden from me; unblocking brings them back.
+class BlockedUsersScreen extends StatelessWidget {
+  const BlockedUsersScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.t;
+    final api = context.read<OeApi>();
+    return Scaffold(
+      appBar: NavBar(backLabel: t.navProfile, title: t.blockedUsers),
+      body: Loader<List<ChatUser>>(
+        load: api.blocks,
+        builder: (context, users, reload) => users.isEmpty
+            ? EmptyState(icon: 'lock', title: t.blockedUsersEmpty)
+            : PageList(onRefresh: reload, children: [
+                SectionTitle(t.blockedUsersHint),
+                OeList(children: [
+                  for (final u in users)
+                    OeRow(
+                      leading: Avatar(u.fullName, size: 36),
+                      title: u.fullName,
+                      subtitle: roleTag(context, kind: u.kind, name: u.fullName, position: u.position),
+                      trailing: OeButton(t.unblock, small: true, expand: false, kind: BtnKind.tonal, onPressed: () async {
+                        try {
+                          await api.unblock(u.id);
+                          if (context.mounted) toast(context, t.userUnblocked);
+                          await reload();
+                        } catch (e) {
+                          if (context.mounted) toastError(context, e);
+                        }
+                      }),
+                    ),
+                ]),
+              ]),
       ),
     );
   }

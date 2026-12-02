@@ -114,5 +114,6 @@ GoRouter buildRouter(Session session, LockController lock) => GoRouter(
         GoRoute(path: '/feedback', parentNavigatorKey: rootKey, builder: (_, _) => const FeedbackScreen()),
         GoRoute(path: '/rules', parentNavigatorKey: rootKey, builder: (_, st) => RulesScreen(tab: st.uri.queryParameters['tab'])),
         GoRoute(path: '/security', parentNavigatorKey: rootKey, builder: (_, _) => const SecurityScreen()),
+        GoRoute(path: '/blocked', parentNavigatorKey: rootKey, builder: (_, _) => const BlockedUsersScreen()),
       ],
     );

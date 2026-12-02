@@ -1394,4 +1394,38 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String get qzTitle => 'Квиз';
+
+  @override
+  String get blockUser => 'Авторды бұғаттау';
+
+  @override
+  String blockTitle(String name) {
+    return '$name бұғатталсын ба?';
+  }
+
+  @override
+  String get blockText =>
+      'Бұл адамның хабарламаларын енді көрмейсіз, онымен жеке хат алмасу жабылады. Мектеп бұғаттау туралы біледі. Профильде бұғаттан шығаруға болады.';
+
+  @override
+  String get block => 'Бұғаттау';
+
+  @override
+  String get userBlocked => 'Пайдаланушы бұғатталды';
+
+  @override
+  String get blockedUsers => 'Бұғатталғандар';
+
+  @override
+  String get blockedUsersEmpty => 'Сіз ешкімді бұғаттаған жоқсыз';
+
+  @override
+  String get blockedUsersHint =>
+      'Олардың хабарламалары сізден жасырылған, жеке хат алмасу жабық';
+
+  @override
+  String get unblock => 'Бұғаттан шығару';
+
+  @override
+  String get userUnblocked => 'Пайдаланушы бұғаттан шығарылды';
 }

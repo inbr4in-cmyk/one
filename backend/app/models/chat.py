@@ -45,3 +45,14 @@ class ChatMessage(IdMixin, Base):
     edited_at: Mapped[DTN]
     # Messages are kept for quality control (ТЗ 8); "deleted" only hides them from members.
     hidden_at: Mapped[DTN]
+
+
+class ChatBlock(IdMixin, Base):
+    """A user blocked another user (App Store guideline 1.2): the blocked person's messages are not shown to the blocker
+    and the two cannot write to each other in a direct chat. The school still sees everything (monitoring)."""
+    __tablename__ = "chat_blocks"
+    __table_args__ = (UniqueConstraint("user_id", "blocked_user_id"),)
+
+    user_id: Mapped[int] = fk("users.id")
+    blocked_user_id: Mapped[int] = fk("users.id")
+    at: Mapped[DT]
