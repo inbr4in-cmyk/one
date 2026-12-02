@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 
 from app.core.audit import write_audit
 from app.core.deps import DB, Actor, require
-from app.core.errors import bad_request, not_found
+from app.core.errors import bad_request, forbidden, not_found
 from app.core.query import paginate
 from app.core.schemas import In, ORM, Page
 from app.models import (
@@ -307,9 +307,17 @@ async def get_pnl(db: DB, actor: Actor = require("finance", "view"), period: str
 
 
 # ---------- dashboard ----------
+def _admin_only(actor: Actor) -> None:
+    """Owner, 02.12.2026: for now the dashboard is the admin's (Супер-админ) only; the other roles get an empty page
+    until he says what each of them should see."""
+    if not actor.is_owner:
+        raise forbidden("Дашборд пока доступен только администратору")
+
+
 @router.get("/dashboard")
 async def dashboard(db: DB, actor: Actor = require("dashboard", "view"), branch_id: int | None = None,
                     period: str | None = None) -> dict:
+    _admin_only(actor)
     branches = _branches(actor, "dashboard", "view", branch_id)
 
     def br(col):
@@ -403,6 +411,7 @@ async def dashboard_students(db: DB, actor: Actor = require("dashboard", "view")
                              month: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")) -> list[dict]:
     """Who stands behind the «Ушли и на паузе» tile: when the student came and left, how long and with whom he studied, why he left.
     «Came» is the earliest real date we know (contract or first group); imported students without one show nothing."""
+    _admin_only(actor)
     from app.models import Freeze, Group, GroupMember, User
 
     branches = _branches(actor, "dashboard", "view", branch_id)
@@ -446,6 +455,7 @@ async def dashboard_day(db: DB, actor: Actor = require("dashboard", "view"), bra
     """The daily report (owner, 25.11.2026): what happened on the day, with the people behind every number.
     Leads are counted by the event of that day (a note or call, a trial booking, a payment), so a past day's
     numbers do not change later. Debtors are the picture as of now."""
+    _admin_only(actor)
     from sqlalchemy import or_
 
     from app.models import LeadEvent, LeadStageAccess

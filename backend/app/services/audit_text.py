@@ -137,7 +137,7 @@ class Names:
             lesson = await self.db.get(Lesson, r.entity_id)
             if lesson is None:
                 return None
-            group = await self.of(Group, lesson.group_id) if lesson.group_id else "индивидуальный урок"
+            group = await self.of(Group, lesson.group_id) if lesson.group_id else "Support-урок" if lesson.is_support else "индивидуальный урок"
             return f"{group}, {local(lesson.starts_at):%d.%m.%Y %H:%M}"
         return None
 

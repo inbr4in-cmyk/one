@@ -4,7 +4,7 @@ from sqlalchemy import Boolean, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import ArchiveMixin, Base, IdMixin, TimestampMixin
-from app.models._types import DTN, DT, Int, Money, StrN, fk
+from app.models._types import DTN, DT, DateN, Int, Money, StrN, fk
 
 
 class UserKind:
@@ -28,6 +28,7 @@ class User(IdMixin, TimestampMixin, ArchiveMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     avatar_url: Mapped[StrN]
     position: Mapped[StrN]
+    birth_date: Mapped[DateN]  # staff: who is congratulated today
     salary: Mapped[Money]  # monthly base salary for staff, tenge
     # rates — paid by rates only (lessons, sales…); salary — fixed monthly salary only; both — salary + rates
     pay_scheme: Mapped[str] = mapped_column(String(8), default="rates", server_default="rates")

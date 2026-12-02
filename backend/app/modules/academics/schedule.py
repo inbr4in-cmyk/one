@@ -26,7 +26,7 @@ async def conflicts(db: AsyncSession, *, room_id: int, teacher_id: int, starts_a
         q = q.where(or_(Lesson.group_id.is_(None), Lesson.group_id != exclude_group_id))
     out = []
     for lesson, gname in (await db.execute(q)).all():
-        who = gname or "индивидуальный урок"
+        who = gname or ("Support-урок" if lesson.is_support else "индивидуальный урок")
         t = f"{local(lesson.starts_at):%d.%m %H:%M}–{local(lesson.ends_at):%H:%M}"
         if lesson.room_id == room_id:
             room = await db.get(Room, room_id)

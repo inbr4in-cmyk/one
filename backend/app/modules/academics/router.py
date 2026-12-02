@@ -172,6 +172,22 @@ async def get_group(group_id: int, db: DB, actor: Actor = require("schedule", "v
     return await _group_out(db, await _get_group(db, actor, group_id))
 
 
+async def sync_lesson_levels(db, g: Group) -> int:
+    """The group's level was changed: its lessons not marked yet go by the new level (level on the schedule, the
+    lesson plan, the teacher's rate of the level). Lessons already marked keep the level they were taught at;
+    a marked lesson that has no level at all gets the group's."""
+    n = 0
+    for lesson in await db.scalars(select(Lesson).where(
+            Lesson.group_id == g.id, Lesson.status != LessonStatus.CANCELLED, Lesson.is_support.is_(False),
+            Lesson.level_id.is_distinct_from(g.level_id),
+            or_(Lesson.attendance_marked_at.is_(None), Lesson.level_id.is_(None)))):  # no level at all is never right
+        lesson.level_id = g.level_id
+        if lesson.plan_item_id is not None:  # a row of the old level's plan
+            lesson.plan_item_id = None
+        n += 1
+    return n
+
+
 @router.patch("/groups/{group_id}", response_model=GroupOut)
 async def update_group(group_id: int, body: GroupIn, db: DB, actor: Actor = require("schedule", "edit")) -> GroupOut:
     g = await _get_group(db, actor, group_id)
@@ -185,6 +201,8 @@ async def update_group(group_id: int, body: GroupIn, db: DB, actor: Actor = requ
     for k, v in body.model_dump().items():
         setattr(g, k, v)
     g.capacity = min(g.capacity, KIND_CAPACITY.get(g.kind, g.capacity))
+    if before["level_id"] != g.level_id:
+        await sync_lesson_levels(db, g)
     if old_teacher != g.teacher_id:
         await chats.change_group_teacher(db, g, old_teacher)
         # Future planned lessons follow the new teacher.
@@ -661,7 +679,14 @@ def lesson_filter(actor: Actor):
     return Lesson.branch_id.in_(actor.branch_ids or {-1})
 
 
-async def _lesson_outs(db: DB, lessons: list[Lesson]) -> list[LessonOut]:
+def sees_plan(actor) -> bool:
+    """Owner, 02.12.2026: what a group's coming lesson will be by the plan is shown to the admins and the methodist
+    only. A teacher picks the lesson of the plan himself when he marks the attendance."""
+    return actor.can("students", "archive") or any(
+        "методист" in (actor.all_roles.get(c) or "").lower() for c in actor.role_codes)
+
+
+async def _lesson_outs(db: DB, lessons: list[Lesson], guess: bool = True) -> list[LessonOut]:
     gids = {x.group_id for x in lessons if x.group_id}
     uids = {x.teacher_id for x in lessons} | {x.actual_teacher_id for x in lessons if x.actual_teacher_id}
     rids = {x.room_id for x in lessons}
@@ -697,14 +722,17 @@ async def _lesson_outs(db: DB, lessons: list[Lesson]) -> list[LessonOut]:
         if x.id in tests:
             o.test_session_id, o.test_title, o.test_status = tests[x.id]
         if x.id in planned:
-            row, o.plan_guess = planned[x.id]
-            o.plan_item_id, o.plan_no, o.plan_title, o.plan_kind = row["id"], row["no"] or None, row["title"], row["kind"]
+            row, is_guess = planned[x.id]
+            if guess or not is_guess:
+                o.plan_guess = is_guess
+                o.plan_item_id, o.plan_no, o.plan_title, o.plan_kind = row["id"], row["no"] or None, row["title"], row["kind"]
         o.frozen = x.id in frozen
         o.moved_from_at = came.get(x.moved_from_id) if x.moved_from_id else None
         if x.id in went:
             o.moved_to_id, o.moved_to_at = went[x.id]
         o.students = sup.get(x.id, [])
-        o.group_name = gn.get(x.group_id) if x.group_id else "Пробный урок" if x.is_trial else "Индивидуально"
+        o.group_name = (gn.get(x.group_id) if x.group_id else "Пробный урок" if x.is_trial
+                        else "Support-урок" + (f" · {x.topic}" if x.topic else "") if x.is_support else "Индивидуально")
         o.kind = "support" if x.is_support else gk.get(x.group_id, "group") if x.group_id else "individual"
         o.teacher_name = un.get(x.actual_teacher_id or x.teacher_id)
         o.room_name = rn.get(x.room_id)
@@ -743,7 +771,7 @@ async def list_lessons(
         q = q.where(Lesson.is_support.is_(False), or_(Lesson.group_id.is_(None), Lesson.group_id.in_(select(Group.id).where(Group.kind == "individual"))))
     elif kind:
         q = q.where(Lesson.group_id.in_(select(Group.id).where(Group.kind == kind)))
-    return await _lesson_outs(db, list(await db.scalars(q.order_by(Lesson.starts_at).limit(3000))))
+    return await _lesson_outs(db, list(await db.scalars(q.order_by(Lesson.starts_at).limit(3000))), guess=sees_plan(actor))
 
 
 class LessonIn(In):
@@ -1101,7 +1129,7 @@ async def roster(lesson_id: int, db: DB, actor: Actor = require("attendance", "v
                               status=a.status if a else None, grade=None, comment=a.comment if a else None, stars=0,
                               lessons_left=None))
     can_edit, needs_reason = await _edit_rights(db, actor, lesson)
-    return Roster(lesson=(await _lesson_outs(db, [lesson]))[0], can_edit=can_edit, needs_reason=needs_reason, rows=rows,
+    return Roster(lesson=(await _lesson_outs(db, [lesson], guess=sees_plan(actor)))[0], can_edit=can_edit, needs_reason=needs_reason, rows=rows,
                   plan=plan.numbered(await plan.items(db, lesson.level_id)) if plan.plannable(lesson) else [],
                   plan_required=await _plan_required(db, lesson),
                   pay=await _pay_info(db, lesson) if actor.can("students", "archive") else None)

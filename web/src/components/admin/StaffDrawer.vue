@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { todayIso } from '@/utils/dates'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiDrawer, UiField, UiInput, UiPhoneInput, UiSegmented } from '@/components/ui'
@@ -15,7 +16,7 @@ const emit = defineEmits<{ saved: [Staff] }>()
 const { t, te } = useI18n()
 const branch = useBranchStore()
 const toast = useToastStore()
-const form = reactive({ full_name: '', phone: '', position: '', salary: '', pay_scheme: 'rates' as PayScheme, password: '', role_ids: [] as number[], branch_ids: [] as number[] })
+const form = reactive({ full_name: '', phone: '', position: '', birth_date: '', salary: '', pay_scheme: 'rates' as PayScheme, password: '', role_ids: [] as number[], branch_ids: [] as number[] })
 const error = ref<string | null>(null)
 const busy = ref(false)
 
@@ -27,7 +28,7 @@ watch(open, (v) => {
   if (!v) return
   const s = props.staff
   Object.assign(form, {
-    full_name: s?.full_name ?? '', phone: '', position: s?.position ?? '', salary: s?.salary != null ? String(s.salary) : '', pay_scheme: s?.pay_scheme ?? 'rates', password: '',
+    full_name: s?.full_name ?? '', phone: '', position: s?.position ?? '', birth_date: s?.birth_date ?? '', salary: s?.salary != null ? String(s.salary) : '', pay_scheme: s?.pay_scheme ?? 'rates', password: '',
     role_ids: s?.roles.map((r) => r.id) ?? [], branch_ids: s?.branch_ids ?? (branch.filterId !== null ? [branch.filterId] : []),
   })
   error.value = null
@@ -42,7 +43,7 @@ async function submit() {
   if (error.value) return
   busy.value = true
   try {
-    const common = { full_name: form.full_name.trim(), position: form.position.trim() || null, branch_ids: form.branch_ids, ...(props.roles.length ? { role_ids: form.role_ids } : {}) }
+    const common = { full_name: form.full_name.trim(), position: form.position.trim() || null, birth_date: form.birth_date || null, branch_ids: form.branch_ids, ...(props.roles.length ? { role_ids: form.role_ids } : {}) }
     const salary = form.salary === '' ? undefined : Math.max(0, Math.round(Number(form.salary)))
     const out = props.staff
       ? await adminApi.updateStaff(props.staff.id, {
@@ -70,6 +71,7 @@ async function submit() {
       <UiPhoneInput v-else-if="staff.phone === null" v-model="form.phone" :label="t('staff.phone')" />
       <div class="form-2">
         <UiInput v-model="form.position" :label="t('staff.position')" :placeholder="t('staff.positionPh')" :maxlength="255" />
+        <UiInput v-model="form.birth_date" type="date" :label="t('nv.staff.birth')" :max="todayIso()" />
         <UiInput v-if="!staff || staff.salary !== null" v-model="form.salary" type="number" :min="0" :label="t('staff.salary')" inputmode="numeric" />
       </div>
       <UiField v-if="!staff || staff.salary !== null" :label="t('staff.payScheme')">

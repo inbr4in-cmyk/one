@@ -31,6 +31,7 @@ export interface Staff {
   full_name: string
   phone: string | null
   position: string | null
+  birth_date?: string | null
   salary: number | null
   pay_scheme: PayScheme | null
   is_active: boolean
@@ -46,6 +47,7 @@ export interface StaffIn {
   phone: string
   email?: string | null
   position?: string | null
+  birth_date?: string | null
   salary?: number
   pay_scheme?: PayScheme
   password?: string | null

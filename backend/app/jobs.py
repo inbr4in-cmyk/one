@@ -260,6 +260,38 @@ async def birthdays(db: AsyncSession) -> int:
         for uid in await retention.branch_admins(db, bid):
             await crm.alert(db, uid, "birthday", title, body="; ".join(names)[:900], link=link)
             sent += 1
+    return sent + await staff_birthdays(db, d, days)
+
+
+async def staff_birthdays(db: AsyncSession, d, days) -> int:
+    """Owner, 02.12.2026: the branch admin and the methodist are told every day which colleague has a birthday."""
+    from app.models import Branch, User, UserBranch
+    from app.models.identity import UserKind
+    from app.services import crm, retention
+
+    staff = list(await db.scalars(select(User).where(
+        User.kind == UserKind.STAFF, User.archived_at.is_(None), User.is_active.is_(True), User.birth_date.is_not(None),
+        or_(*[and_(func.extract("month", User.birth_date) == m, func.extract("day", User.birth_date) == dd) for m, dd in days]))
+        .order_by(User.full_name)))
+    if not staff:
+        return 0
+    branches = list(await db.scalars(select(Branch.id).where(Branch.archived_at.is_(None))))
+    to: dict[int, dict[int, User]] = {}
+    for u in staff:
+        own = set(await db.scalars(select(UserBranch.branch_id).where(UserBranch.user_id == u.id)))
+        for bid in branches:
+            if own and bid not in own:  # no branch = works for the whole school
+                continue
+            who = set(await retention.methodists(db, bid)) if await retention.has_methodists(db) else set()
+            for uid in who | set(await retention.branch_admins(db, bid)):
+                to.setdefault(uid, {})[u.id] = u
+    sent = 0
+    for uid, people in sorted(to.items()):
+        rows = sorted(people.values(), key=lambda x: x.full_name)
+        title = f"Сегодня день рождения у коллег: {len(rows)}. Не забудьте поздравить"
+        body = "; ".join(f"{u.full_name}{' (' + u.position + ')' if u.position else ''}" for u in rows)[:900]
+        await crm.alert(db, uid, "birthday", title, body=body, link="/settings/staff")
+        sent += 1
     return sent
 
 
@@ -600,6 +632,8 @@ if __name__ == "__main__":
                                  "noshow-pay-fix": lambda db: __import__("app.services.payroll", fromlist=["recalc_noshow"]).recalc_noshow(db, True),
                                  "trial-duo-pay-preview": lambda db: __import__("app.services.payroll", fromlist=["recalc_trial_duo"]).recalc_trial_duo(db, False),
                                  "trial-duo-pay-fix": lambda db: __import__("app.services.payroll", fromlist=["recalc_trial_duo"]).recalc_trial_duo(db, True),
+                                 "lesson-levels-preview": lambda db: __import__("app.services.lesson_levels", fromlist=["run"]).run(db, False),
+                                 "lesson-levels-fix": lambda db: __import__("app.services.lesson_levels", fromlist=["run"]).run(db, True),
                                  "at-once-pay-preview": lambda db: __import__("app.services.payroll", fromlist=["recalc_at_once"]).recalc_at_once(db, False),
                                  "at-once-pay-fix": lambda db: __import__("app.services.payroll", fromlist=["recalc_at_once"]).recalc_at_once(db, True),
                                  "group-bonus-preview": lambda db: (lambda gb: gb.run(db, gb.prev_period(), False))(__import__("app.services.group_bonus", fromlist=["run"])),

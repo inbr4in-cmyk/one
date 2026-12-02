@@ -243,8 +243,11 @@ onBeforeRouteLeave(() => (dirty.value && editable.value ? window.confirm(t('atte
       </div>
 
       <div v-if="editable" class="att-extra-form">
-        <UiField v-if="roster.plan?.length" :label="t('nv.plan.taught')"><UiSelect v-model="planId" :options="planOptions" :label="t('nv.plan.taught')" block @update:model-value="dirty = true" /></UiField>
-        <UiInput v-model="topic" :label="t('attendance.topic')" :placeholder="t('attendance.topicPh')" @update:model-value="dirty = true" />
+        <template v-if="roster.plan?.length">
+          <UiField :label="t('attendance.topic')"><UiSelect v-model="planId" :options="planOptions" :label="t('attendance.topic')" block @update:model-value="dirty = true" /></UiField>
+          <UiTextarea v-model="topic" :label="t('nv.plan.note')" :rows="2" :maxlength="255" @update:model-value="dirty = true" />
+        </template>
+        <UiInput v-else v-model="topic" :label="t('attendance.topic')" :placeholder="t('attendance.topicPh')" @update:model-value="dirty = true" />
         <div v-if="auth.can('homework.manage') && lesson.group_id && !lessonHw.length" class="hw-quick">
           <UiInput v-model="hwTitle" :label="t('attendance.hw')" :placeholder="t('attendance.hwPh')" />
           <UiButton size="sm" variant="ghost" @click="newHw">{{ t('hw.withDetails') }}</UiButton>

@@ -175,6 +175,7 @@ class StaffIn(In):
     phone: str = Field(max_length=32)
     email: str | None = Field(default=None, max_length=255)
     position: str | None = Field(default=None, max_length=255)
+    birth_date: date | None = None
     salary: int = Field(default=0, ge=0)
     pay_scheme: str = Field(default="rates", pattern="^(rates|salary|both)$")
     password: str | None = Field(default=None, max_length=255)
@@ -188,6 +189,7 @@ class StaffPatch(In):
     phone: str | None = Field(default=None, max_length=32)
     email: str | None = Field(default=None, max_length=255)
     position: str | None = Field(default=None, max_length=255)
+    birth_date: date | None = None
     salary: int | None = Field(default=None, ge=0)
     pay_scheme: str | None = Field(default=None, pattern="^(rates|salary|both)$")
     role_ids: list[int] | None = None
@@ -200,6 +202,7 @@ class StaffOut(BaseModel):
     full_name: str
     phone: str | None
     position: str | None
+    birth_date: date | None = None
     salary: int | None
     pay_scheme: str | None = None
     is_active: bool
@@ -215,7 +218,7 @@ def staff_out(u: User, actor: Actor) -> StaffOut:
     return StaffOut(
         id=u.id, full_name=u.full_name,
         phone=u.phone if actor.can("students", "view_contacts") or actor.is_owner else mask_phone(u.phone),
-        position=u.position, salary=u.salary if see_salary or u.id == actor.id else None,
+        position=u.position, birth_date=u.birth_date, salary=u.salary if see_salary or u.id == actor.id else None,
         pay_scheme=u.pay_scheme if see_salary or u.id == actor.id else None,
         is_active=u.is_active, totp_enabled=u.totp_enabled, last_login_at=u.last_login_at,
         roles=[{"id": ur.role.id, "name": ur.role.name, "code": ur.role.code} for ur in u.roles],
@@ -273,6 +276,7 @@ async def create_staff(body: StaffIn, db: DB, actor: Actor = require("staff", "c
     if body.password and (err := validate_password_strength(body.password)):
         raise bad_request(err)
     u = User(kind=UserKind.STAFF, full_name=body.full_name, phone=phone, email=body.email, position=body.position,
+             birth_date=body.birth_date,
              salary=body.salary, pay_scheme=body.pay_scheme, password_hash=hash_password(body.password) if body.password else None)
     db.add(u)
     await db.flush()
@@ -305,7 +309,7 @@ async def update_staff(user_id: int, body: StaffPatch, db: DB, actor: Actor = re
         await _ensure_outranks(db, actor, u)
     if (body.salary is not None or body.pay_scheme is not None) and not actor.can("payroll", "adjust"):
         raise forbidden("Оклад меняет сотрудник с правом на зарплату")
-    before = snapshot(u, ["full_name", "email", "position", "salary", "pay_scheme", "is_active"])
+    before = snapshot(u, ["full_name", "email", "position", "birth_date", "salary", "pay_scheme", "is_active"])
     before["roles"] = sorted(ur.role.code for ur in u.roles)
     if "owner" in before["roles"] and not actor.is_owner:
         raise forbidden("Супер-админа может менять только супер-админ")
@@ -319,7 +323,7 @@ async def update_staff(user_id: int, body: StaffPatch, db: DB, actor: Actor = re
             raise conflict("Пользователь с таким телефоном уже есть")
         u.phone = phone
         await write_audit(db, actor_id=actor.id, action="staff.phone_set", entity="user", entity_id=u.id, ip=actor.ip)
-    for f in ("full_name", "email", "position", "salary", "pay_scheme", "is_active"):
+    for f in ("full_name", "email", "position", "birth_date", "salary", "pay_scheme", "is_active"):
         v = getattr(body, f)
         if v is not None:
             setattr(u, f, v)
@@ -343,7 +347,7 @@ async def update_staff(user_id: int, body: StaffPatch, db: DB, actor: Actor = re
         if "owner" in before["roles"]:
             await _ensure_not_last_owner(db, u.id)
         await revoke_all(db, u.id, "deactivated")
-    after = snapshot(u, ["full_name", "email", "position", "salary", "pay_scheme", "is_active"])
+    after = snapshot(u, ["full_name", "email", "position", "birth_date", "salary", "pay_scheme", "is_active"])
     after["roles"] = body.role_ids
     b, a = diff(before, after)
     if {"salary", "pay_scheme", "is_active"} & set(a):
