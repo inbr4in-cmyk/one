@@ -149,3 +149,12 @@ async def test_held_lessons_left_on_a_level_with_its_own_rate_are_counted_again(
     db.expire_all()
     assert out["applied"] and await amount() == 5000 + out["diff"] and (await db.get(Lesson, lid)).level_id == ele
     assert (await payroll.recalc_level(db, True))["lessons"] == 0
+    # a lesson moved to a level without a rate keeps the old 5000 until it is counted again
+    acc = await db.scalar(select(Accrual).where(Accrual.kind == "lesson", Accrual.ref_id == lid))
+    right, acc.amount, acc.description = acc.amount, 5000, "Урок: IELTS 5000"
+    await db.commit()
+    out = await payroll.recalc_level(db, False)
+    assert out["lessons"] == 1 and out["diff"] == right - 5000
+    out = await payroll.recalc_level(db, True)
+    db.expire_all()
+    assert await amount() == right and (await payroll.recalc_level(db, True))["lessons"] == 0

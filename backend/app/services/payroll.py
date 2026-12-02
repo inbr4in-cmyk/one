@@ -268,10 +268,26 @@ async def recalc_level(db: AsyncSession, commit: bool) -> dict:
                Lesson.is_support.is_(False), Lesson.status != LessonStatus.CANCELLED, Lesson.attendance_marked_at.is_not(None),
                Lesson.level_id != Group.level_id, Level.teacher_rate.is_not(None),
                Lesson.starts_at >= at_local(date(2026, 11, 1), time(0))).order_by(Accrual.id)))
+    # The same lessons after somebody moved them to a level without a rate: the pay still stands at the old level's
+    # fixed sum (5000), though neither the lesson's level nor its room has such a rate now.
+    from app.models import Room
+
+    rates = [r for r in await db.scalars(select(Level.teacher_rate).where(Level.teacher_rate.is_not(None)).distinct()) if r]
+    if rates:
+        have = {a.id for a in rows}
+        stale = await db.scalars(
+            select(Accrual).join(Lesson, Lesson.id == Accrual.ref_id).join(Group, Group.id == Lesson.group_id)
+            .outerjoin(Level, Level.id == Lesson.level_id).join(Room, Room.id == Lesson.room_id)
+            .where(Accrual.kind == "lesson", Accrual.ref_type == "lesson", Group.kind == "group", Group.level_id.is_not(None),
+                   Lesson.is_support.is_(False), Lesson.status != LessonStatus.CANCELLED, Lesson.attendance_marked_at.is_not(None),
+                   Accrual.amount.in_(rates), Accrual.fixed_at.is_(None), Level.teacher_rate.is_(None), Room.teacher_rate.is_(None),
+                   Lesson.starts_at >= at_local(date(2026, 11, 1), time(0))).order_by(Accrual.id))
+        rows += [a for a in stale if a.id not in have]
     for a in rows:
         lesson = await db.get(Lesson, a.ref_id)
         lesson.level_id = (await db.get(Group, lesson.group_id)).level_id
     await db.flush()
+    # a group whose own level carries a rate (a real IELTS group) is counted by that rate again: nothing changes there
     return await recalc_noshow(db, commit, rows)
 
 
