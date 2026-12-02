@@ -118,3 +118,34 @@ async def test_support_lesson_is_named_support_and_dashboard_is_for_the_admin_on
     for url in ("/api/dashboard", "/api/dashboard/day", "/api/dashboard/students"):
         assert (await client.get(url, headers=ah)).status_code == 403
         assert (await client.get(url, headers=owner_h)).status_code == 200
+
+
+async def test_held_lessons_left_on_a_level_with_its_own_rate_are_counted_again(client, db, owner_h):
+    from app.models import Accrual
+    from app.services import payroll
+    from tests.test_core_learning import _student
+
+    bid, teacher, room, g = await _setup(db, client, owner_h)
+    tid, rid, gid, ele = teacher.id, room.id, g["id"], g["level_id"]
+    pre = await level_id(db, "PRE")
+    (await db.get(Level, pre)).teacher_rate = 5000
+    sid = (await _student(db, client, owner_h, bid, "Уровень Ставка", "+77052020500"))["id"]
+    await client.post(f"/api/groups/{gid}/members", headers=owner_h, json={"student_id": sid, "joined_on": (today() - timedelta(days=9)).isoformat()})
+    d = today() - timedelta(days=1)
+    x = Lesson(branch_id=bid, group_id=gid, level_id=pre, teacher_id=tid, room_id=rid,
+               starts_at=at_local(d, time(15, 0)), ends_at=at_local(d, time(16, 0)))
+    db.add(x)
+    await db.commit()
+    lid = x.id
+    r = await client.put(f"/api/lessons/{lid}/attendance", headers=owner_h, json={"marks": [{"student_id": sid, "status": "present"}], "reason": "позже"})
+    assert r.status_code == 200, r.text
+    amount = lambda: db.scalar(select(Accrual.amount).where(Accrual.kind == "lesson", Accrual.ref_id == lid))  # noqa: E731
+    assert await amount() == 5000
+    out = await payroll.recalc_level(db, False)
+    assert out["lessons"] == 1 and out["changed"] == 1 and out["diff"] < 0 and not out["applied"]
+    db.expire_all()
+    assert await amount() == 5000 and (await db.get(Lesson, lid)).level_id == pre
+    out = await payroll.recalc_level(db, True)
+    db.expire_all()
+    assert out["applied"] and await amount() == 5000 + out["diff"] and (await db.get(Lesson, lid)).level_id == ele
+    assert (await payroll.recalc_level(db, True))["lessons"] == 0

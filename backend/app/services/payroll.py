@@ -251,6 +251,30 @@ async def recalc_at_once(db: AsyncSession, commit: bool) -> dict:
     return await recalc_noshow(db, commit, rows)
 
 
+async def recalc_level(db: AsyncSession, commit: bool) -> dict:
+    """One-off (owner, 02.12.2026): held lessons of ordinary groups since 01.11 that stayed on another level with its
+    own teacher rate («indiv ielts», 5000) after the group's level was corrected. Such a lesson gets the group's level
+    and is counted again by the usual rule. Preview changes nothing."""
+    from datetime import date, time
+
+    from app.models import Group, Level
+    from app.models.learning import LessonStatus
+    from app.services.clock import at_local
+
+    rows = list(await db.scalars(
+        select(Accrual).join(Lesson, Lesson.id == Accrual.ref_id).join(Group, Group.id == Lesson.group_id)
+        .join(Level, Level.id == Lesson.level_id)
+        .where(Accrual.kind == "lesson", Accrual.ref_type == "lesson", Group.kind == "group", Group.level_id.is_not(None),
+               Lesson.is_support.is_(False), Lesson.status != LessonStatus.CANCELLED, Lesson.attendance_marked_at.is_not(None),
+               Lesson.level_id != Group.level_id, Level.teacher_rate.is_not(None),
+               Lesson.starts_at >= at_local(date(2026, 11, 1), time(0))).order_by(Accrual.id)))
+    for a in rows:
+        lesson = await db.get(Lesson, a.ref_id)
+        lesson.level_id = (await db.get(Group, lesson.group_id)).level_id
+    await db.flush()
+    return await recalc_noshow(db, commit, rows)
+
+
 async def _missed_before(db: AsyncSession, lesson_id: int) -> bool:
     """Was the group's previous held lesson missed without a reason too (nobody came, somebody marked absent)?"""
     from app.models import Attendance
