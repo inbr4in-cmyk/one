@@ -16,12 +16,29 @@ Build-time options (`--dart-define`):
 
 ## Push notifications (Firebase)
 
-Firebase files are not in the repo. Without them the app works, push is simply off.
+Firebase files are not in the repo (Firebase project `one-english-c2a98`). Without them the app works, push is simply off.
 
 - Android: put `google-services.json` into `android/app/` — the Gradle build applies the Google Services plugin only when it exists.
-- iOS: add `GoogleService-Info.plist` to `ios/Runner` in Xcode, enable Push Notifications and Background Modes → Remote notifications, upload the APNs key to Firebase.
+- iOS: put `GoogleService-Info.plist` into `ios/Runner/` — the «Firebase Config» build phase copies it into the app only when it exists. Push Notifications and Background Modes → Remote notifications are already enabled (`ios/Runner/Runner.entitlements`); the APNs key is uploaded to Firebase.
 
 After sign-in the app sends `POST /api/auth/devices {platform, token, locale}`; tapping a notification opens its `link` inside the app (`lib/push/links.dart`).
+
+## Release (iOS, App Store)
+
+Bundle ID `KZ.1eng`, team `YS29D7N93D`, automatic signing. Raise the build number after `+` in `pubspec.yaml` before every upload, then:
+
+```sh
+export LANG=en_US.UTF-8   # CocoaPods fails with an encoding error otherwise
+flutter build ipa --release
+open build/ios/archive/Runner.xcarchive   # Distribute App → App Store Connect → Upload
+```
+
+App Store screenshots (offline demo data, iPhone 6.9" and iPad 13"):
+
+```sh
+tool/screenshots/take.sh "iPhone 17 Pro Max" build/screenshots/iphone
+tool/screenshots/take.sh "iPad Pro 13-inch (M5)" build/screenshots/ipad
+```
 
 ## Release signing (Android)
 
