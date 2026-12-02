@@ -481,14 +481,22 @@ class AuditOut(ORM):
     after: dict
     ip: str | None
     note: str | None
+    # in plain words (owner, 02.12.2026): what was done, to whom, what changed, and whether it is worth a look
+    title: str | None = None
+    subject: str | None = None
+    link: str | None = None
+    important: bool = False
+    changes: list[dict] = []
 
 
 @router.get("/audit", response_model=Page[AuditOut])
 async def audit_log(
     db: DB, actor: Actor = require("audit", "view"), entity: str | None = None, entity_id: int | None = None,
-    actor_id: int | None = None, action: str | None = None, since: datetime | None = None,
-    limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
+    actor_id: int | None = None, action: str | None = None, since: datetime | None = None, important: bool = False,
+    hide_logins: bool = False, limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
 ) -> Page[AuditOut]:
+    from app.services import audit_text
+
     stmt = select(AuditLog)
     allowed = actor.branches_for("audit", "view")
     if allowed is not None:
@@ -504,14 +512,21 @@ async def audit_log(
         conds.append(AuditLog.action.startswith(action))
     if since:
         conds.append(AuditLog.at >= since)
+    if important:
+        conds.append(AuditLog.action.in_(audit_text.IMPORTANT))
+    if hide_logins:
+        conds.append(~AuditLog.action.startswith("auth."))
     if conds:
         stmt = stmt.where(and_(*conds))
     rows, total = await paginate(db, stmt.order_by(AuditLog.id.desc()), limit, offset)
     names = dict((await db.execute(select(User.id, User.full_name).where(User.id.in_({r.actor_id for r in rows if r.actor_id})))).all())
     items = []
+    text = await audit_text.describe(db, rows)
     for r in rows:
         o = AuditOut.model_validate(r)
         o.actor_name = names.get(r.actor_id)
+        for k, v in text[r.id].items():
+            setattr(o, k, v)
         items.append(o)
     return Page(items=items, total=total, limit=limit, offset=offset)
 

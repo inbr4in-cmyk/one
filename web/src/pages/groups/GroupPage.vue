@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nowMs } from '@/utils/clock'
 import { computed, reactive, ref, watch } from 'vue'
+import { apiErr } from '@/utils/err'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { UiAvatar, UiButton, UiCard, UiChip, UiEmptyState, UiField, UiIcon, UiInput, UiModal, UiPrompt, UiSelect, UiSkeleton } from '@/components/ui'
@@ -223,6 +224,22 @@ watch(homework, (list) => {
 
 const finishedOn = ref(todayIso())
 const finishMin = computed(() => isoDate(addDays(schoolNow(), -31)))
+/** «Вернуть группу»: first what will come back, then the administrator confirms */
+async function restore() {
+  busy.value = true
+  try {
+    const pre = await academicsApi.restoreGroup(id.value, true)
+    const text = t('nv.grp.restoreAsk', { m: pre.members.length, l: pre.lessons }) + (pre.lessons_skipped.length ? `\n${t('nv.grp.restoreBusy', { n: pre.lessons_skipped.length })}` : '') + (pre.members_skipped.length ? `\n${pre.members_skipped.join('\n')}` : '')
+    if (!window.confirm(text)) return
+    await academicsApi.restoreGroup(id.value)
+    toast.ok(t('nv.grp.restored'))
+    await load()
+  } catch (e) {
+    toast.error(apiErr(e) ?? t('errors.generic'))
+  } finally {
+    busy.value = false
+  }
+}
 async function archive() {
   busy.value = true
   try {
@@ -266,7 +283,8 @@ const lessonState = (l: Lesson) => (l.status === 'cancelled' ? 'red' : l.attenda
         <div class="head-acts">
           <UiButton v-if="auth.can('chats.use') && g.chat_id" icon="chat" :to="`/chats/${g.chat_id}`">{{ t('groups.chat') }}</UiButton>
           <UiButton v-if="auth.can('schedule.edit')" icon="edit" @click="modal = 'edit'">{{ t('common.edit') }}</UiButton>
-          <UiButton v-if="auth.can('students.archive')" variant="ghost" danger icon="check" :aria-label="t('groups.archive')" @click="finishedOn = todayIso(); modal = 'archive'">{{ t('groups.archive') }}</UiButton>
+          <UiButton v-if="auth.can('students.archive') && g.status === 'finished'" variant="navy" icon="history" :loading="busy" data-testid="group-restore" @click="restore">{{ t('nv.grp.restore') }}</UiButton>
+          <UiButton v-else-if="auth.can('students.archive')" variant="ghost" danger icon="check" :aria-label="t('groups.archive')" @click="finishedOn = todayIso(); modal = 'archive'">{{ t('groups.archive') }}</UiButton>
         </div>
       </div>
     </div>

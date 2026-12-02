@@ -198,6 +198,8 @@ export const academicsApi = {
   group: (id: number) => http.get<Group>(`/groups/${id}`),
   createGroup: (body: GroupIn) => http.post<Group>('/groups', body),
   updateGroup: (id: number, body: GroupIn) => http.patch<Group>(`/groups/${id}`, body),
+  restoreGroup: (id: number, preview = false) =>
+    http.post<{ members: string[]; members_skipped: string[]; lessons: number; lessons_skipped: string[]; rules: number }>(`/groups/${id}/restore${preview ? '?preview=true' : ''}`),
   archiveGroup: (id: number, finished_on?: string) => http.post<null>(`/groups/${id}/archive`, { finished_on }),
   members: (id: number) => http.get<GroupMember[]>(`/groups/${id}/members`),
   addMember: (id: number, student_id: number, joined_on?: string) => http.post<{ ok: boolean }>(`/groups/${id}/members`, { student_id, joined_on }),

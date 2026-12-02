@@ -66,6 +66,11 @@ export interface AuditRow {
   after: Record<string, unknown>
   ip: string | null
   note: string | null
+  title?: string | null
+  subject?: string | null
+  link?: string | null
+  important?: boolean
+  changes?: { key: string; before: string | null; after: string | null }[]
 }
 
 export interface Rate {
@@ -98,7 +103,7 @@ export const adminApi = {
   setPassword: (id: number, password: string, oldPassword?: string) =>
     http.post<null>(`/staff/${id}/password`, oldPassword ? { password, old_password: oldPassword } : { password }, { silent: true }),
   reset2fa: (id: number) => http.post<null>(`/staff/${id}/reset-2fa`),
-  audit: (p: { entity?: string; actor_id?: number | null; action?: string; since?: string; limit?: number; offset?: number }) =>
+  audit: (p: { entity?: string; actor_id?: number | null; action?: string; since?: string; important?: boolean; hide_logins?: boolean; limit?: number; offset?: number }) =>
     http.get<Page<AuditRow>>(`/audit${qs(p)}`),
   settings: () => http.get<Record<string, unknown>>('/settings'),
   waLinks: () => http.get<WaLink[]>('/settings/whatsapp-link', { silent: true }),

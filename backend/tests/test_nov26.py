@@ -1085,3 +1085,68 @@ async def test_second_lesson_at_the_same_time_pays_the_rate_only_and_group_keepi
     assert (sec["base"], sec["kpi"]) == (5000, 0)
     monkeypatch.setattr(group_bonus, "today", lambda: today().replace(day=2))
     assert await group_bonus.monthly(db) is None  # only on the 1st
+
+
+async def test_group_finished_by_mistake_comes_back_with_lessons_and_students(client, db, owner_h):
+    """Owner, 02.12.2026 (group 537-S): the reverse of «Завершить группу»."""
+    from datetime import timedelta
+
+    from app.models import Group, GroupMember, Lesson, Room
+    from app.services import group_restore
+    from app.services.clock import now
+    from tests.conftest import branch_id, level_id
+    from tests.test_core_learning import _student
+
+    bid = await branch_id(db, "Янги шахар")
+    teacher = await make_staff(db, "teacher", ["Янги шахар"], "+77052228400", "Вернуть Группу")
+    room = await db.scalar(select(Room).where(Room.branch_id == bid).order_by(Room.id.desc()))
+    g = (await client.post("/api/groups", headers=owner_h, json={"name": "537-T", "branch_id": bid, "level_id": await level_id(db, "ELE"),
+                                                                "teacher_id": teacher.id, "room_id": room.id})).json()
+    sids = []
+    for k in range(2):
+        s = await _student(db, client, owner_h, bid, f"Вернуть Ученик {k}", f"+7705996{k}5500")
+        await client.post(f"/api/groups/{g['id']}/members", headers=owner_h, json={"student_id": s["id"]})
+        sids.append(s["id"])
+    for d in (1, 2, 3):
+        db.add(Lesson(branch_id=bid, group_id=g["id"], level_id=g["level_id"], teacher_id=teacher.id, room_id=room.id,
+                      starts_at=now() + timedelta(days=d), ends_at=now() + timedelta(days=d, hours=1)))
+    await db.commit()
+    gid, room_id, teacher_id = g["id"], room.id, teacher.id
+    assert (await client.post(f"/api/groups/{gid}/archive", headers=owner_h)).status_code == 204
+    assert (await group_restore.restore(db, gid, False))["lessons"] == 3
+    grp = await db.get(Group, gid)
+    await db.refresh(grp)
+    assert grp.archived_at is not None  # preview changed nothing
+    # meanwhile one student joined another group and the room got taken for one of the days
+    g2 = (await client.post("/api/groups", headers=owner_h, json={"name": "538-T", "branch_id": bid, "level_id": grp.level_id,
+                                                                 "teacher_id": teacher_id, "room_id": room_id})).json()
+    await client.post(f"/api/groups/{g2['id']}/members", headers=owner_h, json={"student_id": sids[1]})
+    db.add(Lesson(branch_id=bid, group_id=g2["id"], level_id=grp.level_id, teacher_id=teacher_id, room_id=room_id,
+                  starts_at=now() + timedelta(days=2), ends_at=now() + timedelta(days=2, hours=1)))
+    await db.commit()
+    out = await group_restore.by_name(db, "537-t", True)
+    assert out["ok"] and out["lessons"] == 2 and len(out["lessons_skipped"]) == 1
+    assert out["members"] == ["Вернуть Ученик 0"] and "538-T" in out["members_skipped"][0]
+    await db.refresh(grp)
+    assert grp.archived_at is None and grp.status == "active"
+    open_members = set(await db.scalars(select(GroupMember.student_id).where(GroupMember.group_id == gid, GroupMember.left_on.is_(None))))
+    assert open_members == {sids[0]}
+    assert (await group_restore.restore(db, gid, True))["ok"] is False  # not in the archive any more
+    # the same from the group's page, for administrators; and the action log tells it in plain words
+    assert (await client.post(f"/api/groups/{gid}/archive", headers=owner_h)).status_code == 204
+    assert (await client.get(f"/api/groups/{gid}", headers=owner_h)).json()["status"] == "finished"
+    pre = (await client.post(f"/api/groups/{gid}/restore?preview=true", headers=owner_h)).json()
+    assert pre["members"] == ["Вернуть Ученик 0"] and pre["lessons"] == 2
+    assert (await client.post(f"/api/groups/{gid}/restore", headers=owner_h)).status_code == 200
+    log = (await client.get(f"/api/audit?entity=group&entity_id={gid}&important=true&hide_logins=true", headers=owner_h)).json()["items"]
+    assert [x["action"] for x in log[:2]] == ["group.restore", "group.archive"] and all(x["important"] and x["subject"] == "537-T" for x in log)
+    closed = log[1]
+    assert closed["title"] == "Группа завершена (закрыта)" and closed["link"] == f"/groups/{gid}"
+    got = {c["key"]: c["after"] for c in closed["changes"]}
+    assert got["Уроков отменено"] == "2" and got["Ученики"] == "Вернуть Ученик 0" and got["Учеников выведено"] == "1"
+    upd = await client.patch(f"/api/groups/{gid}", headers=owner_h, json={"name": "537-T", "level_id": await level_id(db, "PRE"), "teacher_id": teacher_id,
+                                                                         "room_id": room_id, "capacity": 12, "status": "active", "kind": "group"})
+    if upd.status_code == 200:
+        row = (await client.get(f"/api/audit?entity=group&entity_id={gid}", headers=owner_h)).json()["items"][0]
+        lvl = next(c for c in row["changes"] if c["key"] == "Уровень")
+        assert lvl["before"] and not lvl["before"].isdigit() and lvl["after"] != lvl["before"]

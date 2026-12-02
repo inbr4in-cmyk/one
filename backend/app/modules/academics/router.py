@@ -226,22 +226,40 @@ async def archive_group(group_id: int, db: DB, body: ArchiveIn | None = None, ac
             raise conflict(f"После этой даты у группы есть проведённые уроки: {days}. Выберите дату не раньше последнего урока.")
     g.archived_at = now()
     g.status = "finished"
+    cancelled, gone = 0, []
     cut = now() if fin == today() else after
     for lesson in await db.scalars(select(Lesson).where(Lesson.group_id == g.id, Lesson.starts_at >= cut,
                                                          Lesson.status == LessonStatus.PLANNED)):
         lesson.status, lesson.cancel_reason = LessonStatus.CANCELLED, "Группа закрыта"
+        cancelled += 1
     # «Завершить»: nobody stays a member of an archived group, and its schedule stops making lessons.
     end = fin if fin == today() else fin + timedelta(days=1)  # left_on is the first day out
     closed = 0
     for m in await db.scalars(select(GroupMember).where(GroupMember.group_id == g.id, GroupMember.left_on.is_(None))):
         m.left_on = max(end, m.joined_on)
         closed += 1
+        gone.append(await db.scalar(select(Student.full_name).where(Student.id == m.student_id)))
     for r in await db.scalars(select(ScheduleRule).where(ScheduleRule.group_id == g.id)):
         if r.valid_to is None or r.valid_to > fin:
             r.valid_to = max(fin, r.valid_from)
     await write_audit(db, actor_id=actor.id, action="group.archive", entity="group", entity_id=g.id, branch_id=g.branch_id, ip=actor.ip,
-                      after={"members_closed": closed, "finished_on": fin.isoformat()})
+                      after={"members_closed": closed, "finished_on": fin.isoformat(), "lessons_cancelled": cancelled, "students": gone})
     await db.commit()
+
+
+@router.post("/groups/{group_id}/restore")
+async def restore_group(group_id: int, db: DB, preview: bool = False, actor: Actor = require("students", "archive")) -> dict:
+    """«Вернуть группу» (owner, 02.12.2026): the reverse of «Завершить группу», for the same administrators."""
+    from app.services import group_restore
+
+    g = await db.get(Group, group_id)
+    if g is None:
+        raise not_found("Группа")
+    actor.ensure_branch("students", "archive", g.branch_id)
+    out = await group_restore.restore(db, group_id, not preview, actor.id)
+    if not out["ok"]:
+        raise bad_request(out["error"])
+    return out
 
 
 async def _backdated_notice(db, g: Group, s: Student, since: date, until: date, actor: Actor) -> None:

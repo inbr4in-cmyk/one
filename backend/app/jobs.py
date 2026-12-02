@@ -604,6 +604,8 @@ if __name__ == "__main__":
                                  "at-once-pay-fix": lambda db: __import__("app.services.payroll", fromlist=["recalc_at_once"]).recalc_at_once(db, True),
                                  "group-bonus-preview": lambda db: (lambda gb: gb.run(db, gb.prev_period(), False))(__import__("app.services.group_bonus", fromlist=["run"])),
                                  "group-bonus-fix": lambda db: (lambda gb: gb.run(db, gb.prev_period(), True))(__import__("app.services.group_bonus", fromlist=["run"])),
+                                 "group-restore-preview": lambda db: __import__("app.services.group_restore", fromlist=["by_name"]).by_name(db, sys.argv[2], False),
+                                 "group-restore-fix": lambda db: __import__("app.services.group_restore", fromlist=["by_name"]).by_name(db, sys.argv[2], True),
                                  "absent-pay-preview": lambda db: __import__("app.services.payroll", fromlist=["recalc_absent"]).recalc_absent(db, False),
                                  "absent-pay-fix": lambda db: __import__("app.services.payroll", fromlist=["recalc_absent"]).recalc_absent(db, True),
                                  "book-lessons-preview": lambda db: bookpay.restore_lessons(db, commit=False),
