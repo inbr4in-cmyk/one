@@ -72,12 +72,12 @@ jobs:
           KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           umask 077
-          printf '%s' "$KS" | base64 -d > "$RUNNER_TEMP/upload.p12"
+          printf '%s' "$KS" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/upload.p12"
           {
             echo "storeFile=$RUNNER_TEMP/upload.p12"
-            echo "storePassword=$KS_PASS"
-            echo "keyAlias=$KS_ALIAS"
-            echo "keyPassword=$KS_PASS"
+            echo "storePassword=$(printf '%s' "$KS_PASS" | tr -d '\r\n')"
+            echo "keyAlias=$(printf '%s' "$KS_ALIAS" | tr -d '\r\n')"
+            echo "keyPassword=$(printf '%s' "$KS_PASS" | tr -d '\r\n')"
           } > android/key.properties
 
       # 1000 + run number: above every build number used before the first CI build

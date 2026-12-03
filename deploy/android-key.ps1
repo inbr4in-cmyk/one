@@ -25,7 +25,8 @@ $ErrorActionPreference = 'Stop'
 Remove-Item $key
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $p12)) { Write-Host 'Ключ не создан (openssl pkcs12).'; exit 1 }
 Set-Content -Path (Join-Path $dir 'password.txt') -Value $pass -NoNewline
-[Convert]::ToBase64String([IO.File]::ReadAllBytes($p12)) | gh secret set ANDROID_KEYSTORE_B64 --repo $repo
-$pass | gh secret set ANDROID_KEYSTORE_PASSWORD --repo $repo
-'upload' | gh secret set ANDROID_KEY_ALIAS --repo $repo
+# --body, not a pipe: Windows PowerShell adds a line break to piped text
+gh secret set ANDROID_KEYSTORE_B64 --repo $repo --body ([Convert]::ToBase64String([IO.File]::ReadAllBytes($p12)))
+gh secret set ANDROID_KEYSTORE_PASSWORD --repo $repo --body $pass
+gh secret set ANDROID_KEY_ALIAS --repo $repo --body 'upload'
 Write-Host "Готово. Ключ и пароль лежат в папке $dir. Сохраните копию этой папки в надёжном месте и никому не отправляйте."
