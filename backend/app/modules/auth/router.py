@@ -171,10 +171,13 @@ async def otp_request(body: OtpRequestIn, request: Request, db: DB) -> None:
     ip = client_ip(request)
     s = get_settings()
     test_code = s.portal_test_code if not meta.wa_configured() else ""
+    phone = normalize_phone(body.phone)
+    review = bool(s.review_phone and s.review_code) and hmac.compare_digest(phone, normalize_phone(s.review_phone))
+    if review:  # the app stores' reviewer: his own fixed code, whatever the state of WhatsApp
+        test_code = s.review_code
     if s.is_prod and not meta.wa_configured() and not test_code:
         # Checked before the phone lookup, so it reveals nothing about who is registered.
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Вход по коду WhatsApp пока не подключён. Обратитесь в школу.")
-    phone = normalize_phone(body.phone)
     await hit(f"otp:ip:{ip}", s.otp_rate_per_hour * 4, 3600)
     await hit(f"otp:phone:{phone}", s.otp_rate_per_hour, 3600)
     user = await db.scalar(select(User).where(User.phone == phone, User.archived_at.is_(None)))
@@ -185,7 +188,7 @@ async def otp_request(body: OtpRequestIn, request: Request, db: DB) -> None:
     await get_kv().set(f"otp:{phone}", sha256(code), 300)
     await get_kv().delete(f"otp-tries:{phone}")
     if test_code:  # testing mode: nothing is sent, the fixed code works; every use is in the audit log
-        await write_audit(db, actor_id=user.id, action="auth.test_code", entity="user", entity_id=user.id, ip=ip)
+        await write_audit(db, actor_id=user.id, action="auth.review_code" if review else "auth.test_code", entity="user", entity_id=user.id, ip=ip)
     else:
         await send_login_code(db, phone, code, to_user_id=user.id, locale=user.locale or "ru")
     await db.commit()

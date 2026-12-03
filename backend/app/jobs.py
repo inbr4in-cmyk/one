@@ -591,6 +591,41 @@ async def _run(job) -> dict:
         return await job(db)
 
 
+async def review_account(db: AsyncSession) -> dict:
+    """The test student the app stores' reviewer signs in as (phone from OE_REVIEW_PHONE): no group, no money, no real data."""
+    from app.core.config import get_settings
+    from app.core.security import normalize_phone
+    from app.models import Branch, Student, User
+    from app.models.identity import UserKind
+    from app.modules.students.router import upsert_portal_user
+
+    s = get_settings()
+    if not s.review_phone or not s.review_code:
+        return {"error": "OE_REVIEW_PHONE and OE_REVIEW_CODE are not set"}
+    phone = normalize_phone(s.review_phone)
+    if len(phone) != 12:
+        return {"error": "OE_REVIEW_PHONE is not a phone number"}
+    name = "App Review (тестовый вход)"
+    st = await db.scalar(select(Student).where(Student.phone == phone, Student.archived_at.is_(None)))
+    if st is not None and st.full_name != name:
+        return {"error": "this phone belongs to a real student, choose another one"}
+    u = await db.scalar(select(User).where(User.phone == phone))
+    if u is not None and (u.kind != UserKind.STUDENT or (st is None and u.full_name != name)):
+        return {"error": "this phone is already used by another account, choose another one"}
+    made = st is None
+    if made:
+        branch = await db.scalar(select(Branch).order_by(Branch.id).limit(1))
+        st = Student(full_name=name, phone=phone, branch_id=branch.id, status=StudentStatus.WAITING,
+                     notes="Тестовый вход для проверки приложения в Google Play и App Store. Не удалять.")
+        db.add(st)
+        await db.flush()
+    u = await upsert_portal_user(db, phone, name, UserKind.STUDENT)
+    st.user_id = u.id
+    await write_audit(db, actor_id=None, action="student.review_account", entity="student", entity_id=st.id, branch_id=st.branch_id)
+    await db.commit()
+    return {"student_id": st.id, "created": made, "branch_id": st.branch_id}
+
+
 async def loop() -> None:
     """Pushes every 5 s (ТЗ: push ≤ 1 min), minutely jobs every 60 s, nightly at 03:00 school time."""
     from app.services.push import push_pending
@@ -618,7 +653,7 @@ if __name__ == "__main__":
         asyncio.run(loop())
     else:
         print(asyncio.run(_run({"minutely": minutely, "nightly": nightly, "leave-followups": leave_followups,
-                                 "close-left-members": close_left_members,
+                                 "close-left-members": close_left_members, "review-account": review_account,
                                  "instagram-names": instagram_names, "ads-sync": ads_sync, "binotel-sync": binotel_sync, "birthdays": birthdays,
                                  "test-bpt2": lambda db: __import__("app.services.test_data", fromlist=["seed_bpt2"]).seed_bpt2(db),
                                  "tests-import-preview": lambda db: __import__("app.services.test_import", fromlist=["run"]).run(db, sys.argv[2], False),

@@ -280,3 +280,44 @@ async def test_checker_can_give_points_for_a_typed_answer_the_key_refused(client
     assert (await client.put(f"/api/attempts/{aid}/marks", headers=owner_h, json={"marks": {q1: 3}})).status_code == 400
     d = (await client.put(f"/api/attempts/{aid}/marks", headers=owner_h, json={"marks": {q1: 2}})).json()
     assert d["score"] == 3 and d["parts"][0]["score"] == 3 and d["parts"][0]["items"][1]["mark"] == 2
+
+
+async def test_store_reviewer_signs_in_with_his_own_code(db, client, monkeypatch):
+    """The reviewer's phone has a fixed code, even with WhatsApp connected; other phones are not touched by it."""
+    from app import jobs
+    from app.core.config import get_settings
+    from app.models import Branch, Student, User
+    from app.models.identity import UserKind
+    from app.services import meta
+
+    db.add(Branch(name="Первый"))
+    db.add(User(kind=UserKind.STUDENT, full_name="Настоящий", phone="+77059990022", locale="ru"))
+    await db.commit()
+    assert "error" in await jobs.review_account(db)
+    monkeypatch.setattr(get_settings(), "review_phone", "8 700 000 00 99")
+    monkeypatch.setattr(get_settings(), "review_code", "246810")
+    out = await jobs.review_account(db)
+    assert out["created"] is True
+    assert (await jobs.review_account(db))["created"] is False
+    st = await db.get(Student, out["student_id"])
+    assert st.phone == "+77000000099" and st.user_id
+
+    monkeypatch.setattr(get_settings(), "wa_phone_number_id", "1")
+    monkeypatch.setattr(get_settings(), "wa_access_token", "x")
+    sent = []
+
+    async def fake_send(*a, **k):
+        sent.append(a)
+        return meta.SendResult(True)
+    monkeypatch.setattr(meta, "wa_send_text", fake_send)
+    assert (await client.post("/api/auth/otp/request", json={"phone": "+77000000099"})).status_code == 204
+    assert sent == []
+    assert (await client.post("/api/auth/otp/verify", json={"phone": "+77000000099", "code": "246810"})).status_code == 200
+    assert (await client.post("/api/auth/otp/request", json={"phone": "+77059990022"})).status_code == 204
+    assert (await client.post("/api/auth/otp/verify", json={"phone": "+77059990022", "code": "246810"})).status_code == 401
+
+    # a real student's phone is refused
+    monkeypatch.setattr(get_settings(), "review_phone", "+77059990022")
+    db.add(Student(full_name="Настоящий", phone="+77059990022", branch_id=st.branch_id))
+    await db.commit()
+    assert "error" in await jobs.review_account(db)

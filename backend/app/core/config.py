@@ -57,6 +57,10 @@ class Settings(BaseSettings):
     # TESTING ONLY: while WhatsApp is not connected, students and parents sign in with this fixed 6-digit code
     # instead of a sent one. Ignored as soon as WhatsApp is configured. Empty = off.
     portal_test_code: str = Field(default="", pattern=r"^(\d{6})?$")
+    # The app stores' reviewer: this one phone always signs in with this fixed code, nothing is sent.
+    # The account is a test student with no real data (job `review-account`). Both empty = off.
+    review_phone: str = ""
+    review_code: str = Field(default="", pattern=r"^(\d{6})?$")
 
     # Push: Firebase service-account JSON (FCM HTTP v1 serves Android and iOS via APNs). Empty = log only.
     fcm_credentials_file: str = ""
