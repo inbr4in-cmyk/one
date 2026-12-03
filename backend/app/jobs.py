@@ -636,6 +636,8 @@ if __name__ == "__main__":
                                  "lesson-levels-fix": lambda db: __import__("app.services.lesson_levels", fromlist=["run"]).run(db, True),
                                  "level-pay-preview": lambda db: __import__("app.services.payroll", fromlist=["recalc_level"]).recalc_level(db, False),
                                  "level-pay-fix": lambda db: __import__("app.services.payroll", fromlist=["recalc_level"]).recalc_level(db, True),
+                                 "left-fine-preview": lambda db: retention.left_fines(db, sys.argv[2], False),
+                                 "left-fine-fix": lambda db: retention.left_fines(db, sys.argv[2], True),
                                  "at-once-pay-preview": lambda db: __import__("app.services.payroll", fromlist=["recalc_at_once"]).recalc_at_once(db, False),
                                  "at-once-pay-fix": lambda db: __import__("app.services.payroll", fromlist=["recalc_at_once"]).recalc_at_once(db, True),
                                  "group-bonus-preview": lambda db: (lambda gb: gb.run(db, gb.prev_period(), False))(__import__("app.services.group_bonus", fromlist=["run"])),

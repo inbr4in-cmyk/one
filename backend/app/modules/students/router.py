@@ -341,7 +341,7 @@ async def _mark_left(db: DB, s: Student, actor: Actor, reason: str, note: str | 
         s.left_at = at_local(left_on, time(12)) if left_on and left_on < d else now()
         if left_on and left_on < d:
             returned = await _refund_absences(db, s, left_on, actor, "ушёл")
-        await retention.leave_groups(db, s, local(s.left_at).date())
+        await retention.leave_groups(db, s, local(s.left_at).date(), fine=True, actor_id=actor.id)
     if return_on:
         import re
         note = re.sub(r"^с \d{2}\.\d{2}\.\d{4}(, )?", "", note or "") or None

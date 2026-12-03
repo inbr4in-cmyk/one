@@ -114,6 +114,7 @@ RATES = {
     "teacher_support_lesson": 1000,
     "teacher_club_lesson": 8000,
     "teacher_trial_retention": 500,
+    "teacher_student_left_fine": 500,
     "teacher_final_test_bonus": 1000,
     "final_test_bonus_threshold": 100,
     "sales_trial_visit": 2000,
