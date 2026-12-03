@@ -573,6 +573,8 @@ async def nightly(db: AsyncSession) -> dict:
     out["coins"] = await auto_coins(db)
     from app.services.payroll import accrue_salaries
     out["salaries"] = await accrue_salaries(db)
+    from app.modules import library
+    out["library"] = await library.sweep(db)
     from app.services import group_bonus
     out["group_bonus"] = await group_bonus.monthly(db)  # accruals are made once per group and month, a second run adds nothing
     from app.services import meta

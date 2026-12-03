@@ -48,7 +48,7 @@ export const NAV: NavItem[] = [
   { key: 'coins', path: '/coins', icon: 'coin', perm: ['coins.view', 'shop.view'], group: 'main', section: 'student', page: () => import('@/pages/coins/CoinsPage.vue') },
   { key: 'roadmap', path: '/roadmap', icon: 'trend', group: 'main', section: 'student', page: () => import('@/pages/RoadmapPage.vue') },
 
-  { key: 'materials', path: '/materials', icon: 'notebook', group: 'main', section: 'student' },
+  { key: 'materials', path: '/materials', icon: 'notebook', group: 'main', section: 'student', page: () => import('@/pages/materials/MaterialsPage.vue') },
   { key: 'finance', path: '/finance', icon: 'trend', perm: 'finance.view', group: 'main', section: 'money', page: () => import('@/pages/finance/FinancePage.vue') },
   { key: 'payroll', path: '/payroll', icon: 'salary', perm: 'payroll.view', group: 'main', section: 'money', page: () => import('@/pages/payroll/PayrollPage.vue') },
   { key: 'payments', path: '/payments', icon: 'wallet', perm: 'payments.view', group: 'main', section: 'money', page: () => import('@/pages/payments/PaymentsPage.vue') },

@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiIcon, UiInput, UiSkeleton, UiTextarea } from '@/components/ui'
+import OnceAudio from '@/components/tests/OnceAudio.vue'
 import type { MyTestState, StageAnswers, TestOutline } from '@/api/assessment'
 import { nowMs } from '@/utils/clock'
 import { apiErr } from '@/utils/err'
@@ -336,7 +337,7 @@ onBeforeUnmount(() => {
         <p v-if="stage.hint" class="muted pt-intro">{{ stage.hint }}</p>
         <div v-if="stage.words" class="tr-words"><span v-for="w in stage.words" :key="w">{{ w }}</span></div>
         <article v-if="stage.text" class="tr-text"><h2 v-if="stage.text_title">{{ stage.text_title }}</h2><p>{{ stage.text }}</p></article>
-        <audio v-if="stage.audio" :src="stage.audio" controls controlsList="nodownload noplaybackrate" preload="auto" class="tr-audio" />
+        <OnceAudio v-if="stage.audio && a" :key="stage.id" :src="stage.audio" :memo="`${a.id}:${stage.id}`" />
 
         <template v-if="isSpeaking">
           <div v-if="vq" class="tr-speak">

@@ -105,7 +105,7 @@ async function copy() {
         <UiField :label="t('nv.gt.timer')" style="max-width: 200px"><UiInput v-model="minutes" type="number" inputmode="numeric" :min="5" :max="300" :aria-label="t('nv.gt.timer')" /></UiField>
         <UiButton variant="primary" icon="ok" :loading="busy" @click="start">{{ t('nv.gt.start') }}</UiButton>
         <span class="sp" />
-        <UiButton v-if="auth.can('tests.review')" variant="ghost" icon="trash" @click="cancel">{{ t('nv.gt.cancel') }}</UiButton>
+        <UiButton v-if="auth.can('tests.review')" variant="ghost" icon="delete" @click="cancel">{{ t('nv.gt.cancel') }}</UiButton>
       </div>
       <div v-else-if="b.status === 'running'" class="gs-run">
         <span class="gs-left num" role="timer"><UiIcon name="clock" :size="20" />{{ t('nv.gt.left', { t: left }) }}</span>

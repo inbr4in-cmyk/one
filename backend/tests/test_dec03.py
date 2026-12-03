@@ -196,3 +196,54 @@ async def test_tests_are_loaded_from_files_with_a_preview(client, db, owner_h, t
     out = await test_import.run(db, str(folder), True)
     assert out["loaded"][0]["replaced"] is True
     assert len(list(await db.scalars(select(Test).where(Test.title == "Final Test Import", Test.archived_at.is_(None))))) == 1
+
+
+async def test_materials_folders_upload_in_pieces_view_and_delete(client, db, owner_h, tmp_path, monkeypatch):
+    """Owner, 03.12.2026: «Материалы» like a computer: folders, upload by any staff member, watched on the site."""
+    from app.core.config import get_settings
+    from app.modules import library
+    from tests.conftest import login, make_staff
+
+    monkeypatch.setattr(get_settings(), "storage_dir", str(tmp_path))
+    monkeypatch.setattr(library, "PIECE", 8)
+    teacher = await make_staff(db, "teacher", ["Север"], "+77053330001", "Учитель Материалов")
+    th = await login(client, teacher.phone)
+    assert (await client.get("/api/library")).status_code == 401
+    top = (await client.post("/api/library/folders", headers=owner_h, json={"name": "Beginner"})).json()
+    sub = (await client.post("/api/library/folders", headers=th, json={"parent_id": top["id"], "name": "Audio / Unit 1"})).json()
+    assert sub["name"] == "Audio Unit 1"
+    again = (await client.post("/api/library/folders", headers=th, json={"parent_id": top["id"], "name": "audio unit 1"})).json()
+    assert again["id"] == sub["id"]  # the same folder, not a twin
+    # a teacher uploads an mp3 in pieces
+    data = b"ID3" + bytes(range(40))
+    assert (await client.post("/api/library/uploads", headers=th, json={"folder_id": sub["id"], "name": "virus.exe", "size": 10})).status_code == 400
+    up = (await client.post("/api/library/uploads", headers=th, json={"folder_id": sub["id"], "name": "Track 01.MP3", "size": len(data)})).json()
+    url = f"/api/library/uploads/{up['id']}"
+    r = await client.put(f"{url}?offset=0", headers=th, files={"file": ("p", data[:20])})
+    assert r.json() == {"received": 20, "ready": False}
+    assert (await client.put(f"{url}?offset=0", headers=th, files={"file": ("p", data[:20])})).json()["received"] == 20  # a repeat adds nothing
+    assert (await client.put(f"{url}?offset=20", headers=owner_h, files={"file": ("p", data[20:])})).status_code == 404  # only who started it
+    assert (await client.get(f"/api/library?folder_id={sub['id']}", headers=th)).json()["files"] == []  # not shown until whole
+    assert (await client.put(f"{url}?offset=20", headers=th, files={"file": ("p", data[20:])})).json() == {"received": len(data), "ready": True}
+    # a file whose bytes are not what the name says is refused
+    bad = (await client.post("/api/library/uploads", headers=th, json={"folder_id": sub["id"], "name": "film.mp4", "size": 6})).json()
+    assert (await client.put(f"/api/library/uploads/{bad['id']}?offset=0", headers=th, files={"file": ("p", b"MZ\x90\x00\x03\x00")})).status_code == 400
+    page = (await client.get(f"/api/library?folder_id={sub['id']}", headers=owner_h)).json()
+    assert [x["name"] for x in page["path"]] == ["Beginner", "Audio Unit 1"] and len(page["files"]) == 1
+    f = page["files"][0]
+    assert f["kind"] == "audio" and f["size"] == len(data) and f["by"] == teacher.full_name
+    assert (await client.get("/api/library", headers=th)).json()["folders"][0]["items"] == 1
+    # listened on the site: a signed link, inline, by ranges; a changed link is refused
+    r = await client.get(f["url"], headers={"Range": "bytes=3-6"})
+    assert r.status_code == 206 and r.content == data[3:7] and r.headers["content-disposition"].startswith("inline")
+    assert (await client.get(f["url"].replace("sig=", "sig=0"))).status_code == 403
+    assert (await client.get("/api/library?q=track", headers=th)).json()["files"][0]["id"] == f["id"]
+    # another teacher cannot rename or delete it; the uploader and the admin can
+    other = await make_staff(db, "teacher", ["Север"], "+77053330002", "Другой Учитель")
+    oh = await login(client, other.phone)
+    assert (await client.delete(f"/api/library/files/{f['id']}", headers=oh)).status_code == 403
+    assert (await client.patch(f"/api/library/files/{f['id']}", headers=th, json={"name": "Unit 1 dialogue"})).json()["name"] == "Unit 1 dialogue.mp3"
+    assert (await client.delete(f"/api/library/folders/{sub['id']}", headers=owner_h)).status_code == 409  # not empty
+    assert (await client.delete(f"/api/library/files/{f['id']}", headers=owner_h)).status_code == 204
+    assert (await client.get(f["url"])).status_code == 404
+    assert (await client.delete(f"/api/library/folders/{sub['id']}", headers=owner_h)).status_code == 204

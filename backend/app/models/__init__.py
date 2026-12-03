@@ -19,6 +19,7 @@ from app.models.crm import (
 from app.models.finance import Expense, ExpenseCategory, Payment, Refund, SubscriptionPackage
 from app.models.imports import ImportRef
 from app.models.identity import AuthSession, Role, RolePermission, User, UserBranch, UserRole
+from app.models.library import LibraryFile, LibraryFolder
 from app.models.learning import (
     Attendance,
     BalanceEntry,
