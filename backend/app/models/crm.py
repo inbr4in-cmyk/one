@@ -151,10 +151,10 @@ class ExternalMessage(IdMixin, Base):
     external_message_id: Mapped[StrN] = mapped_column(String(512), unique=True, default=None)
     kind: Mapped[str] = mapped_column(String(16), default="text")  # text | image | audio | file | story_reply | template
     text: Mapped[TextN]
-    media_url: Mapped[StrN]
+    media_url: Mapped[TextN]  # Meta's signed links are longer than 255 characters
     # queued | sent | delivered | read | failed | received
     status: Mapped[str] = mapped_column(String(16), default="received")
-    error: Mapped[StrN]
+    error: Mapped[TextN]
     sender_id: Mapped[IntN]
 
 

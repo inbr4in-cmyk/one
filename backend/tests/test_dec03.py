@@ -247,3 +247,36 @@ async def test_materials_folders_upload_in_pieces_view_and_delete(client, db, ow
     assert (await client.delete(f"/api/library/files/{f['id']}", headers=owner_h)).status_code == 204
     assert (await client.get(f["url"])).status_code == 404
     assert (await client.delete(f"/api/library/folders/{sub['id']}", headers=owner_h)).status_code == 204
+
+
+async def test_checker_can_give_points_for_a_typed_answer_the_key_refused(client, db, owner_h):
+    """Owner's tests, 03.12.2026: a typed answer is compared with the key only; a right answer written another way
+    is counted by the person who checks."""
+    from sqlalchemy import select
+
+    from app.models import Attempt, Level, Question, Test
+    from app.modules.assessment import engine
+    from app.services.clock import now
+
+    level_id = await db.scalar(select(Level.id).where(Level.archived_at.is_(None)).limit(1))
+    t = Test(kind="progress", title="Typed override", level_id=level_id, max_score=3, scale=[], is_published=True,
+             parts=[{"id": "g1", "section": "Grammar", "title": "Type", "minutes": 5}])
+    db.add(t)
+    await db.flush()
+    qs = [Question(test_id=t.id, order=i, part="g1", kind="input", text=f"Q{i}", options=[], correct=[], accept=["is"], points=1 + i) for i in range(2)]
+    db.add_all(qs)
+    await db.flush()
+    a = Attempt(test_id=t.id, user_id=None, trial=True, answers={str(qs[0].id): "is", str(qs[1].id): "'s"}, position=0,
+                started_at=now(), part_started_at=now(), status="in_progress", taker_name="Проба")
+    db.add(a)
+    await db.flush()
+    await engine.close(db, a, t, qs, now())
+    await db.commit()
+    aid, q0, q1 = a.id, str(qs[0].id), str(qs[1].id)
+    d = (await client.get(f"/api/attempts/{aid}/detail", headers=owner_h)).json()
+    items = d["parts"][0]["items"]
+    assert d["score"] == 1 and items[0]["can_mark"] is False and items[1]["can_mark"] is True
+    assert (await client.put(f"/api/attempts/{aid}/marks", headers=owner_h, json={"marks": {q0: 1}})).status_code == 400  # the key took it already
+    assert (await client.put(f"/api/attempts/{aid}/marks", headers=owner_h, json={"marks": {q1: 3}})).status_code == 400
+    d = (await client.put(f"/api/attempts/{aid}/marks", headers=owner_h, json={"marks": {q1: 2}})).json()
+    assert d["score"] == 3 and d["parts"][0]["score"] == 3 and d["parts"][0]["items"][1]["mark"] == 2

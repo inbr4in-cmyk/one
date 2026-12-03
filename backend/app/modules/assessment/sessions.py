@@ -23,7 +23,7 @@ from app.core.schemas import In
 from app.models import Attempt, Group, GroupMember, Lesson, Question, Student, Test, TestSession, User
 from app.models.learning import LessonStatus
 from app.modules.assessment import engine
-from app.modules.assessment.router import Answer, finalize_final
+from app.modules.assessment.router import Answer, finalize_final, is_right
 from app.modules.portal.access import portal_student
 from app.modules.students.scope import get_student_scoped
 from app.services import crm
@@ -755,9 +755,12 @@ async def set_marks(attempt_id: int, body: MarksIn, db: DB, actor: Actor = requi
     if a.finished_at is None:
         raise conflict("Тест ещё не закончен")
     manual = {str(q.id): q for q in qs if q.kind in ("text", "video")}
+    # a typed answer the key did not accept (another spelling, a synonym): the checker may still give the points
+    typed = {str(q.id): q for q in qs if q.kind == "input" and is_right(q, (a.answers or {}).get(str(q.id))) is False}
     marks = dict(a.marks or {})
     for k, v in body.marks.items():
-        if k not in manual or not 0 <= v <= manual[k].points:
+        q = manual.get(k) or typed.get(k)
+        if q is None or not 0 <= v <= q.points:
             raise bad_request("Баллы больше, чем даёт вопрос")
         marks[k] = v
     a.marks, a.manual_score, a.reviewed_by = marks, sum(marks.values()), actor.id

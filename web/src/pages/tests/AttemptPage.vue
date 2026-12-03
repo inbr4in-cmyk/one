@@ -19,7 +19,7 @@ const busy = ref(false)
 
 function take(x: AttemptDetail) {
   d.value = x
-  for (const p of x.parts) for (const it of p.items) if (it.right === null && it.mark !== null) marks[it.id] = it.mark
+  for (const p of x.parts) for (const it of p.items) if (it.can_mark && it.mark !== null) marks[it.id] = it.mark
 }
 onMounted(async () => {
   try {
@@ -31,6 +31,8 @@ onMounted(async () => {
 onBeforeUnmount(() => Object.values(videos).forEach((u) => URL.revokeObjectURL(u)))
 
 const answered = (it: AttemptItem) => !!it.answer || it.video
+/** a typed answer the key refused may still be given its points by the checker */
+const typed = computed(() => (d.value?.parts ?? []).flatMap((p) => p.items).filter((it) => it.right === false && it.can_mark))
 const manual = computed(() => (d.value?.parts ?? []).flatMap((p) => p.items).filter((it) => it.right === null && answered(it)))
 const dur = computed(() => (d.value?.duration_sec == null ? '—' : t('nv.gt.min', { m: Math.floor(d.value.duration_sec / 60), s: d.value.duration_sec % 60 })))
 async function play(it: AttemptItem) {
@@ -48,7 +50,7 @@ async function save() {
   if (!d.value) return
   busy.value = true
   try {
-    take(await attemptsApi.marks(d.value.id, Object.fromEntries(manual.value.filter((it) => marks[it.id] !== undefined).map((it) => [String(it.id), marks[it.id] as number]))))
+    take(await attemptsApi.marks(d.value.id, Object.fromEntries([...manual.value, ...typed.value].filter((it) => marks[it.id] !== undefined).map((it) => [String(it.id), marks[it.id] as number]))))
     toast.ok(t('common.saved'))
   } catch {
     /* toast shown by the client */
@@ -83,6 +85,10 @@ async function save() {
           <p class="at-q">{{ it.text }}</p>
           <template v-if="it.right !== null">
             <p class="at-a"><UiIcon :name="it.right ? 'ok' : 'x'" :size="16" /><b>{{ it.answer ?? t('nv.gt.noAnswer') }}</b><span v-if="!it.right" class="muted"> · {{ t('nv.gt.key') }}: {{ it.key }}</span></p>
+            <div v-if="it.right === false && it.can_mark" class="at-marks" role="group" :aria-label="t('nv.gt.giveAnyway')">
+              <span class="muted">{{ t('nv.gt.giveAnyway') }}:</span>
+              <button v-for="n in it.points + 1" :key="n" type="button" :class="{ on: (marks[it.id] ?? 0) === n - 1 }" :aria-pressed="(marks[it.id] ?? 0) === n - 1" @click="marks[it.id] = n - 1">{{ n - 1 }}</button>
+            </div>
           </template>
           <template v-else>
             <p v-if="it.answer" class="at-text">{{ it.answer }}</p>

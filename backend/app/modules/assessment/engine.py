@@ -178,11 +178,12 @@ def detail(a: Attempt, t: Test, qs: list[Question]) -> dict:
                 continue
             v = answers.get(str(q.id))
             right = is_right(q, v)
-            pts = (q.points if right else 0) if right is not None else marks.get(str(q.id))
+            pts = (q.points if right else marks.get(str(q.id), 0) if q.kind == "input" else 0) if right is not None else marks.get(str(q.id))
             got += pts or 0
             top += q.points
             items.append({"id": q.id, "kind": q.kind, "text": q.text, "points": q.points, "answer": show(q, v), "right": right,
-                          "key": key(q), "mark": marks.get(str(q.id)) if right is None else None,
+                          "key": key(q), "mark": marks.get(str(q.id)) if right is None or (q.kind == "input" and not right) else None,
+                          "can_mark": right is None or (q.kind == "input" and not right and v is not None),
                           "video": bool(isinstance(v, dict) and v.get("video"))})
         out.append({"id": p["id"], "section": p.get("section"), "title": p.get("title"), "score": got, "max": top, "items": items})
     return {"id": a.id, "test_id": t.id, "title": t.title, "taker": a.taker_name, "student_id": a.student_id, "trial": a.trial,

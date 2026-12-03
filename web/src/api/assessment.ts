@@ -282,7 +282,7 @@ export const trialApi = {
 }
 
 /** Checking an attempt: every answer against the key, writing and speaking marked by hand */
-export interface AttemptItem { id: number; kind: QuestionKind; text: string; points: number; answer: string | null; right: boolean | null; key: string | null; mark: number | null; video: boolean }
+export interface AttemptItem { id: number; kind: QuestionKind; text: string; points: number; answer: string | null; right: boolean | null; key: string | null; mark: number | null; video: boolean; can_mark?: boolean }
 export interface AttemptDetail {
   id: number
   test_id: number
