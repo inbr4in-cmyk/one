@@ -47,3 +47,43 @@ async def test_teacher_is_fined_for_a_student_who_left_and_the_month_is_counted_
     assert out["fines"] == 0 and out["total"] == -1000 and len(list(await fines())) == 2
     # a move to another branch closes the groups too, but it is not a leave: no fine
     assert await db.scalar(select(GroupMember.id).where(GroupMember.student_id == sids[0], GroupMember.left_on.is_(None))) is not None
+
+
+async def test_dashboard_day_follows_that_days_leads_and_month_counts_events(client, db, owner_h):
+    """Owner, 03.12.2026: a day's CRM tiles show the way of the leads that came that day; a month works as before."""
+    from datetime import timedelta
+
+    from app.models import Lead
+    from app.services import crm as crm_svc
+    from app.services.clock import now, today
+    from tests.conftest import branch_id
+
+    bid = await branch_id(db, "Север")
+    day = f"/api/dashboard/day?day={today()}"
+    month = f"/api/dashboard/day?month={today():%Y-%m}"
+    d0 = (await client.get(day, headers=owner_h)).json()["leads"]
+    m0 = (await client.get(month, headers=owner_h)).json()["leads"]
+    ids = []
+    for i in range(3):
+        r = await client.post("/api/crm/leads", headers=owner_h, json={"full_name": f"Лид Когорта {i}", "phone": f"+7707555770{i}",
+                                                                   "source": "walk_in", "branch_id": bid})
+        ids.append(r.json()["id"])
+    old = await db.get(Lead, ids[2])  # came the day before yesterday, refused today
+    old.created_at = now() - timedelta(days=2)
+    await db.commit()
+    lost = await crm_svc.stage_by_code(db, "main", "lost")
+    contacted = await crm_svc.stage_by_code(db, "main", "contacted")
+    for lid, st, extra in ((ids[0], contacted, {}), (ids[1], lost, {"lost_kind": "other", "lost_reason": "Дорого"}),
+                           (ids[2], lost, {"lost_kind": "other", "lost_reason": "Дорого"})):
+        r = await client.post(f"/api/crm/leads/{lid}/stage", headers=owner_h, json={"stage_id": st.id, **extra})
+        assert r.status_code == 200
+    d1 = (await client.get(day, headers=owner_h)).json()["leads"]
+    assert d1["new"]["count"] == d0["new"]["count"] + 2
+    assert d1["contacted"]["count"] == d0["contacted"]["count"] + 1
+    assert d1["lost"]["count"] == d0["lost"]["count"] + 1  # the old lead's refusal is not this day's story
+    assert ids[2] not in [x["id"] for x in d1["lost"]["items"]]
+    m1 = (await client.get(month, headers=owner_h)).json()["leads"]
+    assert m1["lost"]["count"] == m0["lost"]["count"] + 2  # the month counts every refusal of the month
+    # the lead's own day shows what became of it later
+    past = (await client.get(f"/api/dashboard/day?day={today() - timedelta(days=2)}", headers=owner_h)).json()["leads"]
+    assert ids[2] in [x["id"] for x in past["new"]["items"]] and ids[2] in [x["id"] for x in past["lost"]["items"]]

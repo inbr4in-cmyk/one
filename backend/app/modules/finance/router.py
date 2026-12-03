@@ -453,8 +453,8 @@ async def dashboard_students(db: DB, actor: Actor = require("dashboard", "view")
 async def dashboard_day(db: DB, actor: Actor = require("dashboard", "view"), branch_id: int | None = None,
                         day: date | None = None, month: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")) -> dict:
     """The daily report (owner, 25.11.2026): what happened on the day, with the people behind every number.
-    Leads are counted by the event of that day (a note or call, a trial booking, a payment), so a past day's
-    numbers do not change later. Debtors are the picture as of now."""
+    A day's CRM numbers follow the leads that came on that day; a month's count the events of the month.
+    Debtors are the picture as of now."""
     _admin_only(actor)
     from sqlalchemy import or_
 
@@ -490,7 +490,14 @@ async def dashboard_day(db: DB, actor: Actor = require("dashboard", "view"), bra
         done_ids = [i for i, s in stages.items() if s.code == "trial_done"]
         lost_ids = [i for i, s in stages.items() if s.is_lost]
         fresh_ids = [i for i, s in stages.items() if s.code == "new"]
+        # Owner, 03.12.2026: a day shows the way of that day's new leads only — of the 10 that came, how many were
+        # worked, booked, came, paid, refused (whenever that happened since). A month is counted as before: by the
+        # events of the month, whatever the lead's age.
+        cohort = month is None
+        born = select(Lead.id).where(Lead.created_at >= start, Lead.created_at < end)
         ev = select(LeadEvent.lead_id).where(LeadEvent.at >= start, LeadEvent.at < end)
+        if cohort:
+            ev = select(LeadEvent.lead_id).where(LeadEvent.at >= start, LeadEvent.lead_id.in_(born))
         to = LeadEvent.meta["to"].as_integer()
         answered = LeadEvent.meta["result"].as_string().is_distinct_from("no_answer")  # «недозвон» is not a contact
         sets = {
@@ -507,7 +514,8 @@ async def dashboard_day(db: DB, actor: Actor = require("dashboard", "view"), bra
             "lost": select(Lead.id).where(Lead.stage_id.in_(lost_ids or [-1]),
                                           Lead.id.in_(ev.where(LeadEvent.kind == "stage", to.in_(lost_ids or [-1])))),
             # the picture as of now: still on «Новая заявка» a day after it came in
-            "stale": select(Lead.id).where(Lead.stage_id.in_(fresh_ids or [-1]), Lead.created_at < now() - timedelta(hours=24)),
+            "stale": select(Lead.id).where(Lead.stage_id.in_(fresh_ids or [-1]), Lead.created_at < now() - timedelta(hours=24),
+                                           *([Lead.id.in_(born)] if cohort else [])),
         }
         users = dict((await db.execute(select(User.id, User.full_name))).all())
         leads: dict = {}

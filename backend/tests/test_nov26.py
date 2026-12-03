@@ -656,7 +656,7 @@ async def test_dashboard_crm_funnel_and_conversion_without_unqualified(client, d
     await db.commit()
     after = (await client.get(day, headers=owner_h)).json()
     assert after["leads"]["lost"]["count"] == before["leads"]["lost"]["count"] + 2
-    assert after["leads"]["stale"]["count"] == before["leads"]["stale"]["count"] + 1
+    assert after["leads"]["stale"]["count"] == before["leads"]["stale"]["count"]  # a day shows only its own leads
     assert "trial_done" in after["leads"]
     c0, c1 = before["conversion"], after["conversion"]
     assert c1["unqualified"]["count"] == c0["unqualified"]["count"] + 1
