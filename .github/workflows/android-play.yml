@@ -1,0 +1,117 @@
+# Builds the Android app on GitHub and, when the Google Play key is set, sends it to Google Play. Started by hand:
+# GitHub → Actions → «Android → Google Play» → Run workflow.
+# Secrets (Settings → Secrets and variables → Actions), entered by the owner, never kept in the repository:
+#   ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS: the upload key (deploy/android-key.ps1 makes it)
+#   PLAY_SERVICE_ACCOUNT_JSON: optional; a Google Cloud service account invited to Play Console with release rights.
+# Without PLAY_SERVICE_ACCOUNT_JSON the run only builds: the .aab (for the first upload by hand) and the .apk (to
+# install on a phone directly) are attached to the run as «android-release».
+name: Android → Google Play
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Версия приложения, например 1.0.0'
+        required: true
+        default: '1.0.0'
+      track:
+        description: 'Куда отправить в Google Play'
+        type: choice
+        default: internal
+        options: [internal, closed, production, 'только собрать']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-play
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the secrets
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          for v in KS KS_PASS KS_ALIAS; do
+            [ -n "${!v}" ] || { echo "::error::Секрет для $v не задан (Settings → Secrets and variables → Actions)"; exit 1; }
+          done
+          case "${{ inputs.version }}" in
+            [0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "::error::Версия должна быть вида 1.0.0"; exit 1 ;;
+          esac
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter --version
+
+      - run: flutter pub get
+
+      - name: Put the upload key in place
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          umask 077
+          printf '%s' "$KS" | base64 -d > "$RUNNER_TEMP/upload.p12"
+          {
+            echo "storeFile=$RUNNER_TEMP/upload.p12"
+            echo "storePassword=$KS_PASS"
+            echo "keyAlias=$KS_ALIAS"
+            echo "keyPassword=$KS_PASS"
+          } > android/key.properties
+
+      # 1000 + run number: above every build number used before the first CI build
+      - name: Build the bundle and the apk
+        run: |
+          N=$((1000 + ${{ github.run_number }}))
+          flutter build appbundle --release --build-name=${{ inputs.version }} --build-number=$N --dart-define=OE_API_BASE=https://english.inbrain.kz
+          flutter build apk --release --build-name=${{ inputs.version }} --build-number=$N --dart-define=OE_API_BASE=https://english.inbrain.kz
+
+      - name: The build must carry our key, not the debug one
+        run: |
+          keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk | tee "$RUNNER_TEMP/cert.txt" | grep -E 'Owner|SHA256'
+          ! grep -q 'Android Debug' "$RUNNER_TEMP/cert.txt"
+
+      - name: Remove the key
+        if: always()
+        run: rm -f android/key.properties "$RUNNER_TEMP/upload.p12"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-release
+          retention-days: 14
+          path: |
+            mobile/build/app/outputs/bundle/release/app-release.aab
+            mobile/build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Send to Google Play
+        if: ${{ inputs.track != 'только собрать' && env.PLAY != '' }}
+        env:
+          PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: kz.oneenglish.one_english
+          releaseFiles: mobile/build/app/outputs/bundle/release/app-release.aab
+          track: ${{ inputs.track == 'closed' && 'alpha' || inputs.track }}
+          status: ${{ inputs.track == 'production' && 'completed' || 'draft' }}
