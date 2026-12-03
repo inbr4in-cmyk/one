@@ -55,6 +55,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - uses: subosito/flutter-action@v2
         with:
@@ -84,8 +85,15 @@ jobs:
       - name: Build the bundle and the apk
         run: |
           N=$((1000 + ${{ github.run_number }}))
-          flutter build appbundle --release --build-name=${{ inputs.version }} --build-number=$N --dart-define=OE_API_BASE=https://english.inbrain.kz
-          flutter build apk --release --build-name=${{ inputs.version }} --build-number=$N --dart-define=OE_API_BASE=https://english.inbrain.kz
+          ARGS="--release --build-name=${{ inputs.version }} --build-number=$N --dart-define=OE_API_BASE=https://english.inbrain.kz"
+          # Maven Central sometimes answers 429 to the shared runners: wait and try again
+          for kind in appbundle apk; do
+            for try in 1 2 3; do
+              flutter build $kind $ARGS && break
+              [ $try = 3 ] && exit 1
+              sleep $((try * 60))
+            done
+          done
 
       - name: The build must carry our key, not the debug one
         run: |
