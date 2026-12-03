@@ -619,6 +619,8 @@ if __name__ == "__main__":
                                  "close-left-members": close_left_members,
                                  "instagram-names": instagram_names, "ads-sync": ads_sync, "binotel-sync": binotel_sync, "birthdays": birthdays,
                                  "test-bpt2": lambda db: __import__("app.services.test_data", fromlist=["seed_bpt2"]).seed_bpt2(db),
+                                 "tests-import-preview": lambda db: __import__("app.services.test_import", fromlist=["run"]).run(db, sys.argv[2], False),
+                                 "tests-import-fix": lambda db: __import__("app.services.test_import", fromlist=["run"]).run(db, sys.argv[2], True),
                                  "plan-seed": lambda db: __import__("app.services.plan", fromlist=["seed"]).seed(db),
                                  "lesson-duplicates-preview-old": lambda db: _dupes(db, "old", False),
                                  "lesson-duplicates-preview-new": lambda db: _dupes(db, "new", False),

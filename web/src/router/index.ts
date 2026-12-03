@@ -64,6 +64,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/support', name: 'support', component: () => import('@/pages/public/PrivacyPage.vue'), meta: { public: true } },
   { path: '/privacy', name: 'privacy', component: () => import('@/pages/public/PrivacyPage.vue'), meta: { public: true } },
   { path: '/f/:token', name: 'form', component: () => import('@/pages/public/FormPage.vue'), meta: { public: true, title: 'nv.fm.fill' } },
+  { path: '/test/:token', name: 'open-test', component: () => import('@/pages/public/OpenTestPage.vue'), meta: { public: true, title: 'nv.gt.test' } },
   { path: '/t/:token', name: 'placement', component: () => import('@/pages/public/PlacementTestPage.vue'), meta: { public: true, title: 'placement.title' } },
   { path: '/2fa', name: 'setup-2fa', component: () => import('@/pages/TwoFactorSetupPage.vue'), meta: { title: 'setup2fa.title' } },
   { path: '/tests/trial/:id(\\d+)', name: 'test-trial', component: () => import('@/pages/tests/TestTrialPage.vue'), meta: { title: 'nv.gt.trialMode' } },

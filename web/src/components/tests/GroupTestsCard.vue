@@ -74,7 +74,7 @@ const groupOpts = computed(() => [{ value: 0, label: t('nv.gt.pickGroup') }, ...
 const testOpts = computed(() => [{ value: 0, label: t('nv.gt.pickTest') }, ...(props.tests ?? [])
   .filter((x) => group.value && x.level_id === group.value.level_id && (x.kind === 'progress' || x.kind === 'final') && x.questions > 0)
   .map((x) => ({ value: x.id, label: x.title }))])
-const lessonOpts = computed(() => [{ value: 0, label: t('nv.gt.pickLesson') }, ...lessons.value.map((l) => ({ value: l.id, label: `${dayLabel(l.starts_at, loc.value, { weekday: 'short', day: 'numeric', month: 'long' })}, ${hm(l.starts_at, loc.value)}${l.plan_title ? ' · ' + l.plan_title : ''}` }))])
+const lessonOpts = computed(() => [{ value: 0, label: t('nv.gt.byLink') }, ...lessons.value.map((l) => ({ value: l.id, label: `${dayLabel(l.starts_at, loc.value, { weekday: 'short', day: 'numeric', month: 'long' })}, ${hm(l.starts_at, loc.value)}${l.plan_title ? ' · ' + l.plan_title : ''}` }))])
 watch(() => pf.group_id, async (gid) => {
   pf.test_id = pf.lesson_id = 0
   lessons.value = []
@@ -82,18 +82,17 @@ watch(() => pf.group_id, async (gid) => {
   const from = schoolNow()
   const all = await academicsApi.lessons({ from: isoDate(from), to: isoDate(addDays(from, 45)), group_id: gid }).catch(() => [])
   lessons.value = all.filter((l) => l.status !== 'cancelled' && !l.attendance_marked_at && !l.test_session_id)
-  /* the lesson the plan calls a test is offered first */
-  const byPlan = lessons.value.find((l) => l.plan_kind && l.plan_kind !== 'lesson')
-  if (byPlan) pf.lesson_id = byPlan.id
 })
 async function plan() {
-  if (!pf.group_id || !pf.test_id || !pf.lesson_id) return (error.value = t('nv.gt.fillAll'))
+  if (!pf.group_id || !pf.test_id) return (error.value = t('nv.gt.fillAll'))
   busy.value = true
   error.value = null
   try {
-    await sessionsApi.plan({ ...pf })
+    const made = await sessionsApi.plan({ ...pf, lesson_id: pf.lesson_id || null })
     toast.ok(t('nv.gt.planned'))
     planOpen.value = false
+    /* an open test: straight to its page, where the link is */
+    if (!made.lesson_id) return router.push(`/tests/sessions/${made.id}`)
     await loadSessions()
   } catch (e) {
     error.value = apiErr(e) ?? t('errors.generic')

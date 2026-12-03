@@ -22,7 +22,7 @@ export interface RunnerApi {
   /** Only in the staff's trial run: with students the teacher restores */
   restore?: () => Promise<MyTestState>
 }
-const props = defineProps<{ api: RunnerApi; title?: string; outline?: TestOutline | null; exitTo: string; resultTo?: (attemptId: number) => string }>()
+const props = defineProps<{ api: RunnerApi; title?: string; outline?: TestOutline | null; exitTo?: string; resultTo?: (attemptId: number) => string }>()
 const { t } = useI18n()
 
 const st = ref<MyTestState | null>(null)
@@ -281,7 +281,7 @@ onBeforeUnmount(() => {
       <section v-else-if="view === 'missing'" class="card pt-card pt-center">
         <UiIcon name="tests" :size="40" class="pt-big-ico" />
         <h1>{{ t('nv.gt.notYours') }}</h1>
-        <UiButton :to="exitTo">{{ t('nv.gt.toCabinet') }}</UiButton>
+        <UiButton v-if="exitTo" :to="exitTo">{{ t('nv.gt.toCabinet') }}</UiButton>
       </section>
 
       <section v-else-if="view === 'intro'" class="card pt-card">
@@ -397,7 +397,7 @@ onBeforeUnmount(() => {
         </div>
         <p v-else-if="a" class="muted">{{ t('nv.gt.reviewText') }}</p>
         <UiButton v-if="a && resultTo" variant="primary" :to="resultTo(a.id)">{{ t('nv.gt.seeAnswers') }}</UiButton>
-        <UiButton :to="exitTo">{{ t('nv.gt.toCabinet') }}</UiButton>
+        <UiButton v-if="exitTo" :to="exitTo">{{ t('nv.gt.toCabinet') }}</UiButton>
       </section>
     </main>
   </div>

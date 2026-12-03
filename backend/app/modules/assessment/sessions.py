@@ -5,9 +5,11 @@ to the student's history; inside the test the students are ranked by score, then
 
 Everything that decides the result lives on the server: the order, the timer, the score. Correct answers are never
 sent to a test taker."""
+import hashlib
+import secrets
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, File, Form, Query, UploadFile
+from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import Field
 from sqlalchemy import or_, select
@@ -16,6 +18,7 @@ from app.core.audit import write_audit
 from app.core.deps import DB, Actor, CurrentActor, require
 from app.core.errors import bad_request, conflict, forbidden, not_found
 from app.core.permissions import NETWORK, OWN
+from app.core.ratelimit import client_ip, hit
 from app.core.schemas import In
 from app.models import Attempt, Group, GroupMember, Lesson, Question, Student, Test, TestSession, User
 from app.models.learning import LessonStatus
@@ -115,7 +118,7 @@ async def _brief(db: DB, rows: list[TestSession]) -> list[dict]:
         out.append({"id": ts.id, "test_id": t.id, "title": t.title, "kind": t.kind, "group_id": g.id, "group_name": g.name,
                     "lesson_id": ts.lesson_id, "lesson_at": lesson.starts_at if lesson else None, "status": ts.status,
                     "time_limit_min": ts.time_limit_min, "started_at": ts.started_at, "ends_at": ts.ends_at,
-                    "finished_at": ts.finished_at})
+                    "finished_at": ts.finished_at, "token": ts.token})
     return out
 
 
@@ -130,7 +133,7 @@ def rank(rows: list[dict]) -> None:
 class PlanIn(In):
     group_id: int = Field(ge=1)
     test_id: int = Field(ge=1)
-    lesson_id: int = Field(ge=1)
+    lesson_id: int | None = Field(None, ge=1)  # none: an open test by link, not tied to a lesson
 
 
 @router.get("/test-sessions")
@@ -163,22 +166,27 @@ async def plan(body: PlanIn, db: DB, actor: Actor = require("tests", "review")) 
         raise bad_request("Тест другого уровня")
     if not await _questions(db, t.id):
         raise bad_request("В тесте ещё нет вопросов")
-    lesson = await db.get(Lesson, body.lesson_id)
-    if lesson is None or lesson.group_id != g.id or lesson.status == LessonStatus.CANCELLED:
-        raise bad_request("Выберите урок этой группы")
-    if await db.scalar(select(TestSession.id).where(TestSession.lesson_id == lesson.id, TestSession.status != "finished")):
-        raise conflict("На этот урок тест уже запланирован")
-    ts = TestSession(test_id=t.id, group_id=g.id, lesson_id=lesson.id, branch_id=g.branch_id,
-                     time_limit_min=t.time_limit_min or 60, created_by=actor.id)
+    lesson = await db.get(Lesson, body.lesson_id) if body.lesson_id else None
+    if body.lesson_id:
+        if lesson is None or lesson.group_id != g.id or lesson.status == LessonStatus.CANCELLED:
+            raise bad_request("Выберите урок этой группы")
+        if await db.scalar(select(TestSession.id).where(TestSession.lesson_id == lesson.id, TestSession.status != "finished")):
+            raise conflict("На этот урок тест уже запланирован")
+    elif await db.scalar(select(TestSession.id).where(TestSession.group_id == g.id, TestSession.test_id == t.id,
+                                                      TestSession.lesson_id.is_(None), TestSession.status != "finished")):
+        raise conflict("Этот тест для группы уже создан")
+    ts = TestSession(test_id=t.id, group_id=g.id, lesson_id=lesson.id if lesson else None, branch_id=g.branch_id,
+                     time_limit_min=t.time_limit_min or 60, created_by=actor.id, token=secrets.token_urlsafe(18))
     db.add(ts)
     await db.flush()
-    teacher_id = lesson.actual_teacher_id or lesson.teacher_id
-    if teacher_id != actor.id:
+    teacher_id = (lesson.actual_teacher_id or lesson.teacher_id) if lesson else g.teacher_id
+    if teacher_id and teacher_id != actor.id:
         from app.services.clock import local
-        await crm.alert(db, teacher_id, "test", f"{g.name}: {t.title} {local(lesson.starts_at):%d.%m в %H:%M}",
-                        body="Тест запланирован на ваш урок. Запустите его на уроке.", link=f"/tests/sessions/{ts.id}")
+        when = f" {local(lesson.starts_at):%d.%m в %H:%M}" if lesson else ""
+        await crm.alert(db, teacher_id, "test", f"{g.name}: {t.title}{when}",
+                        body="Тест создан для вашей группы. Запустите его и дайте ученикам ссылку.", link=f"/tests/sessions/{ts.id}")
     await write_audit(db, actor_id=actor.id, action="test.plan", entity="test_session", entity_id=ts.id, branch_id=g.branch_id,
-                      ip=actor.ip, after={"group_id": g.id, "test_id": t.id, "lesson_id": lesson.id})
+                      ip=actor.ip, after={"group_id": g.id, "test_id": t.id, "lesson_id": ts.lesson_id})
     await db.commit()
     return (await _brief(db, [ts]))[0]
 
@@ -270,9 +278,11 @@ async def restore(session_id: int, body: RestoreIn, db: DB, actor: Actor = requi
     if ts.status != "running":
         raise conflict("Тест не идёт")
     a = await db.scalar(select(Attempt).where(Attempt.session_id == ts.id, Attempt.student_id == body.student_id).with_for_update())
-    if a is None or a.status != "void":
+    if a is None or a.finished_at is not None or a.status not in ("void", "in_progress"):
         raise bad_request("Эта попытка не аннулирована")
-    engine.restore(a, now())
+    if a.status == "void":
+        engine.restore(a, now())
+    a.access_key = None  # by the link the pupil picks his name again and goes on, also from another phone
     await write_audit(db, actor_id=actor.id, action="test.restore", entity="attempt", entity_id=a.id, branch_id=ts.branch_id,
                       ip=actor.ip, after={"student_id": a.student_id, "restores": a.restores})
     await db.commit()
@@ -359,10 +369,8 @@ async def my_state(session_id: int, db: DB, actor: CurrentActor, student_id: int
     return await _state(db, ts, s)
 
 
-@router.post("/portal/tests/{session_id}/begin")
-async def begin(session_id: int, body: WhoIn, db: DB, actor: CurrentActor) -> dict:
+async def _begin(db: DB, ts: TestSession, s: Student) -> Attempt:
     """The student opens the test; the clock of the first stage starts for him now."""
-    ts, s = await _mine(db, actor, session_id, body.student_id, lock=True)
     if ts.status != "running":
         raise conflict("Тест ещё не начался" if ts.status == "planned" else "Тест закончен")
     a = await db.scalar(select(Attempt).where(Attempt.session_id == ts.id, Attempt.student_id == s.id))
@@ -372,6 +380,13 @@ async def begin(session_id: int, body: WhoIn, db: DB, actor: CurrentActor) -> di
         a = Attempt(test_id=ts.test_id, session_id=ts.id, student_id=s.id, user_id=s.user_id, branch_id=s.branch_id, answers={},
                     q_order=ids, position=0, started_at=now(), part_started_at=now(), status="in_progress", taker_name=s.full_name)
         db.add(a)
+    return a
+
+
+@router.post("/portal/tests/{session_id}/begin")
+async def begin(session_id: int, body: WhoIn, db: DB, actor: CurrentActor) -> dict:
+    ts, s = await _mine(db, actor, session_id, body.student_id, lock=True)
+    await _begin(db, ts, s)
     await db.commit()
     return await _state(db, ts, s)
 
@@ -382,19 +397,15 @@ class AnswerIn(In):
     answer: Answer
 
 
-@router.post("/portal/tests/{session_id}/answer")
-async def answer(session_id: int, body: AnswerIn, db: DB, actor: CurrentActor) -> dict:
+async def _answer(db: DB, ts: TestSession, s: Student, question_id: int, v) -> None:
     """One question at a time, in the student's order; an answered question cannot be opened again."""
-    ts, s = await _mine(db, actor, session_id, body.student_id, lock=True)
     a = await db.scalar(select(Attempt).where(Attempt.session_id == ts.id, Attempt.student_id == s.id).with_for_update())
     if a is None or ts.status != "running" or a.status != "in_progress" or (await db.get(Test, ts.test_id)).parts:
-        await db.commit()
-        return await _state(db, ts, s)
+        return
     order = a.q_order or []
-    if a.position >= len(order) or order[a.position] != body.question_id:
+    if a.position >= len(order) or order[a.position] != question_id:
         raise conflict("Этот вопрос уже пройден")
-    q = await db.get(Question, body.question_id)
-    v = body.answer
+    q = await db.get(Question, question_id)
     if q.kind == "text":
         if not isinstance(v, str) or not v.strip():
             raise bad_request("Напишите ответ")
@@ -408,14 +419,18 @@ async def answer(session_id: int, body: AnswerIn, db: DB, actor: CurrentActor) -
     a.position += 1
     if a.position >= len(order):
         await _close(db, a, await db.get(Test, ts.test_id), await _questions(db, ts.test_id), now())
+
+
+@router.post("/portal/tests/{session_id}/answer")
+async def answer(session_id: int, body: AnswerIn, db: DB, actor: CurrentActor) -> dict:
+    ts, s = await _mine(db, actor, session_id, body.student_id, lock=True)
+    await _answer(db, ts, s, body.question_id, body.answer)
     await db.commit()
     return await _state(db, ts, s)
 
 
-@router.post("/portal/tests/{session_id}/leave")
-async def leave(session_id: int, body: WhoIn, db: DB, actor: CurrentActor) -> dict:
+async def _leave(db: DB, ts: TestSession, s: Student) -> None:
     """The student left the test page (another tab, minimised): the attempt is annulled until the teacher restores it."""
-    ts, s = await _mine(db, actor, session_id, body.student_id, lock=True)
     a = await db.scalar(select(Attempt).where(Attempt.session_id == ts.id, Attempt.student_id == s.id).with_for_update())
     if a is not None and ts.status == "running" and a.status == "in_progress":
         a.status, a.voided_at = "void", now()
@@ -425,6 +440,12 @@ async def leave(session_id: int, body: WhoIn, db: DB, actor: CurrentActor) -> di
         if teacher_id and await db.get(User, teacher_id):
             await crm.alert(db, teacher_id, "test", f"{s.full_name} вышел из теста", body="Попытка аннулирована. Можно восстановить.",
                             link=f"/tests/sessions/{ts.id}")
+
+
+@router.post("/portal/tests/{session_id}/leave")
+async def leave(session_id: int, body: WhoIn, db: DB, actor: CurrentActor) -> dict:
+    ts, s = await _mine(db, actor, session_id, body.student_id, lock=True)
+    await _leave(db, ts, s)
     await db.commit()
     return await _state(db, ts, s)
 
@@ -436,14 +457,18 @@ class SaveIn(In):
     final: bool = False
 
 
-@router.post("/portal/tests/{session_id}/save")
-async def save_stage(session_id: int, body: SaveIn, db: DB, actor: CurrentActor) -> dict:
+async def _save(db: DB, ts: TestSession, s: Student, part_id: str, answers: dict, final: bool) -> None:
     """A staged test: the answers of the current stage. `final` closes the stage for good and opens the next."""
-    ts, s = await _mine(db, actor, session_id, body.student_id, lock=True)
     a = await db.scalar(select(Attempt).where(Attempt.session_id == ts.id, Attempt.student_id == s.id).with_for_update())
     t = await db.get(Test, ts.test_id)
     if a is not None and ts.status == "running" and t.parts:
-        await engine.save(db, a, t, await _questions(db, t.id), body.part_id, body.answers, body.final, now())
+        await engine.save(db, a, t, await _questions(db, t.id), part_id, answers, final, now())
+
+
+@router.post("/portal/tests/{session_id}/save")
+async def save_stage(session_id: int, body: SaveIn, db: DB, actor: CurrentActor) -> dict:
+    ts, s = await _mine(db, actor, session_id, body.student_id, lock=True)
+    await _save(db, ts, s, body.part_id, body.answers, body.final)
     await db.commit()
     return await _state(db, ts, s)
 
@@ -455,15 +480,150 @@ async def _read_video(file: UploadFile) -> bytes:
     return data
 
 
-@router.post("/portal/tests/{session_id}/video")
-async def save_video(session_id: int, db: DB, actor: CurrentActor, student_id: int = Form(ge=1), question_id: int = Form(ge=1),
-                     file: UploadFile = File(...)) -> dict:
-    ts, s = await _mine(db, actor, session_id, student_id, lock=True)
+async def _video(db: DB, ts: TestSession, s: Student, question_id: int, file: UploadFile) -> None:
     a = await db.scalar(select(Attempt).where(Attempt.session_id == ts.id, Attempt.student_id == s.id).with_for_update())
     t = await db.get(Test, ts.test_id)
     if a is None or ts.status != "running" or not t.parts:
         raise conflict("Тест не идёт")
     await engine.save_video(db, a, t, await _questions(db, t.id), question_id, file.content_type or "", await _read_video(file), now())
+
+
+@router.post("/portal/tests/{session_id}/video")
+async def save_video(session_id: int, db: DB, actor: CurrentActor, student_id: int = Form(ge=1), question_id: int = Form(ge=1),
+                     file: UploadFile = File(...)) -> dict:
+    ts, s = await _mine(db, actor, session_id, student_id, lock=True)
+    await _video(db, ts, s, question_id, file)
+    await db.commit()
+    return await _state(db, ts, s)
+
+
+# ---------- an open test by link (owner, 03.12.2026): no account, the pupil picks his name from the group's list ----------
+# The link is the teacher's to hand out. The first browser that starts under a name holds that attempt's key; nobody
+# else can go on under this name until the teacher presses «Восстановить».
+def _hash(key: str) -> str:
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+def _members(ts: TestSession):
+    day = today()
+    return (select(Student).join(GroupMember, GroupMember.student_id == Student.id)
+            .where(GroupMember.group_id == ts.group_id, GroupMember.joined_on <= day,
+                   or_(GroupMember.left_on.is_(None), GroupMember.left_on > day)))
+
+
+async def _open(db: DB, token: str, lock: bool = False) -> TestSession:
+    q = select(TestSession).where(TestSession.token == token) if 16 <= len(token) <= 40 else None
+    ts = await db.scalar(q.with_for_update() if lock else q) if q is not None else None
+    if ts is None:
+        raise not_found("Тест")
+    await _expire(db, ts)
+    return ts
+
+
+async def _keyed(db: DB, token: str, student_id: int, key: str) -> tuple[TestSession, Student]:
+    """The pupil's own attempt: the link, his name and the key his browser got at the start."""
+    ts = await _open(db, token, lock=True)
+    a = await db.scalar(select(Attempt).where(Attempt.session_id == ts.id, Attempt.student_id == student_id))
+    if a is None or a.access_key is None or not secrets.compare_digest(a.access_key, _hash(key)):
+        raise forbidden("Доступ к тесту закрыт")
+    return ts, await db.get(Student, student_id)
+
+
+class OpenWho(In):
+    student_id: int = Field(ge=1)
+    key: str = Field(min_length=16, max_length=80)
+
+
+@router.get("/public/group-tests/{token}")
+async def open_test(token: str, request: Request, db: DB) -> dict:
+    await hit(f"gt:{client_ip(request)}", 1200, 3600)  # a whole class shares the school Wi-Fi
+    ts = await _open(db, token)
+    await db.commit()
+    t, g = await db.get(Test, ts.test_id), await db.get(Group, ts.group_id)
+    taken = {sid: st for sid, st in (await db.execute(select(Attempt.student_id, Attempt.status).where(Attempt.session_id == ts.id))).all()}
+    rows = list(await db.scalars(_members(ts).order_by(Student.full_name)))
+    return {"title": t.title, "group_name": g.name, "status": ts.status, "now": now(),
+            "students": [{"id": s.id, "full_name": s.full_name, "status": taken.get(s.id)} for s in rows]}
+
+
+class OpenBegin(In):
+    student_id: int = Field(ge=1)
+    key: str | None = Field(None, max_length=80)
+
+
+@router.post("/public/group-tests/{token}/begin")
+async def open_begin(token: str, body: OpenBegin, request: Request, db: DB) -> dict:
+    """«Начать» under the picked name. The answer carries the key this browser goes on with."""
+    await hit(f"gt-begin:{client_ip(request)}", 300, 3600)
+    ts = await _open(db, token, lock=True)
+    s = await db.scalar(_members(ts).where(Student.id == body.student_id))
+    a = await db.scalar(select(Attempt).where(Attempt.session_id == ts.id, Attempt.student_id == body.student_id).with_for_update())
+    if s is None and a is None:
+        raise not_found("Ученик")
+    s = s or await db.get(Student, body.student_id)
+    key = body.key
+    if a is not None and a.access_key is not None:
+        if not key or not secrets.compare_digest(a.access_key, _hash(key)):
+            raise conflict("Этот ученик уже проходит тест" if a.finished_at is None else "Этот ученик уже прошёл тест")
+    else:
+        if a is not None and a.finished_at is not None:
+            raise conflict("Этот ученик уже прошёл тест")
+        a = await _begin(db, ts, s)
+        key = secrets.token_urlsafe(24)
+        a.access_key = _hash(key)
+    await db.commit()
+    return {"key": key, "state": await _state(db, ts, s)}
+
+
+@router.post("/public/group-tests/{token}/state")
+async def open_state(token: str, body: OpenWho, db: DB) -> dict:
+    ts, s = await _keyed(db, token, body.student_id, body.key)
+    await _lapse(db, ts, s)
+    await db.commit()
+    return await _state(db, ts, s)
+
+
+class OpenAnswer(OpenWho):
+    question_id: int = Field(ge=1)
+    answer: Answer
+
+
+@router.post("/public/group-tests/{token}/answer")
+async def open_answer(token: str, body: OpenAnswer, db: DB) -> dict:
+    ts, s = await _keyed(db, token, body.student_id, body.key)
+    await _answer(db, ts, s, body.question_id, body.answer)
+    await db.commit()
+    return await _state(db, ts, s)
+
+
+class OpenSave(OpenWho):
+    part_id: str = Field(min_length=1, max_length=16)
+    answers: dict[str, list[int] | str | None] = Field(default={}, max_length=100)
+    final: bool = False
+
+
+@router.post("/public/group-tests/{token}/save")
+async def open_save(token: str, body: OpenSave, db: DB) -> dict:
+    ts, s = await _keyed(db, token, body.student_id, body.key)
+    await _save(db, ts, s, body.part_id, body.answers, body.final)
+    await db.commit()
+    return await _state(db, ts, s)
+
+
+@router.post("/public/group-tests/{token}/leave")
+async def open_leave(token: str, body: OpenWho, db: DB) -> dict:
+    ts, s = await _keyed(db, token, body.student_id, body.key)
+    await _leave(db, ts, s)
+    await db.commit()
+    return await _state(db, ts, s)
+
+
+@router.post("/public/group-tests/{token}/video")
+async def open_video(token: str, request: Request, db: DB, student_id: int = Form(ge=1), key: str = Form(min_length=16, max_length=80),
+                     question_id: int = Form(ge=1), file: UploadFile = File(...)) -> dict:
+    await hit(f"gt-video:{client_ip(request)}", 600, 3600)
+    ts, s = await _keyed(db, token, student_id, key)
+    await _video(db, ts, s, question_id, file)
     await db.commit()
     return await _state(db, ts, s)
 
@@ -638,3 +798,16 @@ async def test_outline(test_id: int, db: DB, actor: Actor = require("tests", "re
     if t is None or t.archived_at is not None or not t.parts:
         raise not_found("Тест")
     return {"title": t.title, **engine.outline(t, await _questions(db, t.id))}
+
+
+@router.get("/test-media/{name}")
+async def test_media(name: str) -> FileResponse:
+    """Listening audio of the loaded tests. Not a secret: the same record is played to the whole class."""
+    import os
+
+    from app.services.test_import import MEDIA_NAME, media_dir
+
+    path = os.path.join(media_dir(), name)
+    if not MEDIA_NAME.fullmatch(name) or not os.path.isfile(path):
+        raise not_found("Запись")
+    return FileResponse(path, media_type="audio/mpeg" if name.endswith(".mp3") else "audio/mp4", headers={"Cache-Control": "public, max-age=86400"})

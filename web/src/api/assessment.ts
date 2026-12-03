@@ -153,6 +153,8 @@ export interface TestSession {
   started_at: string | null
   ends_at: string | null
   finished_at: string | null
+  /** the open link /test/{token}: no account, the pupil picks his name */
+  token: string | null
 }
 
 export interface SessionRow {
@@ -188,7 +190,7 @@ export interface SessionBoard extends TestSession {
 
 export const sessionsApi = {
   list: (p: { group_id?: number; active?: boolean } = {}) => http.get<TestSession[]>(`/test-sessions${qs(p)}`),
-  plan: (body: { group_id: number; test_id: number; lesson_id: number }) => http.post<TestSession>('/test-sessions', body, { silent: true }),
+  plan: (body: { group_id: number; test_id: number; lesson_id: number | null }) => http.post<TestSession>('/test-sessions', body, { silent: true }),
   remove: (id: number) => http.delete<void>(`/test-sessions/${id}`),
   get: (id: number) => http.get<SessionBoard>(`/test-sessions/${id}`, { silent: true }),
   start: (id: number, time_limit_min: number) => http.post<SessionBoard>(`/test-sessions/${id}/start`, { time_limit_min }),
@@ -248,6 +250,23 @@ export const myTestsApi = {
   save: (id: number, body: { student_id: number; part_id: string; answers: StageAnswers; final: boolean }) => http.post<MyTestState>(`/portal/tests/${id}/save`, body, { silent: true }),
   video: (id: number, student_id: number, question_id: number, file: Blob) => http.post<MyTestState>(`/portal/tests/${id}/video`, videoForm(question_id, file, { student_id: String(student_id) }), { silent: true }),
   leave: (id: number, student_id: number) => http.post<MyTestState>(`/portal/tests/${id}/leave`, { student_id }, { silent: true, keepalive: true }),
+}
+
+/** An open group test by link: no account, the pupil picks his name; his browser holds the key of the attempt */
+export interface OpenTest {
+  title: string
+  group_name: string
+  status: 'planned' | 'running' | 'finished'
+  students: { id: number; full_name: string; status: string | null }[]
+}
+export const openTestApi = {
+  get: (token: string) => http.get<OpenTest>(`/public/group-tests/${token}`, { silent: true, auth: false }),
+  begin: (token: string, student_id: number, key?: string | null) => http.post<{ key: string; state: MyTestState }>(`/public/group-tests/${token}/begin`, { student_id, key: key ?? null }, { silent: true, auth: false }),
+  state: (token: string, who: { student_id: number; key: string }) => http.post<MyTestState>(`/public/group-tests/${token}/state`, who, { silent: true, auth: false }),
+  answer: (token: string, body: { student_id: number; key: string; question_id: number; answer: number[] | string }) => http.post<MyTestState>(`/public/group-tests/${token}/answer`, body, { silent: true, auth: false }),
+  save: (token: string, body: { student_id: number; key: string; part_id: string; answers: StageAnswers; final: boolean }) => http.post<MyTestState>(`/public/group-tests/${token}/save`, body, { silent: true, auth: false }),
+  video: (token: string, who: { student_id: number; key: string }, question_id: number, file: Blob) => http.post<MyTestState>(`/public/group-tests/${token}/video`, videoForm(question_id, file, { student_id: String(who.student_id), key: who.key }), { silent: true, auth: false }),
+  leave: (token: string, who: { student_id: number; key: string }) => http.post<MyTestState>(`/public/group-tests/${token}/leave`, who, { silent: true, auth: false, keepalive: true }),
 }
 
 /** «Тестовый режим»: a staff member takes a staged test as a student would */

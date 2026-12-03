@@ -66,6 +66,8 @@ class Attempt(IdMixin, TimestampMixin, Base):
     q_order: Mapped[list | None] = mapped_column(JSONB, nullable=True, default=None)
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     duration_sec: Mapped[IntN]
+    # an open test by link (owner, 03.12.2026): sha256 of the key the pupil's browser holds; cleared by «Восстановить»
+    access_key: Mapped[str | None] = mapped_column(String(64), nullable=True, default=None)
     voided_at: Mapped[DTN]  # left the test page: annulled until the teacher restores it
     restores: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     part_started_at: Mapped[DTN]  # a staged test: when the current stage began for this person
@@ -89,6 +91,8 @@ class TestSession(IdMixin, TimestampMixin, Base):
     finished_at: Mapped[DTN]
     created_by: Mapped[IntN]
     summary_at: Mapped[DTN]  # the summary of the results went to the methodist
+    # the open link /test/{token}: no account, the pupil picks his name from the group's list
+    token: Mapped[str | None] = mapped_column(String(40), unique=True, nullable=True, default=None)
 
 
 class Course(IdMixin, TimestampMixin, ArchiveMixin, Base):

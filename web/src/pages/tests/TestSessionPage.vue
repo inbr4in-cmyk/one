@@ -45,7 +45,7 @@ onBeforeUnmount(() => {
   if (clock) clearInterval(clock)
 })
 
-const link = computed(() => new URL(router.resolve(`/portal/test/${id.value}`).href, window.location.href).href)
+const link = computed(() => new URL(router.resolve(b.value?.token ? `/test/${b.value.token}` : `/portal/test/${id.value}`).href, window.location.href).href)
 const left = computed(() => {
   if (b.value?.status !== 'running' || !b.value.ends_at) return ''
   const s = Math.max(0, Math.ceil((new Date(b.value.ends_at).getTime() - tick.value) / 1000))
@@ -127,13 +127,13 @@ async function copy() {
           <tbody>
             <tr v-for="r in rows" :key="r.student_id">
               <td class="num"><b v-if="r.place">{{ r.place }}</b><span v-else class="muted">—</span></td>
-              <td><RouterLink :to="`/students/${r.student_id}`">{{ r.full_name }}</RouterLink><small v-if="!r.has_login" class="gs-nologin">{{ t('nv.gt.noLogin') }}</small></td>
+              <td><RouterLink :to="`/students/${r.student_id}`">{{ r.full_name }}</RouterLink><small v-if="!r.has_login && !b.token" class="gs-nologin">{{ t('nv.gt.noLogin') }}</small></td>
               <td><UiChip small :tone="tone(r)">{{ t(`nv.gt.rs.${r.status}`) }}</UiChip></td>
               <td class="num">{{ r.answered }} / {{ b.questions }}</td>
               <td class="num"><b v-if="r.score != null && r.status === 'done' && b.threshold" class="gs-zone" :class="r.low ? 'low' : 'ok'">{{ r.score }} / {{ b.max_score }}</b><template v-else>{{ r.score == null ? '—' : `${r.score} / ${b.max_score}` }}</template></td>
               <td class="num">{{ dur(r) }}</td>
               <td><UiButton v-if="r.attempt_id && b.can_run && (r.status === 'needs_review' || r.status === 'done')" size="sm" :variant="r.status === 'needs_review' ? 'primary' : 'ghost'" :to="`/tests/attempts/${r.attempt_id}`">{{ t('nv.gt.check') }}</UiButton>
-                <UiButton v-if="r.status === 'void' && b.status === 'running' && b.can_run" size="sm" variant="primary" :disabled="busy" @click="restore(r)">{{ t('nv.gt.restore') }}</UiButton></td>
+                <UiButton v-if="(r.status === 'void' || (r.status === 'in_progress' && b.token)) && b.status === 'running' && b.can_run" size="sm" :variant="r.status === 'void' ? 'primary' : 'ghost'" :disabled="busy" @click="restore(r)">{{ t(r.status === 'void' ? 'nv.gt.restore' : 'nv.gt.reenter') }}</UiButton></td>
             </tr>
           </tbody>
         </table>
