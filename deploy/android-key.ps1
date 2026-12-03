@@ -16,9 +16,14 @@ $bytes = New-Object byte[] 24
 [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
 $pass = [Convert]::ToBase64String($bytes) -replace '[+/=]', 'x'
 $key = Join-Path $dir 'key.pem'; $crt = Join-Path $dir 'cert.pem'
+# openssl writes its progress to stderr; under 'Stop' Windows PowerShell 5.1 takes that for a failure
+$ErrorActionPreference = 'Continue'
 & $openssl req -x509 -newkey rsa:4096 -sha256 -days 10000 -nodes -keyout $key -out $crt -subj '/CN=One English/O=One English/C=KZ' 2>$null
-& $openssl pkcs12 -export -inkey $key -in $crt -name upload -out $p12 -passout "pass:$pass"
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $key)) { Write-Host 'Ключ не создан (openssl req).'; exit 1 }
+& $openssl pkcs12 -export -inkey $key -in $crt -name upload -out $p12 -passout "pass:$pass" 2>$null
+$ErrorActionPreference = 'Stop'
 Remove-Item $key
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $p12)) { Write-Host 'Ключ не создан (openssl pkcs12).'; exit 1 }
 Set-Content -Path (Join-Path $dir 'password.txt') -Value $pass -NoNewline
 [Convert]::ToBase64String([IO.File]::ReadAllBytes($p12)) | gh secret set ANDROID_KEYSTORE_B64 --repo $repo
 $pass | gh secret set ANDROID_KEYSTORE_PASSWORD --repo $repo
