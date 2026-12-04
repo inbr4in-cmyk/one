@@ -236,6 +236,9 @@ async def test_support_lesson_with_picked_students_is_free_and_paid_by_its_lengt
     assert sorted(x["student_id"] for x in sheet["rows"]) == sorted(ids)
     marks = [{"student_id": ids[0], "status": "present"}, {"student_id": ids[1], "status": "absent"}]
     r = await client.put(f"/api/lessons/{lesson['id']}/attendance", headers=th, json={"marks": marks})
+    assert r.status_code == 400 and "Отметьте всех" in r.text  # owner, 04.12.2026: every student must be marked
+    marks.append({"student_id": ids[2], "status": "absent"})
+    r = await client.put(f"/api/lessons/{lesson['id']}/attendance", headers=th, json={"marks": marks})
     assert r.status_code == 200, r.text
     s0 = await db.get(Student, ids[0])
     await db.refresh(s0)

@@ -131,8 +131,8 @@ async function submit() {
       <template v-if="leaving">
         <div v-if="!student.can_decide_leave" class="alert info"><span>{{ t('nv.leave.viaMethodist') }}</span></div>
         <UiTextarea v-model="form.leave_reason" :label="student.can_decide_leave ? t('nv.leave.reason') : t('nv.leave.comment')" :rows="2" :maxlength="500" :error="errors.leave" />
+        <UiInput v-model="form.left_on" type="date" :max="todayIso()" :label="t('nv.leave.leftOn')" />
         <template v-if="student.can_decide_leave">
-          <UiInput v-model="form.left_on" type="date" :max="todayIso()" :label="t('nv.leave.leftOn')" />
           <UiInput v-model="form.return_on" type="date" :min="todayIso()" :label="t('nv.leave.returnOn')" />
           <UiInput v-model="form.return_note" :label="t('nv.leave.returnNote')" :maxlength="500" />
         </template>

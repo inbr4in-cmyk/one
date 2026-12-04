@@ -3,11 +3,11 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiCard, UiEmptyState, UiInput, UiSelect, UiSkeleton, UiTabs } from '@/components/ui'
 import { ApiError } from '@/api/http'
-import { reportsApi, type ManagerRow, type Report, type TeacherRow } from '@/api/reports'
+import { reportsApi, type ManagerRow, type Report, type TasksReport, type TeacherRow } from '@/api/reports'
 import { useBranchStore } from '@/stores/branch'
 import { useToastStore } from '@/stores/toast'
 import type { Locale } from '@/i18n'
-import { isoDate, money, schoolNow } from '@/utils/dates'
+import { dmy, isoDate, money, schoolNow } from '@/utils/dates'
 import { keptRef } from '@/utils/kept'
 
 const { t, locale } = useI18n()
@@ -15,7 +15,10 @@ const loc = computed(() => locale.value as Locale)
 const branch = useBranchStore()
 const toast = useToastStore()
 const now = schoolNow()
-const tab = keptRef<'managers' | 'teachers'>('reports.tab', () => 'managers')
+const tab = keptRef<'managers' | 'teachers' | 'tasks'>('reports.tab', () => 'managers')
+/** «По задачам»: which list is open under the two tiles */
+const tk = ref<TasksReport | null>(null)
+const tkOpen = ref<'leave' | 'absence'>('leave')
 const f = reactive({ from: isoDate(new Date(now.getFullYear(), now.getMonth(), 1)), to: isoDate(now) })
 const who = ref(0)
 const mg = ref<Report<ManagerRow> | null>(null)
@@ -29,7 +32,10 @@ async function load() {
   const my = ++seq
   loading.value = true
   try {
-    if (tab.value === 'managers') {
+    if (tab.value === 'tasks') {
+      const d = await reportsApi.tasks(filter())
+      if (my === seq) tk.value = d
+    } else if (tab.value === 'managers') {
       const d = await reportsApi.managers(filter())
       if (my === seq) mg.value = d
     } else {
@@ -37,7 +43,7 @@ async function load() {
       if (my === seq) tc.value = d
     }
   } catch {
-    if (my === seq) (tab.value === 'managers' ? mg : tc).value = null
+    if (my === seq) (tab.value === 'tasks' ? tk : tab.value === 'managers' ? mg : tc).value = null
   } finally {
     if (my === seq) loading.value = false
   }
@@ -52,7 +58,7 @@ onMounted(load)
 async function exportXlsx() {
   exporting.value = true
   try {
-    await (tab.value === 'managers' ? reportsApi.managersXlsx(filter()) : reportsApi.teachersXlsx(filter()))
+    await (tab.value === 'tasks' ? reportsApi.tasksXlsx(filter(), tkOpen.value) : tab.value === 'managers' ? reportsApi.managersXlsx(filter()) : reportsApi.teachersXlsx(filter()))
   } catch (e) {
     toast.error(e instanceof ApiError ? e.detail || t('errors.generic') : t('errors.generic'))
   } finally {
@@ -63,8 +69,9 @@ async function exportXlsx() {
 const tabs = computed(() => [
   { value: 'managers' as const, label: t('nv.rep.managers') },
   { value: 'teachers' as const, label: t('nv.rep.teachers') },
+  { value: 'tasks' as const, label: t('nv.dec4.rep.tab') },
 ])
-const data = computed(() => (tab.value === 'managers' ? mg.value : tc.value))
+const data = computed(() => (tab.value === 'tasks' ? null : tab.value === 'managers' ? mg.value : tc.value))
 const people = computed(() => [
   { value: 0, label: t(tab.value === 'managers' ? 'nv.rep.allManagers' : 'nv.rep.allTeachers') },
   ...(data.value?.people ?? []).map((p) => ({ value: p.id, label: p.name })),
@@ -95,9 +102,46 @@ const kpis = computed(() => (tab.value === 'managers' ? ['new', 'worked', 'paid'
     <UiInput v-model="f.from" type="date" :max="f.to" class="tb-date" :aria-label="t('payments.from')" />
     <span class="muted">—</span>
     <UiInput v-model="f.to" type="date" :min="f.from" class="tb-date" :aria-label="t('payments.to')" />
-    <UiSelect v-model="who" :options="people" :label="t(tab === 'managers' ? 'nv.rep.manager' : 'nv.rep.teacher')" data-testid="reports-who" />
+    <UiSelect v-if="tab !== 'tasks'" v-model="who" :options="people" :label="t(tab === 'managers' ? 'nv.rep.manager' : 'nv.rep.teacher')" data-testid="reports-who" />
   </div>
-  <div v-if="loading && !data" class="card" style="padding: 18px"><UiSkeleton :lines="6" /></div>
+  <template v-if="tab === 'tasks'">
+    <div v-if="!tk" class="card" style="padding: 18px"><UiSkeleton :lines="6" /></div>
+    <template v-else>
+      <div class="grid kpis" style="margin-bottom: 16px">
+        <button type="button" class="card kpi tk-tile" :class="{ on: tkOpen === 'leave' }" data-testid="rep-leave" @click="tkOpen = 'leave'"><div class="k">{{ t('nv.dec4.rep.leave') }}</div><div class="v num">{{ tk.leave.count }}</div></button>
+        <button type="button" class="card kpi tk-tile" :class="{ on: tkOpen === 'absence' }" data-testid="rep-absence" @click="tkOpen = 'absence'"><div class="k">{{ t('nv.dec4.rep.absence') }}</div><div class="v num">{{ tk.absence.count }}</div></button>
+      </div>
+      <UiCard flush>
+        <div class="scroll-x">
+          <table v-if="tkOpen === 'leave' && tk.leave.rows.length" class="tkt" :class="{ dim: loading }">
+            <thead><tr><th>{{ t('nv.dec4.rep.student') }}</th><th>{{ t('nv.dec4.rep.result') }}</th><th>{{ t('nv.dec4.rep.leftOn') }}</th><th>{{ t('nv.dec4.rep.reason') }}</th><th>{{ t('nv.dec4.rep.responsible') }}</th></tr></thead>
+            <tbody>
+              <tr v-for="r in tk.leave.rows" :key="r.student_id">
+                <td><RouterLink :to="`/students/${r.student_id}`">{{ r.name }}</RouterLink></td>
+                <td><span class="chip xs" :class="r.state === 'left' ? 'red' : r.state === 'open' ? 'warn' : 'ok'">{{ t(`nv.dec4.rep.state.${r.state}`) }}</span></td>
+                <td class="num">{{ r.left_on ? dmy(r.left_on, loc) : '—' }}</td>
+                <td class="wrap">{{ r.reason ?? '—' }}</td>
+                <td>{{ r.responsible || '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <table v-else-if="tkOpen === 'absence' && tk.absence.rows.length" class="tkt" :class="{ dim: loading }">
+            <thead><tr><th>{{ t('nv.dec4.rep.student') }}</th><th class="r">{{ t('nv.dec4.rep.misses') }}</th><th>{{ t('nv.dec4.rep.reason') }}</th><th>{{ t('nv.dec4.rep.responsible') }}</th></tr></thead>
+            <tbody>
+              <tr v-for="r in tk.absence.rows" :key="r.student_id">
+                <td><RouterLink :to="`/students/${r.student_id}`">{{ r.name }}</RouterLink></td>
+                <td class="r num"><b>{{ r.misses }}</b></td>
+                <td class="wrap">{{ r.reason ?? (r.open ? t('nv.dec4.rep.noReasonYet') : '—') }}</td>
+                <td>{{ r.responsible || '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <UiEmptyState v-else icon="kpi" :title="t('nv.rep.empty')" />
+        </div>
+      </UiCard>
+    </template>
+  </template>
+  <div v-else-if="loading && !data" class="card" style="padding: 18px"><UiSkeleton :lines="6" /></div>
   <UiEmptyState v-else-if="!data || !rows.length" icon="kpi" :title="t('nv.rep.empty')" />
   <template v-else>
     <div class="grid kpis" style="margin-bottom: 16px">
@@ -132,5 +176,9 @@ const kpis = computed(() => (tab.value === 'managers' ? ['new', 'worked', 'paid'
 .rep tr.on td { background: var(--navy-50) }
 .rep td.bad { color: var(--red); font-weight: 600 }
 .rep tfoot td { border-top: 2px solid var(--line) }
-.rep.dim { opacity: 0.6 }
+.rep.dim, .tkt.dim { opacity: 0.6 }
+.tk-tile { text-align: left; cursor: pointer; border: 2px solid transparent; font: inherit; color: inherit }
+.tk-tile.on { border-color: var(--navy) }
+.tkt { min-width: 760px }
+.tkt td.wrap { white-space: normal; max-width: 420px }
 </style>

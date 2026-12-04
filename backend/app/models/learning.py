@@ -54,6 +54,7 @@ class Student(IdMixin, TimestampMixin, ArchiveMixin, Base):
     # «Ушёл» is decided by the methodist: a request waits here until they talk to the student.
     leave_requested_at: Mapped[DTN]
     leave_requested_by: Mapped[IntN]
+    leave_requested_on: Mapped[DateN]  # the day he left, as the request says
     leave_reason: Mapped[str | None] = mapped_column(String(500), default=None)
     # When / on what terms the student may come back (filled by the methodist).
     return_note: Mapped[str | None] = mapped_column(String(500), default=None)

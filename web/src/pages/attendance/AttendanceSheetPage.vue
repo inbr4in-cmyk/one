@@ -134,6 +134,10 @@ async function save() {
     error.value = t('nv.plan.required')
     return
   }
+  if (!roster.value?.needs_reason && unmarked.value) {
+    error.value = t('nv.dec4.markAll', { n: unmarked.value })
+    return
+  }
   const marks = rows.value.filter((r) => r.status).map((r) => ({
     student_id: r.student_id, lead_id: r.lead_id, status: r.status as AttendanceStatus, grade: r.grade, comment: r.comment?.trim() || null, stars: r.stars,
   }))

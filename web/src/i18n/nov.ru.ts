@@ -328,5 +328,9 @@ export default {
       until: 'по {d}',
       byMonth: 'По месяцам',
     },
+    dec4: {
+      markAll: 'Отметьте всех учеников: без отметки {n}', support: 'Support-уроки · {n}', held: 'Проведён', veiled: 'Зарплата за месяц появится после расчёта',
+      rep: { tab: 'По задачам', leave: 'Хочет уйти', absence: 'Пропускал урок', student: 'Ученик', result: 'Итог', leftOn: 'Когда ушёл', reason: 'Причина', responsible: 'Ответственный', misses: 'Пропусков', noReasonYet: 'Задача ещё открыта', state: { left: 'Ушёл', open: 'Решение не принято', stays: 'Остался' } },
+    },
   },
 }

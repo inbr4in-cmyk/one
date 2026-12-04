@@ -88,6 +88,8 @@ class StudentListOut(BaseModel):
     last_visit_at: datetime | None
     age: int | None = None
     months: int | None = None  # how long the student has been with the school
+    # the teacher's view: only who the student is and how to reach the parents; money and the rest are closed
+    limited: bool = False
 
 
 class BalanceOut(BaseModel):

@@ -204,7 +204,8 @@ async def overdue_tasks(db: AsyncSession) -> int:
     for t in rows:
         if not await once(f"task-overdue:{t.id}:{int(t.due_at.timestamp())}"):
             continue
-        for uid in set(await db.scalars(select(TaskAssignee.user_id).where(TaskAssignee.task_id == t.id))) | {t.creator_id}:
+        # a task the program made itself has no real author: only the people it is given to are told
+        for uid in set(await db.scalars(select(TaskAssignee.user_id).where(TaskAssignee.task_id == t.id))) | ({t.creator_id} if not t.auto_kind else set()):
             await notify_user(db, uid, "task", f"Просрочена задача: {t.title}", link=f"/tasks/{t.id}")
             sent += 1
     return sent

@@ -46,7 +46,7 @@ const days = computed(() => {
 function cell(g: PayPersonGroup, day: number) {
   const ls = g.lessons.filter((l) => l.day === day)
   if (!ls.length) return null
-  return { amount: ls.reduce((s, l) => s + l.amount, 0), base: ls.reduce((s, l) => s + l.base, 0), kpi: ls.reduce((s, l) => s + l.kpi, 0), count: ls.length, tip: ls.map((l) => `${l.time} · ${l.note}`).join('\n') }
+  return { amount: ls.reduce((s, l) => s + l.amount, 0), base: ls.reduce((s, l) => s + l.base, 0), kpi: ls.reduce((s, l) => s + l.kpi, 0), count: ls.length, tip: ls.map((l) => `${l.time} · ${l.note}`).join('\n'), lessons: ls }
 }
 const dayPart = (day: number, k: 'base' | 'kpi') => (data.value?.groups ?? []).reduce((s, g) => s + g.lessons.filter((l) => l.day === day).reduce((x, l) => x + l[k], 0), 0)
 const dayTotal = (day: number) => (data.value?.groups ?? []).reduce((s, g) => s + g.lessons.filter((l) => l.day === day).reduce((x, l) => x + l.amount, 0), 0)
@@ -54,6 +54,8 @@ const short = (n: number) => n.toLocaleString(intlLocale(loc.value))
 const kindLabel = (k: string) => (te(`payroll.kind.${k}`) ? t(`payroll.kind.${k}`) : k)
 const formatLabel = (k: string) => (te(`nv.payp.format.${k}`) ? t(`nv.payp.format.${k}`) : k)
 const signed = (n: number) => (n > 0 ? '+' : '') + money(n, loc.value)
+/** The sum of a day opens the lesson it was paid for, with its attendance: for the administrators (owner, 04.12.2026). */
+const canOpen = computed(() => auth.can('students.archive'))
 const canSettle = computed(() => auth.can('payroll.adjust') && (userId.value !== auth.user?.id || auth.user?.roles.includes('owner')))
 </script>
 
@@ -69,6 +71,7 @@ const canSettle = computed(() => auth.can('payroll.adjust') && (userId.value !==
       <UiButton v-if="canSettle" variant="primary" icon="wallet" @click="settleOpen = true">{{ t('nv.settle.btn') }}</UiButton>
     </div>
     <UiSkeleton v-if="!data" :lines="8" />
+    <UiEmptyState v-else-if="data.veiled" icon="salary" :title="t('nv.dec4.veiled')" />
     <template v-else>
       <div class="pp-tiles">
         <div class="pp-tile main"><span>{{ t('nv.payp.total') }}</span><b class="num">{{ money(data.total, loc) }}</b></div>
@@ -99,7 +102,10 @@ const canSettle = computed(() => auth.can('payroll.adjust') && (userId.value !==
                 <td class="tot num"><b>{{ short(g.amount) }}</b><span class="pp-split">{{ t('nv.payp.rateShort') }} {{ short(g.base) }}</span><span class="pp-split k">KPI {{ short(g.kpi) }}</span><span v-if="g.bonus" class="pp-split b" :title="g.bonus_note ?? undefined">{{ t('nv.payp.bonus') }} {{ short(g.bonus) }}</span><span v-if="g.bonus && g.bonus_note" class="pp-split bn">{{ g.bonus_note }}</span></td>
                 <td v-for="d in days" :key="d.n" :class="{ sun: d.sun }">
                   <template v-for="c in [cell(g, d.n)]" :key="0">
-                    <span v-if="c" class="pp-cell num" :class="{ zero: c.amount === 0 }" :title="c.tip">{{ short(c.base) }}<i v-if="c.count > 1">×{{ c.count }}</i></span>
+                    <template v-if="c && canOpen">
+                      <RouterLink v-for="l in c.lessons" :key="l.lesson_id" :to="`/attendance/${l.lesson_id}`" class="pp-cell num" :class="{ zero: l.amount === 0 }" :title="`${l.time} · ${l.note}`" data-testid="pay-lesson">{{ short(l.base) }}</RouterLink>
+                    </template>
+                    <span v-else-if="c" class="pp-cell num" :class="{ zero: c.amount === 0 }" :title="c.tip">{{ short(c.base) }}<i v-if="c.count > 1">×{{ c.count }}</i></span>
                     <span v-if="c && c.kpi" class="pp-kpi num" :title="'KPI'">+{{ short(c.kpi) }}</span>
                   </template>
                 </td>
@@ -181,6 +187,8 @@ tr.sub th, tr.sub td { font-weight: 500; font-size: 12px }
 .pp-grid thead .tot, .pp-grid tfoot .tot, .pp-grid tfoot td { background: var(--navy-50); font-weight: 600 }
 .pp-grid .sun { background: color-mix(in srgb, var(--red) 5%, var(--surface)) }
 .pp-cell { display: inline-flex; flex-direction: column; align-items: center; background: color-mix(in srgb, var(--ok) 14%, var(--surface)); color: var(--ink); border-radius: 8px; padding: 3px 5px; font-weight: 600; line-height: 1.1 }
+a.pp-cell { text-decoration: none; margin: 1px 0 }
+a.pp-cell:hover { outline: 2px solid var(--navy); outline-offset: 1px }
 .pp-cell.zero { background: var(--navy-50); color: var(--muted); font-weight: 500 }
 .pp-cell i { font-style: normal; font-size: 10px; color: var(--muted); font-weight: 500 }
 .pp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px }

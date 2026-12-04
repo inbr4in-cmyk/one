@@ -108,9 +108,11 @@ async def callback(db: AsyncSession, lead: Lead, at: datetime) -> Task | None:
                                              Task.status.in_(crm_svc.OPEN_TASKS), Task.archived_at.is_(None))):
         return None
     who = sorted(set(await crm_service.crm_people(db, lead.branch_id, "crm")))
-    creator = await db.scalar(select(User.id).join(UserRole, UserRole.user_id == User.id).join(Role, Role.id == UserRole.role_id)
-                              .where(Role.code == "owner", User.is_active.is_(True), User.archived_at.is_(None)).order_by(User.id)) \
-        or (who[0] if who else None)
+    owners = set(await db.scalars(select(User.id).join(UserRole, UserRole.user_id == User.id).join(Role, Role.id == UserRole.role_id)
+                                  .where(Role.code == "owner", User.is_active.is_(True), User.archived_at.is_(None)).order_by(User.id)))
+    creator = min(owners) if owners else (who[0] if who else None)
+    # Owner, 04.12.2026: the administrator is not given the managers' «Перезвонить» (only when there is nobody else)
+    who = [u for u in who if u not in owners] or who
     if not who or creator is None:
         return None
     t = Task(title=f"Перезвонить: {lead.full_name}"[:255], description=f"Пропущенный звонок {local(at):%d.%m в %H:%M}, номер {lead.phone}.",

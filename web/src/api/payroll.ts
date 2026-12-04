@@ -81,6 +81,7 @@ export interface PayPersonGroup { key: string; group_id: number | null; name: st
 export interface PayPerson {
   user: { id: number; full_name: string; position: string | null; pay_scheme: string | null }
   period: string
+  veiled?: boolean
   days: number
   groups: PayPersonGroup[]
   lessons_total: number

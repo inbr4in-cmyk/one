@@ -3,7 +3,7 @@ import { keptRef } from '@/utils/kept'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { UiButton, UiIcon, UiSegmented, UiSkeleton } from '@/components/ui'
+import { UiButton, UiCard, UiIcon, UiSegmented, UiSkeleton } from '@/components/ui'
 import LessonModal from '@/components/schedule/LessonModal.vue'
 import LessonCreateModal from '@/components/schedule/LessonCreateModal.vue'
 import BackfillModal from '@/components/schedule/BackfillModal.vue'
@@ -57,6 +57,7 @@ const teachers = useTeachers()
 
 /** Course format filter: all, group, duo, individual */
 const kind = keptRef<LessonKind | ''>('schedule.kind', () => '')
+if (kind.value === 'support') kind.value = ''
 /** The level's plan on the lesson: «12 · Progress Test 1» */
 const planLine = (l: Lesson) => `${l.plan_no ? l.plan_no + ' · ' : ''}${l.plan_title ?? ''}`
 const AUTO_CANCEL = ['Расписание изменено', 'Группа закрыта', 'Дубликат урока']
@@ -73,7 +74,7 @@ const titleOf = (l: Lesson) => l.group_name ?? (l.kind === 'support' ? `Support 
 const kindOf = (l: Lesson): LessonKind => l.kind ?? (l.group_id ? 'group' : 'individual')
 const kindOptions = computed(() => [
   { value: '' as const, label: t('kind.all') },
-  ...[...COURSE_KINDS, 'support' as const].map((k) => ({ value: k, label: t(`kind.${k}`), icon: KIND_ICON[k] })),
+  ...COURSE_KINDS.map((k) => ({ value: k, label: t(`kind.${k}`), icon: KIND_ICON[k] })),
 ])
 const viewOptions = computed(() => [
   { value: 'rooms' as const, label: t('schedule.byRooms') },
@@ -123,7 +124,9 @@ const chips = computed(() => {
     .map((g) => ({ id: g.id, name: g.name, n: count((l) => l.group_id === g.id), icon: KIND_ICON[g.kind ?? 'group'] }))
 })
 const shown = computed(() => {
-  const base = kind.value ? lessons.value.filter((l) => kindOf(l) === kind.value) : lessons.value
+  // Support lessons are not part of the timetable: they have their own list under it (owner, 04.12.2026)
+  const main = lessons.value.filter((l) => kindOf(l) !== 'support')
+  const base = kind.value ? main.filter((l) => kindOf(l) === kind.value) : main
   if (!pick.value) return base
   if (view.value === 'rooms') return base.filter((l) => l.room_id === pick.value)
   if (view.value === 'teachers') return base.filter((l) => (l.actual_teacher_id ?? l.teacher_id) === pick.value)
@@ -258,6 +261,10 @@ const dayRooms = computed(() => {
   return { rooms: roomsList, slots: [...slots.values()].sort((a, b) => a.key.localeCompare(b.key)), cell }
 })
 const dayLessons = computed(() => columns.value[Math.min(dayIdx.value, columns.value.length - 1)]?.items.map((p) => p.l) ?? [])
+/** Support lessons of the week, apart from the timetable; a picked room or teacher narrows them too. */
+const supports = computed(() => lessons.value.filter((l) => kindOf(l) === 'support'
+  && (!pick.value || (view.value === 'rooms' ? l.room_id === pick.value : view.value === 'teachers' ? (l.actual_teacher_id ?? l.teacher_id) === pick.value : false)))
+  .sort((a, b) => a.starts_at.localeCompare(b.starts_at)))
 const nConflicts = computed(() => shown.value.filter((l) => conflicts.value.has(l.id)).length)
 </script>
 
@@ -396,6 +403,17 @@ const nConflicts = computed(() => shown.value.filter((l) => conflicts.value.has(
     </section>
   </template>
 
+  <UiCard v-if="supports.length" :title="t('nv.dec4.support', { n: supports.length })" flush style="margin-top: 16px" data-testid="support-list">
+    <div class="card-b lr-list">
+      <button v-for="l in supports" :key="l.id" type="button" class="list-row pick" :class="{ 'sup-off': l.status === 'cancelled' }" @click="selected = l">
+        <span class="sup-when num"><b>{{ dayLabel(toSchool(l.starts_at), loc, { weekday: 'short' }) }} {{ dmy(l.starts_at, loc).slice(0, 5) }}</b>{{ hm(l.starts_at, loc) }}–{{ hm(l.ends_at, loc) }}</span>
+        <div class="grow"><b>{{ l.topic || 'Support' }}</b><span>{{ l.teacher_name }} · {{ l.room_name }}</span></div>
+        <span v-if="l.status === 'cancelled'" class="chip red xs">{{ t('nv.ls.cancelled') }}</span>
+        <span v-else-if="l.attendance_marked_at" class="chip ok xs">{{ t('nv.dec4.held') }}</span>
+      </button>
+    </div>
+  </UiCard>
+
   <LessonModal :lesson="selected" :teachers="teachers" :conflicts="selected ? conflicts.get(selected.id) ?? [] : []" @close="selected = null" @changed="load" />
   <LessonCreateModal v-model:open="creating" :groups="groups" :teachers="teachers" :room-id="slotPick?.roomId ?? (view === 'rooms' ? pick || null : null)" :date="slotPick?.date" :start="slotPick?.start" :end="slotPick?.end" :branch-id="branch.filterId ?? null" @created="load" @update:open="(v: boolean) => !v && (slotPick = null)" />
   <BackfillModal v-if="backfilling" v-model:open="backfilling" :branch-id="branch.filterId ?? null" @done="load()" />
@@ -430,4 +448,7 @@ const nConflicts = computed(() => shown.value.filter((l) => conflicts.value.has(
 .wl-add { display: block; width: 100%; min-height: 22px; margin-top: 4px; border: 1px dashed var(--line); border-radius: var(--r-sm); background: none; color: var(--muted); cursor: pointer; opacity: 0; transition: opacity var(--t-fast) }
 .wk-t td:hover .wl-add, .wl-add:focus-visible { opacity: 1 }
 .wl-add:hover { border-color: var(--navy); color: var(--navy) }
+.sup-when { display: flex; flex-direction: column; min-width: 92px; font-size: 13px; color: var(--muted) }
+.sup-when b { color: var(--ink) }
+.sup-off { opacity: 0.55 }
 </style>

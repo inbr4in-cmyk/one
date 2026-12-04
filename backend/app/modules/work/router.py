@@ -232,7 +232,7 @@ async def update_task(task_id: int, body: TaskPatch, db: DB, actor: Actor = requ
             db.add(TaskComment(task_id=t.id, author_id=actor.id, at=now(), text=f"Результат: {result}"[:4000]))
         t.status = body.status
         t.done_at = now() if body.status == TaskStatus.DONE else None
-        if body.status in (TaskStatus.REVIEW, TaskStatus.DONE) and t.creator_id != actor.id:
+        if body.status in (TaskStatus.REVIEW, TaskStatus.DONE) and t.creator_id != actor.id and not t.auto_kind:
             await notify_user(db, t.creator_id, "task", f"{'На проверке' if body.status == TaskStatus.REVIEW else 'Выполнено'}: {t.title}",
                               body=actor.user.full_name, link=f"/tasks/{t.id}")
     await write_audit(db, actor_id=actor.id, action="task.update", entity="task", entity_id=t.id, branch_id=t.branch_id,
@@ -260,7 +260,7 @@ async def add_comment(task_id: int, body: CommentIn, db: DB, actor: Actor = requ
     c = TaskComment(task_id=t.id, author_id=actor.id, at=now(), text=body.text, file_url=body.file_url)
     db.add(c)
     await db.flush()
-    people = set(await db.scalars(select(TaskAssignee.user_id).where(TaskAssignee.task_id == t.id))) | {t.creator_id}
+    people = set(await db.scalars(select(TaskAssignee.user_id).where(TaskAssignee.task_id == t.id))) | ({t.creator_id} if not t.auto_kind else set())
     for uid in people - {actor.id}:
         await notify_user(db, uid, "task", f"Комментарий: {t.title}", body=body.text[:140], link=f"/tasks/{t.id}")
     await db.commit()

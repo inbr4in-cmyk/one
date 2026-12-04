@@ -1309,7 +1309,15 @@ async def mark(lesson_id: int, body: MarksIn, db: DB, actor: Actor = require("at
                 raise bad_request("Этого урока нет в плане уровня")
             if plan_row is None and lesson.plan_item_id is None and await _plan_required(db, lesson):
                 raise bad_request("Выберите, какой урок по плану проведён")
-    allowed_students = {r.student_id for r in (await roster(lesson.id, db, actor)).rows if r.student_id}
+    rows_now = (await roster(lesson.id, db, actor)).rows
+    allowed_students = {r.student_id for r in rows_now if r.student_id}
+    if not needs_reason:
+        # Owner, 04.12.2026: the lesson is saved only with a mark for every student of the list (a frozen one has none).
+        sent = {(m.student_id, m.lead_id) for m in body.marks}
+        missing = [r for r in rows_now if not r.status and not r.frozen and (r.student_id, r.lead_id) not in sent]
+        if missing:
+            raise bad_request(f"Отметьте всех учеников: без отметки {len(missing)} ({', '.join(r.full_name for r in missing[:3])}"
+                              + ("…" if len(missing) > 3 else "") + ")")
     allowed_leads = set((await db.scalars(select(Lead.id).where(Lead.trial_lesson_id == lesson.id))).all())
     changes = []
     excused_touched: set[int] = set()

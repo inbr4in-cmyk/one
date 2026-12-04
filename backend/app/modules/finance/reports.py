@@ -220,6 +220,129 @@ async def teachers(db: DB, actor: Actor = require(*ADMIN), date_from: date | Non
     return await teachers_data(db, actor, date_from, date_to, branch_id, teacher_id)
 
 
+async def tasks_data(db, actor: Actor, date_from, date_to, branch_id) -> dict:
+    """Owner, 04.12.2026: the follow-up tasks of the period by kind. «Хочет уйти»: who was reported as leaving or left
+    (when he left, why, who was responsible). «Пропускал урок»: who had a task about missed lessons (how many lessons
+    he missed in these days, the reason written when the task was closed, who was responsible)."""
+    from app.models import AuditLog, Student, TaskComment
+    from app.models.learning import StudentStatus
+    from app.services.clock import local
+
+    d1, d2, start, end = _days(date_from, date_to)
+    branches = _branches(actor, *ADMIN, branch_id)
+    in_branch = Student.branch_id.in_(branches) if branches is not None else True
+
+    async def tasks_of(kinds) -> dict[int, list[Task]]:
+        out: dict[int, list[Task]] = {}
+        for t in await db.scalars(select(Task).join(Student, Student.id == Task.link_id).where(
+                Task.link_type == "student", Task.auto_kind.in_(kinds), Task.archived_at.is_(None), in_branch,
+                Task.created_at >= start, Task.created_at < end).order_by(Task.id)):
+            out.setdefault(t.link_id, []).append(t)
+        return out
+
+    async def people_of(task_ids) -> dict[int, list[int]]:
+        out: dict[int, list[int]] = {}
+        if task_ids:
+            for tid, uid in await db.execute(select(TaskAssignee.task_id, TaskAssignee.user_id).where(TaskAssignee.task_id.in_(task_ids))):
+                out.setdefault(tid, []).append(uid)
+        return out
+
+    async def results_of(task_ids) -> dict[int, str]:
+        """What was written when the task was closed (its last «Результат: …»)."""
+        out: dict[int, str] = {}
+        if task_ids:
+            for tid, text in await db.execute(select(TaskComment.task_id, TaskComment.text).where(
+                    TaskComment.task_id.in_(task_ids), TaskComment.text.like("Результат: %")).order_by(TaskComment.id)):
+                out[tid] = text.removeprefix("Результат: ").strip()
+        return out
+
+    # ---- «Хочет уйти»
+    leave = await tasks_of(("leave",))
+    left = {s.id: s for s in await db.scalars(select(Student).where(
+        in_branch, Student.status == StudentStatus.LEFT, Student.left_at >= start, Student.left_at < end))}
+    ids = set(leave) | set(left)
+    studs = {s.id: s for s in await db.scalars(select(Student).where(Student.id.in_(ids)))} if ids else {}
+    t_ids = [t.id for ts in leave.values() for t in ts]
+    who, res = await people_of(t_ids), await results_of(t_ids)
+    # no task (the methodist marked «ушёл» himself): responsible is who wrote the decision
+    decided: dict[int, int] = {}
+    lone = [i for i in ids if i not in leave]
+    if lone:
+        for sid, uid in await db.execute(select(AuditLog.entity_id, AuditLog.actor_id).where(
+                AuditLog.entity == "student", AuditLog.entity_id.in_(lone), AuditLog.note.like("Ушёл %"),
+                AuditLog.action.in_(("student.update", "student.leave_decision"))).order_by(AuditLog.id)):
+            if uid:
+                decided[sid] = uid
+    uids = {u for v in who.values() for u in v} | set(decided.values())
+    absent = await tasks_of(("absence1", "absence2"))
+    a_ids = [t.id for ts in absent.values() for t in ts]
+    a_who, a_res = await people_of(a_ids), await results_of(a_ids)
+    uids |= {u for v in a_who.values() for u in v}
+    names = await _names(db, uids)
+
+    def people(task_list, m) -> str:
+        return ", ".join(dict.fromkeys(names.get(u, "") for t in task_list for u in m.get(t.id, []) if names.get(u)))
+
+    leave_rows = []
+    for sid in ids:
+        s = studs.get(sid)
+        if s is None:
+            continue
+        ts = leave.get(sid, [])
+        is_left = s.status == StudentStatus.LEFT
+        open_ = any(t.status not in (TaskStatus.DONE, TaskStatus.CANCELLED) for t in ts)
+        leave_rows.append({
+            "student_id": s.id, "name": s.full_name, "state": "left" if is_left else "open" if open_ else "stays",
+            "left_on": local(s.left_at).date().isoformat() if is_left and s.left_at else None,
+            "reason": (s.leave_reason if is_left else None) or next((res[t.id] for t in reversed(ts) if t.id in res), None),
+            "responsible": people(ts, who) or names.get(decided.get(sid), ""), "task_id": ts[-1].id if ts else None})
+    leave_rows.sort(key=lambda r: (r["left_on"] or "9", r["name"]))
+
+    # ---- «Пропускал урок»
+    a_studs = {s.id: s for s in await db.scalars(select(Student).where(Student.id.in_(set(absent))))} if absent else {}
+    misses: dict[int, int] = {}
+    if absent:
+        for sid, n in await db.execute(
+                select(Attendance.student_id, func.count()).join(Lesson, Lesson.id == Attendance.lesson_id)
+                .where(Attendance.student_id.in_(set(absent)), Attendance.status.in_((AttendanceStatus.ABSENT, AttendanceStatus.EXCUSED)),
+                       Lesson.status != LessonStatus.CANCELLED, Lesson.starts_at >= start, Lesson.starts_at < end)
+                .group_by(Attendance.student_id)):
+            misses[sid] = n
+    absence_rows = []
+    for sid, ts in absent.items():
+        s = a_studs.get(sid)
+        if s is None:
+            continue
+        absence_rows.append({
+            "student_id": s.id, "name": s.full_name, "misses": misses.get(sid, 0),
+            "reason": "; ".join(dict.fromkeys(a_res[t.id] for t in ts if t.id in a_res)) or None,
+            "open": any(t.status not in (TaskStatus.DONE, TaskStatus.CANCELLED) for t in ts),
+            "responsible": people(ts, a_who), "task_id": ts[-1].id})
+    absence_rows.sort(key=lambda r: (-r["misses"], r["name"]))
+    return {"period": [d1, d2], "leave": {"count": len(leave_rows), "rows": leave_rows},
+            "absence": {"count": len(absence_rows), "rows": absence_rows}}
+
+
+@router.get("/reports/tasks")
+async def tasks_report(db: DB, actor: Actor = require(*ADMIN), date_from: date | None = None, date_to: date | None = None,
+                       branch_id: int | None = None) -> dict:
+    return await tasks_data(db, actor, date_from, date_to, branch_id)
+
+
+@router.get("/reports/tasks.xlsx")
+async def tasks_xlsx(db: DB, actor: Actor = require(*ADMIN), date_from: date | None = None, date_to: date | None = None,
+                     branch_id: int | None = None, kind: str = "leave"):
+    data = await tasks_data(db, actor, date_from, date_to, branch_id)
+    d1, d2 = data["period"]
+    if kind == "absence":
+        return _xlsx("Пропускал урок", ["Ученик", "Пропусков", "Причина", "Ответственный"],
+                     [[r["name"], r["misses"], r["reason"] or "", r["responsible"]] for r in data["absence"]["rows"]], f"absences-{d1}-{d2}.xlsx")
+    state = {"left": "Ушёл", "open": "Решение не принято", "stays": "Остался"}
+    return _xlsx("Хочет уйти", ["Ученик", "Итог", "Когда ушёл", "Причина", "Ответственный"],
+                 [[r["name"], state[r["state"]], r["left_on"] or "", r["reason"] or "", r["responsible"]] for r in data["leave"]["rows"]],
+                 f"leaving-{d1}-{d2}.xlsx")
+
+
 def _sheet(title: str, who: str, cols, data: dict, name: str):
     d1, d2 = data["period"]
     rows = [[r["name"], *[r[k] if r[k] is not None else "" for k, _ in cols]] for r in data["rows"]]

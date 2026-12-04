@@ -65,11 +65,33 @@ def _scope_filter(actor: Actor, action: str, branch_id: int | None):
     return conds
 
 
+async def veiled(db: DB, actor: Actor, period: str) -> bool:
+    """Owner, 04.12.2026: a teacher does not see his own pay of a month (lessons, KPI, премии, штрафы) until he was
+    settled with for it («Рассчитаться»); from the first payout of the month everything is shown."""
+    if "teacher" not in actor.role_codes or actor.scope("payroll", "view") != OWN:
+        return False
+    return not await db.scalar(select(StaffPayout.id).where(
+        StaffPayout.user_id == actor.id, StaffPayout.period == period, StaffPayout.cancelled_at.is_(None)).limit(1))
+
+
+async def quiet_pay(db: DB, user_id: int) -> bool:
+    """A teacher is not told about a премия or a штраф as it is written: he sees them when the month is settled."""
+    from app.models.identity import Role, UserRole
+    codes = set(await db.scalars(select(Role.code).join(UserRole, UserRole.role_id == Role.id).where(UserRole.user_id == user_id)))
+    return "teacher" in codes and not codes & {"owner", "admin", "branch_admin"}
+
+
+NOTHING = {"lessons": [], "lessons_total": 0, "lessons_count": 0, "kpi": {"key": "kpi", "title": "KPI: доплата за учеников", "count": 0, "amount": 0},
+           "other": [], "total": 0}
+
+
 @router.get("/payroll")
 async def sheet(db: DB, actor: Actor = require("payroll", "view"), period: str | None = None,
                 branch_id: int | None = None) -> dict:
     period = period or period_of(today())
     month_bounds(period)
+    if await veiled(db, actor, period):
+        return {"period": period, "status": {}, "people": [], "total": 0, "veiled": True}
     rows = (await db.execute(
         select(Accrual.user_id, Accrual.kind, func.sum(Accrual.amount), func.count())
         .where(Accrual.period == period, *_scope_filter(actor, "view", branch_id))
@@ -154,6 +176,8 @@ async def get_breakdown(user_id: int, db: DB, actor: Actor = require("payroll", 
                         branch_id: int | None = None) -> dict:
     period = period or period_of(today())
     month_bounds(period)
+    if await veiled(db, actor, period):
+        return {**NOTHING, "veiled": True}
     return await breakdown(db, user_id, period, _scope_filter(actor, "view", branch_id))
 
 
@@ -178,6 +202,9 @@ async def person(user_id: int, db: DB, actor: Actor = require("payroll", "view")
         .where(Accrual.user_id == user_id, Accrual.period == period, *flt).order_by(Accrual.id))).all()
     if not rows and actor.scope("payroll", "view") == OWN and user_id != actor.id:
         raise not_found("Сотрудник")
+    hidden = await veiled(db, actor, period)
+    if hidden:
+        rows = []
     groups: dict[str, dict] = {}
     other: list[dict] = []
     bases: dict = {}
@@ -230,12 +257,14 @@ async def person(user_id: int, db: DB, actor: Actor = require("payroll", "view")
             "lessons_total": lessons_total, "rate_total": sum(s["base"] for s in groups.values()),
             "kpi_total": sum(s["kpi"] for s in groups.values()), "lessons_count": sum(s["count"] for s in groups.values()),
             "other": other, "other_total": total - lessons_total, "total": total, "paid": paid, "left": total - paid,
-            "payouts": payouts}
+            "payouts": payouts, "veiled": hidden}
 
 
 @router.get("/payroll/accruals", response_model=list[AccrualOut])
 async def accruals(db: DB, actor: Actor = require("payroll", "view"), period: str | None = None,
                    user_id: int | None = None, branch_id: int | None = None) -> list[AccrualOut]:
+    if await veiled(db, actor, period or period_of(today())):
+        return []
     q = select(Accrual).where(Accrual.period == (period or period_of(today())), *_scope_filter(actor, "view", branch_id))
     if user_id:
         q = q.where(Accrual.user_id == user_id)
@@ -440,6 +469,9 @@ async def cancel_payout(batch_id: int, db: DB, actor: Actor = require("payroll",
 async def my_pay(db: DB, actor: Actor = require("payroll", "view"), period: str | None = None) -> dict:
     """«Мои начисления»: every staff member sees how their pay is formed, line by line."""
     period = period or period_of(today())
+    if await veiled(db, actor, period):
+        return {"period": period, "total": 0, "salary_total": 0, "paid": 0, "payouts": [], "rates_total": 0, "items": [],
+                "breakdown": NOTHING, "veiled": True}
     items = [_out(a) for a in await db.scalars(select(Accrual).where(Accrual.user_id == actor.id, Accrual.period == period)
                                                  .order_by(Accrual.id))]
     salary = sum(i.amount for i in items if i.kind == "salary")
@@ -481,8 +513,9 @@ async def adjust(body: AdjustIn, db: DB, actor: Actor = require("payroll", "adju
     await write_audit(db, actor_id=actor.id, action=f"payroll.{body.kind}", entity="accrual", entity_id=a.id,
                       branch_id=body.branch_id, ip=actor.ip, after={"user_id": body.user_id, "amount": a.amount,
                                                                    "description": body.description})
-    await notify_user(db, body.user_id, "payroll", "Премия" if a.amount > 0 else "Удержание",
-                      body=f"{a.amount:+,} тг: {body.description}".replace(",", " "), link="/payroll/my")
+    if not await quiet_pay(db, body.user_id):
+        await notify_user(db, body.user_id, "payroll", "Премия" if a.amount > 0 else "Удержание",
+                          body=f"{a.amount:+,} тг: {body.description}".replace(",", " "), link="/payroll/my")
     await db.commit()
     return _out(a)
 

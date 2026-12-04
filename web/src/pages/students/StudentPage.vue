@@ -90,12 +90,14 @@ const ringDash = computed(() => {
 
 const tabs = computed(() => {
   const items: { value: Tab; label: string }[] = [{ value: 'overview', label: t('students.tab.overview') }]
-  items.push({ value: 'history', label: t('students.tab.history') })
-  items.push({ value: 'ledger', label: t('students.tab.ledger') })
-  if (auth.can('payments.view')) items.push({ value: 'payments', label: t('students.tab.payments') })
+  // a teacher: the lessons side only (tests, coins); the history, the balance, payments and books are closed
+  const full = !s.value?.limited
+  if (full) items.push({ value: 'history', label: t('students.tab.history') })
+  if (full) items.push({ value: 'ledger', label: t('students.tab.ledger') })
+  if (full && auth.can('payments.view')) items.push({ value: 'payments', label: t('students.tab.payments') })
   items.push({ value: 'tests', label: t('students.tab.tests') })
   if (auth.can('coins.view')) items.push({ value: 'coins', label: t('students.tab.coins') })
-  items.push({ value: 'books', label: t('students.tab.books') })
+  if (full) items.push({ value: 'books', label: t('students.tab.books') })
   return items
 })
 
@@ -216,7 +218,7 @@ const canRefund = (p: Payment) => auth.can('payments.refund') && p.refunded < p.
           <div class="muted" style="margin-top: 2px">
             <template v-if="s.age !== null">{{ t('students.age', { n: s.age }) }} · </template>
             <template v-if="s.phone">{{ formatPhone(s.phone) }} · </template>
-            {{ t('students.since', { date: shortDate(s.created_at, loc) }) }}
+            <template v-if="!s.limited">{{ t('students.since', { date: shortDate(s.created_at, loc) }) }}</template>
             <template v-if="s.subscription"> · <b>{{ t('payments.subscription', { name: s.subscription.name, date: dmy(s.subscription.valid_to, loc) }) }}</b></template><template v-if="s.contract_no"> · {{ t('contract.short', { no: s.contract_no }) }}<template v-if="s.contract_date"> {{ t('contract.from', { date: dmy(s.contract_date, loc) }) }}</template></template>
           </div>
           <div class="facts">
@@ -257,7 +259,7 @@ const canRefund = (p: Payment) => auth.can('payments.refund') && p.refunded < p.
           </div>
           <UiButton v-if="s.can_decide_leave" size="sm" @click="modal = 'leave'">{{ s.leave_reason ? t('common.edit') : t('nv.leave.addReason') }}</UiButton>
         </div>
-        <div v-if="left <= 3 && s.status === 'active'" class="alert" :class="{ red: left <= 0 }">
+        <div v-if="!s.limited && left <= 3 && s.status === 'active'" class="alert" :class="{ red: left <= 0 }">
           <UiIcon name="alert" :size="24" />
           <div class="grow">
             <b>{{ left <= 0 ? t('students.alert.debt', { n: -left }) : t('students.alert.few', { n: left }) }}</b>
@@ -267,7 +269,7 @@ const canRefund = (p: Payment) => auth.can('payments.refund') && p.refunded < p.
         </div>
 
         <div class="grid stu-grid stagger">
-          <UiCard :title="t('students.balance')">
+          <UiCard v-if="!s.limited" :title="t('students.balance')">
             <div class="balance">
               <svg class="ring" viewBox="0 0 96 96" role="img" :aria-label="t('students.lessonsLeft', { n: left })">
                 <circle cx="48" cy="48" r="40" fill="none" stroke="var(--grid)" stroke-width="10" />

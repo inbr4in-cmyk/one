@@ -60,9 +60,9 @@ async def test_payroll_adjust_approve_lock_and_own_scope(db, client, owner_h):
         "user_id": other.id, "branch_id": y, "kind": "deduction", "amount": 1000, "description": "Опоздание"})
     th = await login(client, teacher.phone)
     my = (await client.get("/api/payroll/my", headers=th)).json()
-    assert my["total"] == 5000
+    assert my["total"] == 0 and my["veiled"] is True  # owner, 04.12.2026: nothing is shown until the month is settled
     sheet = (await client.get("/api/payroll", headers=th)).json()
-    assert [p["user_id"] for p in sheet["people"]] == [teacher.id]  # own scope: nobody else's pay
+    assert sheet["people"] == [] and sheet["veiled"] is True  # and never anybody else's pay
     assert (await client.post("/api/payroll/adjust", headers=th, json={
         "user_id": teacher.id, "branch_id": y, "kind": "bonus", "amount": 1, "description": "себе"})).status_code == 403
     assert (await client.get("/api/payroll", headers=owner_h)).json()["total"] == 4000

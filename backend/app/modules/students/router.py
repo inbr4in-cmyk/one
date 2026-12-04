@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from app.core.audit import diff, snapshot, write_audit
 from app.core.deps import DB, Actor, require
 from app.core.errors import bad_request, conflict, forbidden, not_found
+from app.core.permissions import OWN
 from app.core.query import contains_digits, icontains, paginate
 from app.core.schemas import In, Page
 from app.core.security import mask_phone, normalize_phone
@@ -99,7 +100,17 @@ async def _months(db: DB, rows: list[Student]) -> dict[int, int]:
     return out
 
 
+def narrow(actor: Actor) -> bool:
+    """Owner, 04.12.2026: a teacher (sees only his own students) gets the name, the group and the parents' phone;
+    payments, the balance, the contract and the other data of the card are closed for him."""
+    return actor.scope("students", "view") == OWN and not actor.can("payments", "view")
+
+
 def _list_out(s: Student, actor: Actor, groups: list[str]) -> StudentListOut:
+    if narrow(actor):
+        return StudentListOut(id=s.id, full_name=s.full_name, phone=None, branch_id=s.branch_id, level_id=s.level_id,
+                              status=s.status, group_names=groups, lessons_left=0, money_balance=0, last_payment_at=None,
+                              last_visit_at=s.last_visit_at, age=_age(s.birth_date), limited=True)
     return StudentListOut(
         id=s.id, full_name=s.full_name, phone=_phone(actor, s.phone), branch_id=s.branch_id, level_id=s.level_id,
         status=s.status, group_names=groups, lessons_left=s.lessons_left, money_balance=s.money_balance,
@@ -152,6 +163,22 @@ async def card(db: DB, s: Student, actor: Actor) -> StudentOut:
         .where(Payment.student_id == s.id, Payment.valid_to >= today(), Payment.refunded < Payment.amount)
         .order_by(Payment.valid_to.desc()).limit(1)
     )).first()
+    if narrow(actor):
+        return StudentOut(
+            **_list_out(s, actor, [g.name for m, g in groups if m.left_on is None]).model_dump(),
+            birth_date=None, photo_url=s.photo_url, source=None, notes=None, sales_user_id=None, office_user_id=None,
+            user_id=s.user_id, stars=s.stars, coins=await coin_balance(db, s.id),
+            balance=BalanceOut(lessons_paid=0, lessons_done=0, lessons_left=0, money_balance=0, lesson_price=0),
+            # the parents' number in full: the teacher calls them about the lessons
+            guardians=[GuardianOut(id=g.id, user_id=u.id, full_name=u.full_name, phone=g.whatsapp or u.phone,
+                                   relation=g.relation, notify=g.notify) for g, u in gl],
+            groups=[{"id": g.id, "name": g.name, "joined_on": m.joined_on, "left_on": m.left_on, "level_id": g.level_id,
+                     "teacher_id": g.teacher_id} for m, g in groups],
+            created_at=s.created_at, archived_at=s.archived_at,
+            leave_request=({"at": s.leave_requested_at.isoformat(),
+                            "by": await db.scalar(select(User.full_name).where(User.id == s.leave_requested_by)),
+                            "left_on": s.leave_requested_on.isoformat() if s.leave_requested_on else None}
+                           if s.leave_requested_at else None))
     return StudentOut(
         **_list_out(s, actor, [g.name for m, g in groups if m.left_on is None]).model_dump(),
         subscription={"name": sub[1], "valid_to": sub[0].isoformat()} if sub else None,
@@ -166,7 +193,8 @@ async def card(db: DB, s: Student, actor: Actor) -> StudentOut:
                  "teacher_id": g.teacher_id} for m, g in groups],
         created_at=s.created_at, archived_at=s.archived_at,
         leave_request=({"at": s.leave_requested_at.isoformat(),
-                        "by": await db.scalar(select(User.full_name).where(User.id == s.leave_requested_by))}
+                        "by": await db.scalar(select(User.full_name).where(User.id == s.leave_requested_by)),
+                            "left_on": s.leave_requested_on.isoformat() if s.leave_requested_on else None}
                        if s.leave_requested_at else None),
         can_decide_leave=await _can_decide_leave(db, actor), leave_reason=s.leave_reason, return_note=s.return_note,
         book_from_payment=bookpay.capacity(s, src) if (src := await bookpay.source(db, s)) else 0,
@@ -197,7 +225,7 @@ def _listed(actor: Actor, q: str | None, branch_id: int | None, status: str | No
     if group_id:
         stmt = stmt.where(Student.id.in_(select(GroupMember.student_id).where(GroupMember.group_id == group_id,
                                                                             GroupMember.left_on.is_(None))))
-    if debt:
+    if debt and not narrow(actor):
         stmt = stmt.where(Student.lessons_left <= 0, Student.status == StudentStatus.ACTIVE)
     return stmt
 
@@ -347,7 +375,7 @@ async def _mark_left(db: DB, s: Student, actor: Actor, reason: str, note: str | 
         note = re.sub(r"^с \d{2}\.\d{2}\.\d{4}(, )?", "", note or "") or None
         note = f"с {return_on:%d.%m.%Y}" + (f", {note}" if note else "")
     s.leave_reason, s.return_note = reason, note
-    s.leave_requested_at = s.leave_requested_by = None
+    s.leave_requested_at = s.leave_requested_by = s.leave_requested_on = None
     await retention.close_tasks(db, s.id, "leave")
     if note:
         await retention.close_tasks(db, s.id, "return")
@@ -384,12 +412,15 @@ async def update_student(student_id: int, body: StudentPatch, db: DB, actor: Act
         else:
             # Not saved as «ушёл» yet: the methodist talks to the student first and decides.
             data.pop("status")
+            if left_on and not today() - timedelta(days=LEAVE_BACKDATE_DAYS) <= left_on <= today():
+                raise bad_request(f"Дата ухода: не позже сегодня и не раньше чем {LEAVE_BACKDATE_DAYS} дней назад")
             if s.leave_requested_at is None:
-                s.leave_requested_at, s.leave_requested_by = now(), actor.id
+                s.leave_requested_at, s.leave_requested_by, s.leave_requested_on = now(), actor.id, left_on
                 await retention.follow_up(
                     db, s, "leave", f"Связаться с учеником: {s.full_name} хочет уйти",
                     "Сотрудник отметил, что ученик уходит. Свяжитесь с учеником или родителями, узнайте причину и в карточке "
                     "ученика нажмите «Решение»: ушёл (с причиной) или остаётся."
+                    + (f"\nНе ходит с {left_on:%d.%m.%Y}" if left_on else "")
                     + (f"\nКомментарий сотрудника: {reason}" if reason else ""), actor.id)
                 await write_audit(db, actor_id=actor.id, action="student.leave_request", entity="student", entity_id=s.id,
                                   branch_id=s.branch_id, ip=actor.ip, note=reason)
@@ -447,7 +478,7 @@ async def leave_decision(student_id: int, body: LeaveDecisionIn, db: DB, actor: 
             await retention.close_return_card(db, s, actor.id, f"Остаётся учиться. {reason}")
         s.leave_reason = s.return_note = None
         text = f"Остаётся учиться. {reason}"
-        s.leave_requested_at = s.leave_requested_by = None
+        s.leave_requested_at = s.leave_requested_by = s.leave_requested_on = None
         await retention.close_tasks(db, s.id, "leave")
         await retention.close_tasks(db, s.id, "return")
     await write_audit(db, actor_id=actor.id, action="student.leave_decision", entity="student", entity_id=s.id,
@@ -562,6 +593,8 @@ async def archive_student(student_id: int, db: DB, actor: Actor = require("stude
 
 @router.get("/{student_id}/ledger", response_model=list[LedgerOut])
 async def ledger(student_id: int, db: DB, actor: Actor = require("students", "view")) -> list[LedgerOut]:
+    if narrow(actor):
+        raise forbidden()
     s = await get_student_scoped(db, actor, student_id)
     rows = await db.scalars(select(BalanceEntry).where(BalanceEntry.student_id == s.id).order_by(BalanceEntry.id.desc()).limit(300))
     return [LedgerOut.model_validate(r) for r in rows]
@@ -610,6 +643,8 @@ class HistoryItem(BaseModel):
 
 @router.get("/{student_id}/history", response_model=list[HistoryItem])
 async def history(student_id: int, db: DB, actor: Actor = require("students", "view")) -> list[HistoryItem]:
+    if narrow(actor):
+        raise forbidden()
     """Timeline of the student: groups joined/left, transfers, status, level and branch changes, freezes. Built from
     the group memberships and the audit log, so it also covers the time before this page existed."""
     from app.models import AuditLog, Branch

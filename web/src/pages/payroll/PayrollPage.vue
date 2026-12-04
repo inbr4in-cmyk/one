@@ -39,7 +39,7 @@ const tabs = computed(() => [
 ])
 const period = keptRef('payroll.period', () => periodOf())
 const sheet = ref<PayrollSheet | null>(null)
-const my = ref<{ total: number; rates_total?: number; salary_total?: number; paid?: number; items: Accrual[]; breakdown?: PayBreakdown } | null>(null)
+const my = ref<{ total: number; rates_total?: number; salary_total?: number; paid?: number; items: Accrual[]; breakdown?: PayBreakdown; veiled?: boolean } | null>(null)
 const breakdown = ref<PayBreakdown | null>(null)
 const detail = ref<PayrollPerson | null>(null)
 const accruals = ref<Accrual[] | null>(null)
@@ -151,6 +151,7 @@ const signed = (n: number) => (n > 0 ? `+${money(n, loc.value)}` : n < 0 ? `−$
     </UiCard>
   </template>
 
+  <UiEmptyState v-else-if="my?.veiled" icon="salary" :title="t('nv.dec4.veiled')" data-testid="pay-veiled" />
   <template v-else>
     <div class="grid fin-k">
       <div class="card kpi">

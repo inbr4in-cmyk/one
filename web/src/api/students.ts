@@ -19,6 +19,8 @@ export interface StudentListItem {
   age: number | null
   /** Months with the school; null when no real start date is known */
   months?: number | null
+  /** the teacher's view: payments, the balance and the contract are closed */
+  limited?: boolean
 }
 
 export interface Guardian {
@@ -54,7 +56,7 @@ export interface Student extends StudentListItem {
   /** current subscription (абонемент), if any */
   subscription?: { name: string; valid_to: string } | null
   /** «Ушёл» waits for the methodist's decision */
-  leave_request?: { at: string; by: string | null } | null
+  leave_request?: { at: string; by: string | null; left_on?: string | null } | null
   can_decide_leave?: boolean
   leave_reason?: string | null
   return_note?: string | null

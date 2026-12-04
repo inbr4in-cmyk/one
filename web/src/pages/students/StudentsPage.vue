@@ -37,12 +37,14 @@ const creating = ref(false)
 let seq = 0
 
 const loc = computed(() => locale.value as Locale)
+/** A teacher sees the students without the money columns (the server sends none). */
+const limited = computed(() => rows.value.some((r) => r.limited))
 const columns = computed<TableColumn[]>(() => [
   { key: 'full_name', label: t('students.col.name') },
   { key: 'group_names', label: t('students.col.groups') },
   { key: 'level_id', label: t('students.col.level') },
-  { key: 'lessons_left', label: t('students.col.left'), align: 'right' },
-  { key: 'money_balance', label: t('students.col.money'), align: 'right' },
+  ...(limited.value ? [] : [{ key: 'lessons_left', label: t('students.col.left'), align: 'right' as const },
+    { key: 'money_balance', label: t('students.col.money'), align: 'right' as const }]),
   { key: 'last_visit_at', label: t('students.col.visit') },
   { key: 'status', label: t('students.col.status') },
   { key: 'months', label: t('nv.dd.withUs'), align: 'right' },
@@ -156,7 +158,7 @@ function resetFilters() {
     <UiSelect v-model="f.status" :options="statusOptions" :label="t('students.col.status')" />
     <UiSelect v-model="f.level_id" :options="levelOptions" :label="t('students.col.level')" />
     <UiSelect v-if="groups.length" v-model="f.group_id" :options="groupOptions" :label="t('students.col.groups')" />
-    <button type="button" class="tgl" :aria-pressed="f.debt" @click="f.debt = !f.debt">{{ t('students.debtOnly') }}</button>
+    <button v-if="!limited" type="button" class="tgl" :aria-pressed="f.debt" @click="f.debt = !f.debt">{{ t('students.debtOnly') }}</button>
     <UiButton v-if="hasFilters" size="sm" variant="ghost" icon="x" @click="resetFilters">{{ t('common.reset') }}</UiButton>
   </div>
 
@@ -185,7 +187,7 @@ function resetFilters() {
       <template #cell-months="{ row }"><span class="num">{{ row.months ?? '—' }}</span></template>
       <template #cell-status="{ row }">
         <StatusChip :status="row.status" small />
-        <UiChip v-if="row.lessons_left <= 0 && row.status === 'active'" tone="red" small>{{ t('students.debt') }}</UiChip>
+        <UiChip v-if="!row.limited && row.lessons_left <= 0 && row.status === 'active'" tone="red" small>{{ t('students.debt') }}</UiChip>
       </template>
       <template #cell-actions="{ row }">
         <UiButton v-if="f.status === ARCHIVE" size="sm" variant="ghost" icon="history" @click.stop="restore(row)">{{ t('nv.archive.restore') }}</UiButton>

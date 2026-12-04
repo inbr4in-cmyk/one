@@ -245,7 +245,7 @@ async def test_pay_breakdown_and_finance_by_dates(db, client, owner_h):
     assert rows["support"]["amount"] == 2000 and bd["kpi"]["amount"] == 200 and bd["total"] == 4700  # an hour of support
     assert bd["lessons_count"] == 2 and bd["lessons_total"] == 4500
     th = await login(client, teacher.phone)
-    assert (await client.get("/api/payroll/my", headers=th)).json()["breakdown"]["kpi"]["amount"] == 200
+    assert (await client.get("/api/payroll/my", headers=th)).json()["veiled"] is True  # hidden until «Рассчитаться»
     # finance for a range of days: receipts, refunds, net revenue by category
     p = (await client.post("/api/payments", headers=owner_h, json={"student_id": ids[0], "lessons": 12, "method": "cash"})).json()
     await client.post(f"/api/payments/{p['id']}/refund", headers=owner_h, json={"lessons": 2, "amount": 6000, "reason": "по заявлению"})

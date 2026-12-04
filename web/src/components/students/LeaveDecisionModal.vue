@@ -21,7 +21,7 @@ const options = computed(() => [{ value: 'left' as const, label: t('nv.leave.lef
 watch(open, (v) => {
   if (!v) return
   Object.assign(form, { left: 'left', reason: props.student.leave_reason ?? '', return_note: props.student.return_note ?? '',
-    left_on: props.student.status === 'left' ? '' : todayIso(), return_on: '' })
+    left_on: props.student.status === 'left' ? '' : props.student.leave_request?.left_on ?? todayIso(), return_on: '' })
   error.value = null
 })
 
