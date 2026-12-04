@@ -262,7 +262,10 @@ void main() {
         };
     be.overrides['GET /news'] = (_) => {
           'items': [
-            {'id': 9, 'kind': 'announcement', 'title': 'Каникулы', 'body': 'Школа закрыта 16 декабря', 'published_at': '2026-12-04T10:00:00Z'}
+            {'id': 9, 'kind': 'announcement', 'title': 'Каникулы', 'body': 'Школа закрыта 16 декабря', 'published_at': '2026-12-04T10:00:00Z', 'files': [
+              {'key': 'a.jpg', 'name': 'афиша.jpg', 'kind': 'image', 'url': '/api/files/a.jpg'},
+              {'key': 'b.pdf', 'name': 'График.pdf', 'kind': 'file', 'url': '/api/files/b.pdf'},
+            ]}
           ]
         };
     be.overrides['GET /about'] = (_) => {
@@ -298,6 +301,8 @@ void main() {
     await settle(tester);
     expect(find.text('Каникулы'), findsOneWidget);
     expect(find.text('Объявление'), findsOneWidget);
+    expect(find.byKey(const Key('news/pic/9')), findsOneWidget);
+    expect(find.text('График.pdf'), findsOneWidget);
     GoRouter.of(tester.element(find.text('Каникулы'))).pop();
     await settle(tester);
     await tester.scrollUntilVisible(find.text('О нас'), 100, scrollable: find.byType(Scrollable).first);

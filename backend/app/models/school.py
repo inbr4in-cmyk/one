@@ -1,6 +1,7 @@
 """«О нас» and «Новости и объявления» (owner, 04.12.2026)."""
 
 from sqlalchemy import Integer, String, Text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import ArchiveMixin, Base, IdMixin, TimestampMixin
@@ -29,3 +30,5 @@ class NewsPost(IdMixin, TimestampMixin, ArchiveMixin, Base):
     branch_id: Mapped[int | None] = fk("branches.id", nullable=True)  # empty = every branch
     published_at: Mapped[DT]
     author_id: Mapped[int | None] = fk("users.id", nullable=True, index=False)
+    # photos and files of the post: [{"key": name in the file storage, "name": file name, "size": bytes}]
+    files: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")

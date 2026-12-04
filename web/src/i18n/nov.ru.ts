@@ -333,7 +333,7 @@ export default {
       aboutEmpty: 'Страница пока пустая', removeTitle: 'Удалить?', all: 'Все', news: 'Новости', announcements: 'Объявления',
       kind: { news: 'Новость', announcement: 'Объявление' }, aud: { all: 'Всем', staff: 'Сотрудникам', clients: 'Ученикам и родителям' },
       everyBranch: 'Все филиалы', write: 'Написать', what: 'Что это', text: 'Текст', forWhom: 'Кому', publish: 'Опубликовать',
-      fill: 'Напишите заголовок и текст', sent: 'Опубликовано, уведомления: {n}', newsEmpty: 'Пока ничего не опубликовано', club: 'Speaking Club',
+      fill: 'Напишите заголовок и текст', sent: 'Опубликовано, уведомления: {n}', newsEmpty: 'Пока ничего не опубликовано', club: 'Speaking Club', attach: 'Прикрепить фото или файл', filesMax: 'Не больше {n} файлов',
       map: {
         title: 'Моя карта', tab: 'Карта обучения', empty: 'Курс ещё не выбран', stage: 'Этап {n} из {all}', whole: 'Весь путь пройден на {p}%',
         finishAll: 'Финиш всего пути: {d}', done: 'Пройден', now: 'Сейчас здесь', lessons: 'Уроков: {done} из {all}', lessonsAll: 'Уроков: {n}',

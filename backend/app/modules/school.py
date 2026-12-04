@@ -21,7 +21,7 @@ from app.models.identity import UserKind
 from app.models.learning import AttendanceStatus, LessonStatus
 from app.modules.portal.access import my_students, portal_student
 from app.modules.students.scope import get_student_scoped
-from app.services import docx_blocks
+from app.services import docx_blocks, files
 from app.services.clock import at_local, now, today
 from app.services.messaging import notify_user
 
@@ -124,7 +124,40 @@ KINDS = ("news", "announcement")
 AUDIENCES = ("all", "staff", "clients")
 
 
+MAX_NEWS_FILES = 10
+IMAGE_EXT = (".jpg", ".png", ".webp", ".gif")
+FILE_LINK_TTL = 6 * 3600  # the page may stay open for hours
+
+
+class NewsFile(In):
+    key: str = Field(min_length=8, max_length=64)  # what POST /files answered
+    name: str = Field(min_length=1, max_length=255)
+
+
+def _keep_files(items: list[NewsFile]) -> list[dict]:
+    """The files as they are stored with the post: each must be an uploaded file, the same file is kept once."""
+    import os
+
+    out, seen = [], set()
+    for f in items:
+        path = files.path_of(f.key)
+        if path is None:
+            raise bad_request("Файл не найден, загрузите его ещё раз")
+        if f.key not in seen:
+            seen.add(f.key)
+            out.append({"key": f.key, "name": f.name.strip()[:255] or "файл", "size": os.path.getsize(path)})
+    return out
+
+
+def _files_out(n: NewsPost) -> list[dict]:
+    return [{"key": f["key"], "name": f["name"], "size": f.get("size") or 0,
+             "kind": "image" if f["key"].lower().endswith(IMAGE_EXT) else "file",
+             "url": files.signed_url(f["key"], ttl=FILE_LINK_TTL, name=f["name"])}
+            for f in (n.files or []) if files.path_of(f["key"])]
+
+
 class NewsIn(In):
+    files: list[NewsFile] = Field(default_factory=list, max_length=MAX_NEWS_FILES)
     kind: str = Field(default="news", pattern="^(news|announcement)$")
     title: str = Field(min_length=2, max_length=200)
     body: str = Field(min_length=1, max_length=8000)
@@ -142,7 +175,7 @@ async def _my_news_scope(db: DB, actor: CurrentActor) -> tuple[tuple[str, ...], 
 
 def _news_out(n: NewsPost, author: str | None, branch: str | None, mine: bool) -> dict:
     return {"id": n.id, "kind": n.kind, "title": n.title, "body": n.body, "audience": n.audience, "branch_id": n.branch_id,
-            "branch": branch, "published_at": n.published_at, "author": author, "can_edit": mine}
+            "branch": branch, "published_at": n.published_at, "author": author, "can_edit": mine, "files": _files_out(n)}
 
 
 @router.get("/news")
@@ -201,7 +234,7 @@ async def news_add(body: NewsIn, db: DB, actor: Actor = require(*NEWS_EDIT)) -> 
     if body.branch_id and await db.get(Branch, body.branch_id) is None:
         raise not_found("Филиал")
     n = NewsPost(kind=body.kind, title=body.title.strip(), body=body.body.strip(), audience=body.audience,
-                 branch_id=body.branch_id, published_at=now(), author_id=actor.id)
+                 branch_id=body.branch_id, published_at=now(), author_id=actor.id, files=_keep_files(body.files))
     db.add(n)
     await db.flush()
     head = "Объявление" if n.kind == "announcement" else "Новость"
@@ -231,15 +264,18 @@ class NewsEdit(In):
     title: str | None = Field(default=None, min_length=2, max_length=200)
     body: str | None = Field(default=None, min_length=1, max_length=8000)
     kind: str | None = Field(default=None, pattern="^(news|announcement)$")
+    files: list[NewsFile] | None = Field(default=None, max_length=MAX_NEWS_FILES)  # the whole list as it should be
 
 
 @router.patch("/news/{news_id}")
 async def news_edit(news_id: int, body: NewsEdit, db: DB, actor: Actor = require(*NEWS_EDIT)) -> dict:
     """The text is corrected in place; nobody is told again."""
     n = await _post(db, actor, news_id)
-    for k, v in body.model_dump(exclude_unset=True).items():
+    for k, v in body.model_dump(exclude_unset=True, exclude={"files"}).items():
         if v is not None:
             setattr(n, k, v.strip())
+    if body.files is not None:
+        n.files = _keep_files(body.files)
     await write_audit(db, actor_id=actor.id, action="news.edit", entity="news_post", entity_id=n.id, branch_id=n.branch_id, ip=actor.ip)
     await db.commit()
     await db.refresh(n)

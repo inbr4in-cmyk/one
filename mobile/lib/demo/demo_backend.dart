@@ -543,6 +543,9 @@ List<_Json> _demoNews() {
       'kind': 'news',
       'title': 'Новые книги в магазине за коины',
       'body': 'В магазине появились новые призы. Копите коины за посещаемость и домашние задания.',
+      'files': [
+        {'key': 'demo/prizes.pdf', 'name': 'Список призов.pdf', 'size': 182000, 'kind': 'file', 'url': '/api/files/demo/prizes.pdf'},
+      ],
       'published_at': now.subtract(const Duration(days: 3)).toIso8601String(),
       'branch': null,
     },

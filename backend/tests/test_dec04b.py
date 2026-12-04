@@ -144,3 +144,33 @@ async def test_speaking_club_of_the_branch(client, db, owner_h):
     got = (await client.get(f"/api/portal/students/{s['id']}/clubs", headers=pa)).json()
     assert [x["group"] for x in got] == ["Speaking Club"]  # of his branch, though he is not in the group
     assert (await client.get(f"/api/portal/students/{s['id']}/clubs", headers=owner_h)).status_code == 404
+
+
+async def test_news_with_a_photo_and_a_file(client, db, owner_h):
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 64
+    r = await client.post("/api/files", headers=owner_h, files={"file": ("photo.png", png, "image/png")})
+    assert r.status_code == 201, r.text
+    photo = r.json()["key"]
+    r = await client.post("/api/files", headers=owner_h, files={"file": ("Расписание.pdf", b"%PDF-1.4 test", "application/pdf")})
+    pdf = r.json()["key"]
+    body = {"title": "Новогодний концерт", "body": "Программа во вложении", "files": [
+        {"key": photo, "name": "photo.png"}, {"key": pdf, "name": "Расписание.pdf"}, {"key": photo, "name": "photo.png"}]}
+    r = await client.post("/api/news", headers=owner_h, json=body)
+    assert r.status_code == 201, r.text
+    got = r.json()["files"]
+    assert [(f["name"], f["kind"]) for f in got] == [("photo.png", "image"), ("Расписание.pdf", "file")]  # the same file once
+    assert got[0]["size"] == len(png) and got[0]["url"].startswith(f"/api/files/{photo}?")
+    assert (await client.get(got[1]["url"])).content == b"%PDF-1.4 test"  # the link opens without a login, by its signature
+    nid = r.json()["id"]
+    listed = (await client.get("/api/news", headers=owner_h)).json()["items"][0]
+    assert listed["id"] == nid and len(listed["files"]) == 2
+    # a file that was never uploaded is refused; the text alone can be edited without touching the files
+    bad = await client.post("/api/news", headers=owner_h, json={"title": "Нет файла", "body": "x", "files": [{"key": "nosuchfile.png", "name": "a.png"}]})
+    assert bad.status_code == 400
+    r = await client.patch(f"/api/news/{nid}", headers=owner_h, json={"title": "Концерт"})
+    assert r.status_code == 200 and len(r.json()["files"]) == 2
+    r = await client.patch(f"/api/news/{nid}", headers=owner_h, json={"files": [{"key": pdf, "name": "Программа.pdf"}]})
+    assert [f["name"] for f in r.json()["files"]] == ["Программа.pdf"]
+    too_many = [{"key": pdf, "name": f"{i}.pdf"} for i in range(11)]
+    assert (await client.post("/api/news", headers=owner_h, json={"title": "Много", "body": "x", "files": too_many})).status_code == 422
+

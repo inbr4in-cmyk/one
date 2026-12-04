@@ -629,7 +629,7 @@ class LearningMap {
 }
 
 class NewsItem {
-  NewsItem({required this.id, required this.kind, required this.title, required this.body, required this.publishedAt, this.branch});
+  NewsItem({required this.id, required this.kind, required this.title, required this.body, required this.publishedAt, this.branch, this.files = const []});
   factory NewsItem.fromJson(Json j) => NewsItem(
         id: _i(j['id']),
         kind: _s(j['kind']) ?? 'news',
@@ -637,6 +637,10 @@ class NewsItem {
         body: _s(j['body']) ?? '',
         publishedAt: _dt(j['published_at']) ?? DateTime.now(),
         branch: _s(j['branch']),
+        files: [
+          for (final f in (j['files'] as List? ?? const []))
+            if (f is Map && _s(f['url']) != null) NewsFile(_s(f['name']) ?? '', _s(f['url'])!, image: f['kind'] == 'image'),
+        ],
       );
   final int id;
 
@@ -646,8 +650,17 @@ class NewsItem {
   final String body;
   final DateTime publishedAt;
   final String? branch;
+  final List<NewsFile> files;
 
   bool get announcement => kind == 'announcement';
+}
+
+/// A photo or a file attached to a piece of news.
+class NewsFile {
+  NewsFile(this.name, this.url, {this.image = false});
+  final String name;
+  final String url;
+  final bool image;
 }
 
 /// A piece of a line of a Word file: text, bold or not, a link or not.

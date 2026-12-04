@@ -332,7 +332,7 @@ export default {
       aboutEmpty: 'Бет әзірге бос', removeTitle: 'Жою керек пе?', all: 'Барлығы', news: 'Жаңалықтар', announcements: 'Хабарландырулар',
       kind: { news: 'Жаңалық', announcement: 'Хабарландыру' }, aud: { all: 'Барлығына', staff: 'Қызметкерлерге', clients: 'Оқушылар мен ата-аналарға' },
       everyBranch: 'Барлық филиал', write: 'Жазу', what: 'Түрі', text: 'Мәтін', forWhom: 'Кімге', publish: 'Жариялау',
-      fill: 'Тақырып пен мәтінді жазыңыз', sent: 'Жарияланды, хабарламалар: {n}', newsEmpty: 'Әзірге ештеңе жарияланбаған', club: 'Speaking Club',
+      fill: 'Тақырып пен мәтінді жазыңыз', sent: 'Жарияланды, хабарламалар: {n}', newsEmpty: 'Әзірге ештеңе жарияланбаған', club: 'Speaking Club', attach: 'Фото немесе файл тіркеу', filesMax: '{n} файлдан артық емес',
       map: {
         title: 'Менің картам', tab: 'Оқу картасы', empty: 'Курс әлі таңдалмаған', stage: '{all} кезеңнің {n}-і', whole: 'Жолдың {p}% өтілді',
         finishAll: 'Бүкіл жолдың мәресі: {d}', done: 'Өтілді', now: 'Қазір осында', lessons: 'Сабақ: {all}-ден {done}', lessonsAll: 'Сабақ: {n}',

@@ -9,6 +9,7 @@ import '../l10n/l10n.dart';
 import '../state/session.dart';
 import '../state/settings.dart';
 import '../ui/icons.dart';
+import '../ui/media.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import '../util/format.dart';
@@ -227,6 +228,13 @@ class NewsScreen extends StatelessWidget {
                 Text(n.title, style: display(16, color: oe.brandInk)),
                 const SizedBox(height: 6),
                 Text(n.body, style: TextStyle(fontSize: 14.5, height: 1.45, color: oe.ink)),
+                for (final f in n.files.where((f) => f.image))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: NetImage(key: Key('news/pic/${n.id}'), url: f.url, width: double.infinity, height: 190),
+                  ),
+                for (final f in n.files.where((f) => !f.image))
+                  Padding(padding: const EdgeInsets.only(top: 10), child: FileTile(name: f.name, url: f.url)),
               ]),
             ),
         ]),

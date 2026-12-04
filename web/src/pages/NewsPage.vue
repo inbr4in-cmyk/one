@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { UiButton, UiChip, UiEmptyState, UiField, UiIcon, UiInput, UiModal, UiPrompt, UiSegmented, UiSelect, UiSkeleton, UiTextarea } from '@/components/ui'
 import { schoolApi, type NewsItem } from '@/api/school'
+import { chatsApi } from '@/api/chats'
 import { apiErr } from '@/utils/err'
 import { useAuthStore } from '@/stores/auth'
 import { useRefsStore } from '@/stores/refs'
@@ -57,6 +58,34 @@ const error = ref<string | null>(null)
 const form = reactive({ kind: 'news' as Kind, title: '', body: '', audience: 'all' as NewsItem['audience'], branch_id: 0 })
 const kinds = computed(() => [{ value: 'news' as const, label: t('nv.sch.kind.news') }, { value: 'announcement' as const, label: t('nv.sch.kind.announcement') }])
 const audiences = computed(() => (['all', 'staff', 'clients'] as const).map((value) => ({ value, label: t(`nv.sch.aud.${value}`) })))
+/** Photos and files of the post being written: uploaded at once, kept by their storage key */
+const attached = ref<{ key: string; name: string; url: string; image: boolean }[]>([])
+const fileInput = ref<HTMLInputElement | null>(null)
+const uploading = ref(false)
+const MAX_FILES = 10
+const isImage = (name: string) => /\.(jpe?g|png|webp|gif)$/i.test(name)
+async function pick(e: Event) {
+  const input = e.target as HTMLInputElement
+  const list = [...(input.files ?? [])]
+  input.value = ''
+  error.value = null
+  uploading.value = true
+  try {
+    for (const f of list) {
+      if (attached.value.length >= MAX_FILES) {
+        error.value = t('nv.sch.filesMax', { n: MAX_FILES })
+        break
+      }
+      const up = await chatsApi.upload(f)
+      attached.value.push({ key: up.key, name: up.name, url: up.url, image: isImage(up.name) })
+    }
+  } catch (err) {
+    error.value = apiErr(err) ?? t('errors.generic')
+  } finally {
+    uploading.value = false
+  }
+}
+const sizeLabel = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} МБ` : `${Math.max(1, Math.round(n / 1024))} КБ`)
 const branches = computed(() => [{ value: 0, label: t('nv.sch.everyBranch') }, ...refs.branches.map((b) => ({ value: b.id, label: b.name }))])
 
 function open(n: NewsItem | null) {
@@ -64,6 +93,7 @@ function open(n: NewsItem | null) {
   error.value = null
   Object.assign(form, n ? { kind: n.kind, title: n.title, body: n.body, audience: n.audience, branch_id: n.branch_id ?? 0 }
     : { kind: 'news', title: '', body: '', audience: 'all', branch_id: 0 })
+  attached.value = (n?.files ?? []).map((f) => ({ key: f.key, name: f.name, url: f.url, image: f.kind === 'image' }))
   if (auth.isStaff) refs.load()
   editor.value = true
 }
@@ -71,12 +101,13 @@ async function save() {
   error.value = form.title.trim().length < 2 || !form.body.trim() ? t('nv.sch.fill') : null
   if (error.value) return
   busy.value = true
+  const files = attached.value.map((f) => ({ key: f.key, name: f.name }))
   try {
     if (editing.value) {
-      await schoolApi.newsEdit(editing.value.id, { kind: form.kind, title: form.title.trim(), body: form.body.trim() })
+      await schoolApi.newsEdit(editing.value.id, { kind: form.kind, title: form.title.trim(), body: form.body.trim(), files })
       toast.ok(t('common.saved'))
     } else {
-      const r = await schoolApi.newsAdd({ kind: form.kind, title: form.title.trim(), body: form.body.trim(), audience: form.audience, branch_id: form.branch_id || null })
+      const r = await schoolApi.newsAdd({ kind: form.kind, title: form.title.trim(), body: form.body.trim(), audience: form.audience, branch_id: form.branch_id || null, files })
       toast.ok(t('nv.sch.sent', { n: r.notified }))
     }
     editor.value = false
@@ -124,6 +155,14 @@ async function remove() {
         </div>
         <h2>{{ n.title }}</h2>
         <p class="pre">{{ n.body }}</p>
+        <div v-if="n.files.some((f) => f.kind === 'image')" class="nw-pics" :class="{ one: n.files.filter((f) => f.kind === 'image').length === 1 }">
+          <a v-for="f in n.files.filter((x) => x.kind === 'image')" :key="f.key" :href="f.url" target="_blank" rel="noopener"><img :src="f.url" :alt="f.name" loading="lazy" /></a>
+        </div>
+        <div v-if="n.files.some((f) => f.kind === 'file')" class="nw-files">
+          <a v-for="f in n.files.filter((x) => x.kind === 'file')" :key="f.key" :href="f.url" target="_blank" rel="noopener" class="nw-file">
+            <UiIcon name="file" :size="18" /><span class="nm">{{ f.name }}</span><span class="sz">{{ sizeLabel(f.size) }}</span>
+          </a>
+        </div>
         <div v-if="n.author || n.can_edit" class="nw-foot">
           <span v-if="n.author" class="muted">{{ n.author }}</span>
           <span class="sp" />
@@ -146,11 +185,20 @@ async function remove() {
         <UiField :label="t('nv.sch.forWhom')"><UiSelect v-model="form.audience" :options="audiences" :label="t('nv.sch.forWhom')" block /></UiField>
         <UiField :label="t('branch.label')"><UiSelect v-model="form.branch_id" :options="branches" :label="t('branch.label')" block /></UiField>
       </div>
+      <div class="nw-att">
+        <div v-for="(f, i) in attached" :key="f.key" class="nw-att-i">
+          <img v-if="f.image" :src="f.url" alt="" /><UiIcon v-else name="file" :size="18" />
+          <span class="nm">{{ f.name }}</span>
+          <button type="button" class="x" :aria-label="t('common.remove')" :title="t('common.remove')" @click="attached.splice(i, 1)"><UiIcon name="x" :size="16" /></button>
+        </div>
+        <UiButton icon="clip" size="sm" :loading="uploading" :disabled="attached.length >= MAX_FILES" @click="fileInput?.click()">{{ t('nv.sch.attach') }}</UiButton>
+        <input ref="fileInput" type="file" multiple hidden accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,.doc,.docx,.xls,.xlsx,.pptx,.txt" @change="pick" />
+      </div>
       <p v-if="error" class="form-err m0" role="alert">{{ error }}</p>
     </form>
     <template #footer="{ close }">
       <UiButton @click="close">{{ t('common.cancel') }}</UiButton>
-      <UiButton variant="navy" type="submit" form="news-form" :loading="busy">{{ editing ? t('common.save') : t('nv.sch.publish') }}</UiButton>
+      <UiButton variant="navy" type="submit" form="news-form" :loading="busy" :disabled="uploading">{{ editing ? t('common.save') : t('nv.sch.publish') }}</UiButton>
     </template>
   </UiModal>
   <UiPrompt v-model:open="removeOpen" :title="t('nv.sch.removeTitle')" :text="removing?.title" :confirm-label="t('nv.sch.del')" danger :busy="busy" @confirm="remove" />
@@ -167,6 +215,19 @@ async function remove() {
 .nw-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; color: var(--muted) }
 .nw-b h2 { margin: 8px 0 6px; font-family: var(--font-display); font-size: 17px; letter-spacing: -.01em; overflow-wrap: anywhere }
 .nw-b p { margin: 0; line-height: 1.6; overflow-wrap: anywhere }
+.nw-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 12px }
+.nw-pics.one { grid-template-columns: minmax(0, 420px) }
+.nw-pics img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; border: 1px solid var(--line) }
+.nw-pics.one img { aspect-ratio: auto; max-height: 420px; object-fit: contain; background: var(--navy-50) }
+.nw-files { display: grid; gap: 6px; margin-top: 12px }
+.nw-file { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); text-decoration: none; background: var(--navy-50) }
+.nw-file .ico { flex: none; color: var(--accent-ink) }
+.nw-file .nm, .nw-att-i .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600 }
+.nw-file .sz { flex: none; font-size: 12.5px; color: var(--muted) }
+.nw-att { display: grid; gap: 6px; justify-items: start }
+.nw-att-i { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px 6px 10px; border: 1px solid var(--line); border-radius: 10px }
+.nw-att-i img { width: 36px; height: 36px; object-fit: cover; border-radius: 8px; flex: none }
+.nw-att-i .x { flex: none; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 4px; display: grid }
 .nw-foot { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 12.5px }
 @media (max-width: 560px) { .nw-ico { display: none } .nw-card { padding: 14px } }
 </style>
