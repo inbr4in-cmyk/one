@@ -64,6 +64,12 @@ async def test_teacher_sees_only_the_parents_number_of_a_student(client, db, own
     assert card["guardians"][0]["phone"].startswith("+7") and "*" not in card["guardians"][0]["phone"]
     assert (await client.get(f"/api/students/{sid}/ledger", headers=th)).status_code == 403
     assert (await client.get(f"/api/students/{sid}/history", headers=th)).status_code == 403
+    # the balance is closed for him in the group's list and on the attendance sheet too
+    assert [m["lessons_left"] for m in (await client.get(f"/api/groups/{g['id']}/members", headers=th)).json()] == [None]
+    assert [m["lessons_left"] for m in (await client.get(f"/api/groups/{g['id']}/members", headers=owner_h)).json()] == [12]
+    lesson = await _lesson_now(db, g, teacher, room)
+    assert [x["lessons_left"] for x in (await client.get(f"/api/lessons/{lesson.id}/attendance", headers=th)).json()["rows"]] == [None]
+    assert [x["lessons_left"] for x in (await client.get(f"/api/lessons/{lesson.id}/attendance", headers=owner_h)).json()["rows"]] == [12]
     rows = (await client.get("/api/students", headers=th)).json()
     rows = rows["items"] if isinstance(rows, dict) else rows
     mine = next(x for x in rows if x["id"] == sid)

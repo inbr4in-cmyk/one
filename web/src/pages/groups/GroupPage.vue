@@ -311,7 +311,7 @@ const lessonState = (l: Lesson) => (l.status === 'cancelled' ? 'red' : l.attenda
             <div class="grow">
               <RouterLink v-if="auth.can('students.view')" :to="{ name: 'student', params: { id: m.student_id } }" class="rowlink"><b>{{ m.full_name }}</b></RouterLink>
               <b v-else>{{ m.full_name }}</b>
-              <span :class="{ warnc: m.lessons_left <= 2 }">{{ t('students.lessonsLeft', { n: m.lessons_left }) }}<template v-if="m.joined_on"> · {{ t('nv.sched.since', { d: dmy(parseDate(m.joined_on), loc) }) }}</template><template v-if="m.status === 'frozen'"> · {{ t('students.status.frozen') }}</template></span>
+              <span :class="{ warnc: m.lessons_left !== null && m.lessons_left <= 2 }"><template v-if="m.lessons_left !== null">{{ t('students.lessonsLeft', { n: m.lessons_left }) }} · </template><template v-if="m.joined_on">{{ t('nv.sched.since', { d: dmy(parseDate(m.joined_on), loc) }) }}</template><template v-if="m.status === 'frozen'"> · {{ t('students.status.frozen') }}</template></span>
             </div>
             <UiButton v-if="auth.can('students.edit')" size="sm" variant="ghost" icon="cal" :aria-label="t('nv.memberSinceEdit')" :title="t('nv.memberSinceEdit')" @click="openSince(m)" />
             <UiButton v-if="auth.can('students.edit')" size="sm" variant="ghost" icon="x" :aria-label="t('groups.removeMember')" @click="removing = m" />

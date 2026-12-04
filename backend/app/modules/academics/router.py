@@ -293,6 +293,11 @@ async def _backdated_notice(db, g: Group, s: Student, since: date, until: date, 
                     link=f"/groups/{g.id}")
 
 
+def _no_balance(actor: Actor) -> bool:
+    """Owner, 04.12.2026: a teacher does not see how many lessons or how much money a student has left."""
+    return actor.can("students", "view") and actor.scope("students", "view") == OWN and not actor.can("payments", "view")
+
+
 class MemberIn(In):
     student_id: int
     joined_on: date | None = None  # «в группе с»: today when empty
@@ -305,7 +310,8 @@ async def members(group_id: int, db: DB, actor: Actor = require("schedule", "vie
         select(GroupMember, Student).join(Student, Student.id == GroupMember.student_id)
         .where(GroupMember.group_id == g.id, GroupMember.left_on.is_(None)).order_by(Student.full_name)
     )).all()
-    return [{"student_id": s.id, "full_name": s.full_name, "joined_on": m.joined_on, "lessons_left": s.lessons_left,
+    veil = _no_balance(actor)
+    return [{"student_id": s.id, "full_name": s.full_name, "joined_on": m.joined_on, "lessons_left": None if veil else s.lessons_left,
              "status": s.status} for m, s in rows]
 
 
@@ -1128,6 +1134,9 @@ async def roster(lesson_id: int, db: DB, actor: Actor = require("attendance", "v
         rows.append(RosterRow(student_id=None, lead_id=lead.id, full_name=lead.full_name, is_trial=True,
                               status=a.status if a else None, grade=None, comment=a.comment if a else None, stars=0,
                               lessons_left=None))
+    if _no_balance(actor):
+        for row in rows:
+            row.lessons_left = None
     can_edit, needs_reason = await _edit_rights(db, actor, lesson)
     return Roster(lesson=(await _lesson_outs(db, [lesson], guess=sees_plan(actor)))[0], can_edit=can_edit, needs_reason=needs_reason, rows=rows,
                   plan=plan.numbered(await plan.items(db, lesson.level_id)) if plan.plannable(lesson) else [],

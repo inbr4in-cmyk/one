@@ -54,7 +54,7 @@ export interface GroupMember {
   student_id: number
   full_name: string
   joined_on: string
-  lessons_left: number
+  lessons_left: number | null
   status: string
 }
 
