@@ -156,6 +156,14 @@ class _StudentHome extends StatelessWidget {
               ]),
             ),
           if (d.attendance != null && d.attendance!.monthRate != null) _AttendanceCard(a: d.attendance!, locale: locale),
+          OeList(children: [
+            OeRow(
+                leading: IconTile('level', bg: context.oe.info100, fg: context.oe.info),
+                title: t.myStages,
+                chevron: true,
+                onTap: () => context.push('/map')),
+            OeRow(leading: const IconTile('bell'), title: t.newsTitle, chevron: true, onTap: () => context.push('/news')),
+          ]),
           BranchCard(branch: c.branch),
         ]);
       },
@@ -545,6 +553,10 @@ class _ParentHome extends StatelessWidget {
                 _QuickTile(icon: 'task', label: t.navHomework, onTap: () => context.go('/homework')),
                 _QuickTile(icon: 'chart', label: t.progress, onTap: () => context.push('/progress')),
                 _QuickTile(icon: 'coin', label: t.navCoins, onTap: () => context.go('/coins')),
+                _QuickTile(icon: 'level', label: s.isParent ? t.mapTitle : t.myStages, onTap: () => context.push('/map')),
+                _QuickTile(icon: 'bell', label: t.newsShort, onTap: () => context.push('/news')),
+                _QuickTile(icon: 'book', label: t.myBooks, onTap: () => context.push('/books')),
+                _QuickTile(icon: 'globe', label: t.aboutTitle, onTap: () => context.push('/about')),
               ],
             ),
           BranchCard(branch: c.branch),

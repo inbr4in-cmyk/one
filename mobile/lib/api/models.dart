@@ -110,7 +110,7 @@ class PortalMe {
 
 class Lesson {
   Lesson({required this.id, required this.startsAt, required this.endsAt, required this.status, this.group, this.room,
-      this.teacher, this.cancelReason, this.topic});
+      this.teacher, this.cancelReason, this.topic, this.club = false});
   factory Lesson.fromJson(Json j) => Lesson(
         id: _i(j['id']),
         startsAt: _dt(j['starts_at']) ?? DateTime.now(),
@@ -121,6 +121,7 @@ class Lesson {
         teacher: _s(j['teacher']),
         cancelReason: _s(j['cancel_reason']),
         topic: _s(j['topic']),
+        club: j['club'] == true,
       );
   final int id;
   final DateTime startsAt;
@@ -131,6 +132,9 @@ class Lesson {
   final String? teacher;
   final String? cancelReason;
   final String? topic;
+
+  /// An open lesson of the branch (Speaking Club), not of the student's own group.
+  final bool club;
 
   bool get cancelled => status == 'cancelled';
 }
@@ -582,4 +586,114 @@ class StudentBooks {
       items: _list(j['items']).map(OwnedBook.fromJson).toList(), needed: _list(j['needed']).map(NeededBook.fromJson).toList());
   final List<OwnedBook> items;
   final List<NeededBook> needed;
+}
+
+/// One course on the student's way: passed, the one he is at now, or ahead.
+class MapLevel {
+  MapLevel({required this.id, required this.name, required this.state, required this.lessons, required this.lessonsDone,
+      this.color, this.finishOn, this.group});
+  factory MapLevel.fromJson(Json j) => MapLevel(
+        id: _i(j['id']),
+        name: _s(j['name']) ?? '',
+        state: _s(j['state']) ?? 'next',
+        lessons: _i(j['lessons']),
+        lessonsDone: _i(j['lessons_done']),
+        color: _s(j['color']),
+        finishOn: _dt(j['finish_on']),
+        group: _s(j['group']),
+      );
+  final int id;
+  final String name;
+
+  /// done | current | next
+  final String state;
+  final int lessons;
+  final int lessonsDone;
+  final String? color;
+  final DateTime? finishOn;
+  final String? group;
+}
+
+class LearningMap {
+  LearningMap({required this.levels, required this.percent, this.finishOn});
+  factory LearningMap.fromJson(Json j) => LearningMap(
+        levels: parseList(j['levels'], MapLevel.fromJson),
+        percent: _i(j['percent']),
+        finishOn: _dt(j['finish_on']),
+      );
+  final List<MapLevel> levels;
+  final int percent;
+  final DateTime? finishOn;
+
+  MapLevel? get current => levels.where((x) => x.state == 'current').firstOrNull;
+}
+
+class NewsItem {
+  NewsItem({required this.id, required this.kind, required this.title, required this.body, required this.publishedAt, this.branch});
+  factory NewsItem.fromJson(Json j) => NewsItem(
+        id: _i(j['id']),
+        kind: _s(j['kind']) ?? 'news',
+        title: _s(j['title']) ?? '',
+        body: _s(j['body']) ?? '',
+        publishedAt: _dt(j['published_at']) ?? DateTime.now(),
+        branch: _s(j['branch']),
+      );
+  final int id;
+
+  /// news | announcement
+  final String kind;
+  final String title;
+  final String body;
+  final DateTime publishedAt;
+  final String? branch;
+
+  bool get announcement => kind == 'announcement';
+}
+
+/// A piece of a line of a Word file: text, bold or not, a link or not.
+class DocRun {
+  DocRun(this.text, {this.bold = false, this.italic = false, this.href});
+  factory DocRun.fromJson(Json j) =>
+      DocRun(_s(j['text']) ?? '', bold: j['b'] == true, italic: j['i'] == true, href: _s(j['href']));
+  final String text;
+  final bool bold;
+  final bool italic;
+  final String? href;
+}
+
+List<DocRun> _runs(Object? v) => parseList(v, DocRun.fromJson);
+
+/// A block of a Word file as the server read it: heading, paragraph, list or table.
+class DocBlock {
+  DocBlock({required this.type, this.text, this.level = 2, this.runs = const [], this.ordered = false, this.items = const [],
+      this.rows = const []});
+  factory DocBlock.fromJson(Json j) => DocBlock(
+        type: _s(j['t']) ?? 'p',
+        text: _s(j['text']),
+        level: _i(j['level'], 2),
+        runs: _runs(j['runs']),
+        ordered: j['ordered'] == true,
+        items: [for (final x in (j['items'] as List? ?? const [])) _runs(x)],
+        rows: [
+          for (final r in (j['rows'] as List? ?? const [])) [for (final c in (r as List? ?? const [])) _runs(c)]
+        ],
+      );
+
+  /// h | p | list | table
+  final String type;
+  final String? text;
+  final int level;
+  final List<DocRun> runs;
+  final bool ordered;
+  final List<List<DocRun>> items;
+  final List<List<List<DocRun>>> rows;
+}
+
+class AboutDoc {
+  AboutDoc({required this.id, required this.title, required this.blocks});
+  factory AboutDoc.fromJson(Json j) =>
+      AboutDoc(id: _i(j['id']), title: _s(j['title']) ?? '', blocks: parseList(j['blocks'], DocBlock.fromJson));
+  final int id;
+  final String title;
+  final List<DocBlock> blocks;
 }

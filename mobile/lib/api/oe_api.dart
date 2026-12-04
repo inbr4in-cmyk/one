@@ -37,6 +37,19 @@ class OeApi {
           query: {'start': start == null ? null : _iso(start), 'days': days}),
       Lesson.fromJson);
 
+  /// Open lessons (Speaking Club) of the student's branch.
+  Future<List<Lesson>> clubs(int studentId, {DateTime? start, int days = 14}) async => parseList(
+      await client.get('/portal/students/$studentId/clubs', query: {'start': start == null ? null : _iso(start), 'days': days}),
+      Lesson.fromJson);
+
+  Future<LearningMap> learningMap(int studentId) async =>
+      LearningMap.fromJson((await client.get('/portal/students/$studentId/map')) as Json);
+
+  Future<List<NewsItem>> news() async =>
+      parseList(((await client.get('/news', query: {'limit': 50})) as Json)['items'], NewsItem.fromJson);
+
+  Future<List<AboutDoc>> about() async => parseList(((await client.get('/about')) as Json)['docs'], AboutDoc.fromJson);
+
   Future<Attendance> attendance(int studentId) async =>
       Attendance.fromJson((await client.get('/portal/students/$studentId/attendance')) as Json);
 

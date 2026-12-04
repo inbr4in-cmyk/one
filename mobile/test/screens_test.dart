@@ -237,6 +237,8 @@ void main() {
     await tester.tap(find.byKey(const Key('tab/profile')));
     await settle(tester);
     await tester.scrollUntilVisible(find.text('Заблокированные'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.text('Заблокированные'));
+    await settle(tester);
     await tester.tap(find.text('Заблокированные'));
     await settle(tester);
     expect(find.text('Динара Сапарова'), findsOneWidget);
@@ -246,9 +248,94 @@ void main() {
     expect(find.text('Вы никого не заблокировали'), findsOneWidget);
     await unmount(tester);
   });
+
+  testWidgets('profile opens the map of courses, the news and the about page', (tester) async {
+    final (be, _) = await signedIn(tester, 'parent');
+    be.overrides['GET /portal/students/3/map'] = (_) => {
+          'percent': 40,
+          'finish_on': '2027-08-20',
+          'levels': [
+            {'id': 1, 'name': 'Beginner', 'lessons': 36, 'lessons_done': 36, 'state': 'done'},
+            {'id': 2, 'name': 'Elementary', 'color': '#1A6FD1', 'lessons': 48, 'lessons_done': 12, 'state': 'current', 'finish_on': '2027-03-10', 'group': 'EL-5'},
+            {'id': 3, 'name': 'Pre-Intermediate', 'lessons': 48, 'lessons_done': 0, 'state': 'next', 'finish_on': '2027-08-20'},
+          ],
+        };
+    be.overrides['GET /news'] = (_) => {
+          'items': [
+            {'id': 9, 'kind': 'announcement', 'title': 'Каникулы', 'body': 'Школа закрыта 16 декабря', 'published_at': '2026-12-04T10:00:00Z'}
+          ]
+        };
+    be.overrides['GET /about'] = (_) => {
+          'docs': [
+            {
+              'id': 1,
+              'title': 'О школе',
+              'blocks': [
+                {'t': 'h', 'level': 1, 'text': 'One English'},
+                {'t': 'h', 'level': 2, 'text': 'Контакты'},
+                {'t': 'p', 'runs': [{'text': 'Телефоны:', 'b': true}, {'text': ' +7 747 333 35 36'}]},
+                {'t': 'list', 'ordered': false, 'items': [[{'text': 'Instagram: '}, {'text': '@1eng.kz', 'href': 'https://instagram.com/1eng.kz/'}]]},
+                {'t': 'table', 'rows': [[[{'text': 'Филиал'}], [{'text': 'Адрес'}]], [[{'text': 'Север'}], [{'text': 'ул. Рыскулова 72/8'}]]]},
+              ],
+            }
+          ]
+        };
+    await tester.tap(find.byKey(const Key('tab/profile')));
+    await settle(tester);
+    await tester.tap(find.text('Карта обучения'));
+    await settle(tester);
+    expect(find.text('Этап 2 из 3'), findsOneWidget);
+    expect(find.text('Сейчас здесь'), findsOneWidget);
+    expect(find.text('Уроков: 12 из 48 · EL-5'), findsOneWidget);
+    expect(find.text('Пройден'), findsOneWidget);
+    expect(find.text('Финиш'), findsOneWidget);
+    GoRouter.of(tester.element(find.text('Финиш'))).pop();
+    await settle(tester);
+    await tester.scrollUntilVisible(find.text('Новости и объявления'), 100, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.text('Новости и объявления'));
+    await settle(tester);
+    await tester.tap(find.text('Новости и объявления'));
+    await settle(tester);
+    expect(find.text('Каникулы'), findsOneWidget);
+    expect(find.text('Объявление'), findsOneWidget);
+    GoRouter.of(tester.element(find.text('Каникулы'))).pop();
+    await settle(tester);
+    await tester.scrollUntilVisible(find.text('О нас'), 100, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.text('О нас'));
+    await settle(tester);
+    await tester.tap(find.text('О нас'));
+    await settle(tester);
+    expect(find.text('One English'), findsOneWidget);
+    expect(find.text('Контакты'), findsOneWidget);
+    expect(find.text('Телефоны'), findsOneWidget);
+    expect(find.text('Север'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('the week shows the Speaking Club of the branch beside the own lessons', (tester) async {
+    final (be, _) = await signedIn(tester, 'student');
+    final at = DateTime.now().toUtc().add(const Duration(hours: 2));
+    be.overrides['GET /portal/students/3/clubs'] = (_) => [
+          {
+            'id': 501,
+            'starts_at': at.toIso8601String(),
+            'ends_at': at.add(const Duration(hours: 1)).toIso8601String(),
+            'group': 'Speaking Club',
+            'room': '3',
+            'teacher': 'Айгерим Нурланова',
+            'status': 'planned',
+            'club': true,
+          }
+        ];
+    await tester.tap(find.byKey(const Key('tab/schedule')));
+    await settle(tester);
+    expect(find.text('Speaking Club'), findsWidgets);
+    await unmount(tester);
+  });
 }
 
 /// Makes the fake backend answer 400 with a reason, as the server does for a student's phone number.
 class _Reject implements Exception {
   const _Reject();
+
 }

@@ -19,6 +19,7 @@ String dayMonthShort(DateTime d, String locale) => DateFormat('d MMM', _loc(loca
 String dmy(DateTime d) => DateFormat('dd.MM.yyyy').format(school(d));
 String weekdayShort(DateTime d, String locale) => _cap(DateFormat('EE', _loc(locale)).format(school(d)));
 String weekdayLong(DateTime d, String locale) => _cap(DateFormat('EEEE', _loc(locale)).format(school(d)));
+String monthYear(DateTime d, String locale) => DateFormat('LLLL yyyy', _loc(locale)).format(d);
 String monthName(DateTime d, String locale) => DateFormat('LLLL', _loc(locale)).format(school(d));
 
 /// "Суббота, 24 октября".

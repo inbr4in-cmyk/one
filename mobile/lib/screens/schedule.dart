@@ -72,9 +72,15 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   final api = context.read<OeApi>();
                   final r = await Future.wait<Object?>([
                     api.schedule(c.id, start: _week, days: 7),
+                    // the Speaking Club of the branch is open to everyone: shown beside the student's own lessons
+                    api.clubs(c.id, start: _week, days: 7).catchError((_) => <Lesson>[]),
                     c.blocked ? Future.value(null) : api.attendance(c.id).then<Attendance?>((a) => a).catchError((_) => null),
                   ]);
-                  return (r[0] as List<Lesson>, r[1] as Attendance?);
+                  final own = r[0] as List<Lesson>;
+                  final ids = {for (final l in own) l.id};
+                  final all = [...own, ...(r[1] as List<Lesson>).where((l) => !ids.contains(l.id))]
+                    ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+                  return (all, r[2] as Attendance?);
                 },
                 builder: (context, d, reload) => _Week(week: _week, lessons: d.$1, attendance: d.$2, child: c, reload: reload),
               ),
@@ -219,6 +225,8 @@ class _LessonCardState extends State<LessonCard> {
         _ => t.stExcused,
       };
       pill = Pill(m.grade != null ? '$st · ${m.grade}' : st, tone: m.attended ? Tone.ok : (m.status == 'absent' ? Tone.red : Tone.mut));
+    } else if (l.club) {
+      pill = Pill(t.speakingClub, tone: Tone.info);
     } else if (live) {
       pill = Pill(t.today, tone: Tone.info);
     } else if (l.status == 'done') {

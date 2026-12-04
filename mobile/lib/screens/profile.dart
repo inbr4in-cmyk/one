@@ -74,10 +74,13 @@ class ProfileScreen extends StatelessWidget {
                 ),
             ]),
           OeList(children: [
+            link('level', s.isParent ? t.mapTitle : t.myStages, '/map', bg: oe.info100, fg: oe.info),
             link('chart', t.progressAndGrades, '/progress'),
             link('book', t.myBooks, '/books', subtitle: c?.level, bg: oe.ok100, fg: oe.ok),
             if (!s.isParent) link('wallet', t.navPayments, '/payments'),
             if (!s.isParent) link('bell', t.navNotifications, '/notifications'),
+            link('bell', t.newsTitle, '/news'),
+            link('globe', t.aboutTitle, '/about'),
             link('flag', t.feedback, '/feedback', bg: oe.warn100, fg: oe.warn),
             link('file', t.rulesTitle, '/rules'),
             link('lock', t.blockedUsers, '/blocked'),

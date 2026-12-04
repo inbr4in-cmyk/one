@@ -97,24 +97,28 @@ Future<List<String>> _overflows(Future<void> Function(void Function(String) at) 
   return found;
 }
 
+bool _pushed(String r) =>
+    r.startsWith('/progress') || r.startsWith('/coins/') || r.startsWith('/security') || r.startsWith('/rules') ||
+    r == '/map' || r == '/news' || r == '/about';
+
 Future<void> _visit(WidgetTester tester, _Demo d, void Function(String) at, List<String> routes) async {
   for (final r in routes) {
     at(r);
-    if (r.startsWith('/progress') || r.startsWith('/coins/') || r.startsWith('/security') || r.startsWith('/rules')) {
+    if (_pushed(r)) {
       d.router.push(r);
     } else {
       d.router.go(r);
     }
     await settle(tester, 12);
-    if (r.startsWith('/progress') || r.startsWith('/coins/') || r.startsWith('/security') || r.startsWith('/rules')) {
+    if (_pushed(r)) {
       d.router.pop();
       await settle(tester, 4);
     }
   }
 }
 
-const _studentRoutes = ['/home', '/schedule', '/homework', '/chats', '/coins', '/notifications', '/profile', '/progress', '/coins/history'];
-const _parentRoutes = ['/home', '/payments', '/chats', '/notifications', '/profile', '/schedule', '/homework', '/coins', '/progress', '/security'];
+const _studentRoutes = ['/home', '/schedule', '/homework', '/chats', '/coins', '/notifications', '/profile', '/progress', '/coins/history', '/map', '/news', '/about'];
+const _parentRoutes = ['/home', '/payments', '/chats', '/notifications', '/profile', '/schedule', '/homework', '/coins', '/progress', '/security', '/map', '/news', '/about'];
 
 void main() {
   setUpAll(() async {

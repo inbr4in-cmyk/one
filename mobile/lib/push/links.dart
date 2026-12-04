@@ -53,6 +53,13 @@ String mapServerLink(String? link) {
       return '/profile';
     case 'books':
       return '/books';
+    case 'news':
+      return '/news';
+    case 'about':
+      return '/about';
+    case 'map':
+    case 'roadmap':
+      return '/map';
     default:
       return '/home';
   }

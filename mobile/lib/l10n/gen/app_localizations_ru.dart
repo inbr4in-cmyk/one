@@ -1512,4 +1512,76 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get userUnblocked => 'Пользователь разблокирован';
+
+  @override
+  String get myStages => 'Мои стадии';
+
+  @override
+  String get mapTitle => 'Карта обучения';
+
+  @override
+  String get mapEmpty => 'Курс ещё не выбран';
+
+  @override
+  String mapStage(int n, int all) {
+    return 'Этап $n из $all';
+  }
+
+  @override
+  String mapFinishAll(String d) {
+    return 'Финиш всего пути: $d';
+  }
+
+  @override
+  String get mapDone => 'Пройден';
+
+  @override
+  String get mapNow => 'Сейчас здесь';
+
+  @override
+  String mapLessons(int done, int all) {
+    return 'Уроков: $done из $all';
+  }
+
+  @override
+  String mapLessonsAll(int n) {
+    return 'Уроков: $n';
+  }
+
+  @override
+  String mapFinish(String d) {
+    return 'Закончит курс: $d';
+  }
+
+  @override
+  String mapUntil(String d) {
+    return 'до: $d';
+  }
+
+  @override
+  String get mapGoal => 'Финиш';
+
+  @override
+  String get newsTitle => 'Новости и объявления';
+
+  @override
+  String get newsShort => 'Новости';
+
+  @override
+  String get newsEmpty => 'Пока ничего не опубликовано';
+
+  @override
+  String get kindNews => 'Новость';
+
+  @override
+  String get kindAnnouncement => 'Объявление';
+
+  @override
+  String get aboutTitle => 'О нас';
+
+  @override
+  String get aboutEmpty => 'Страница пока пустая';
+
+  @override
+  String get speakingClub => 'Speaking Club';
 }

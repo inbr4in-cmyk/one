@@ -167,6 +167,10 @@ class DemoBackend {
     final s = RegExp(r'^/portal/students/(\d+)/schedule$').firstMatch(path);
     if (s != null) return _json(a.schedule(int.parse(s.group(1)!), q['start'], int.tryParse(q['days'] ?? '') ?? 14));
     if (path == '/shop/orders') return _json(a.orders(int.parse(q['student_id'] ?? '0')));
+    if (path == '/about') return _json({'docs': _demoAbout, 'can_edit': false});
+    if (path == '/news') return _json({'items': _demoNews(), 'can_create': false});
+    if (RegExp(r'^/portal/students/\d+/map$').hasMatch(path)) return _json(_demoMap());
+    if (RegExp(r'^/portal/students/\d+/clubs$').hasMatch(path)) return _json(_demoClubs(q['start'], int.tryParse(q['days'] ?? '') ?? 14));
     for (final p in const ['student_id', 'branch_id', 'group_id']) {
       if (q[p] != null && a.routes.containsKey('GET $path?$p=${q[p]}')) return _recorded(a, 'GET $path?$p=${q[p]}');
     }
@@ -494,4 +498,91 @@ class _Account {
       ..sort((a, b) => '${(a as Map)['starts_at']}'.compareTo('${(b as Map)['starts_at']}'));
     return list;
   }
+}
+
+String _day(DateTime d) => d.toIso8601String().substring(0, 10);
+
+/// The demo's «О нас»: what a Word file looks like once the server has read it.
+const _demoAbout = [
+  {
+    'id': 1,
+    'title': 'О школе',
+    'blocks': [
+      {'t': 'h', 'level': 1, 'text': 'One English — школа английского языка'},
+      {'t': 'p', 'runs': [{'text': 'Шымкент · филиалы «Янги шахар» и «Север»'}]},
+      {'t': 'h', 'level': 2, 'text': 'О школе'},
+      {'t': 'p', 'runs': [{'text': 'Миссия:', 'b': true}, {'text': ' сделать изучение английского доступным, интересным и эффективным.'}]},
+      {'t': 'list', 'ordered': false, 'items': [
+        [{'text': 'Дети с 6 лет и взрослые'}],
+        [{'text': '3 занятия в неделю'}],
+        [{'text': 'Speaking Club'}],
+      ]},
+      {'t': 'h', 'level': 2, 'text': 'Контакты'},
+      {'t': 'table', 'rows': [
+        [[{'text': 'Филиал'}], [{'text': 'Адрес'}]],
+        [[{'text': 'Янги шахар'}], [{'text': 'Тамерлановское шоссе 3/4'}]],
+        [[{'text': 'Север'}], [{'text': 'ул. Рыскулова 72/8'}]],
+      ]},
+    ],
+  }
+];
+
+List<_Json> _demoNews() {
+  final now = DateTime.now().toUtc();
+  return [
+    {
+      'id': 2,
+      'kind': 'announcement',
+      'title': 'Speaking Club в субботу',
+      'body': 'В эту субботу в 15:00 открытый Speaking Club. Приходите всей группой.',
+      'published_at': now.subtract(const Duration(hours: 5)).toIso8601String(),
+      'branch': null,
+    },
+    {
+      'id': 1,
+      'kind': 'news',
+      'title': 'Новые книги в магазине за коины',
+      'body': 'В магазине появились новые призы. Копите коины за посещаемость и домашние задания.',
+      'published_at': now.subtract(const Duration(days: 3)).toIso8601String(),
+      'branch': null,
+    },
+  ];
+}
+
+_Json _demoMap() {
+  final now = DateTime.now().toUtc();
+  String at(int days) => _day(now.add(Duration(days: days)));
+  return {
+    'current_level_id': 2,
+    'per_week': 3,
+    'percent': 34,
+    'finish_on': at(430),
+    'levels': [
+      {'id': 1, 'name': 'Beginner', 'color': '#2E9A6E', 'months': 3, 'lessons': 36, 'lessons_done': 36, 'state': 'done', 'finish_on': null},
+      {'id': 2, 'name': 'Elementary', 'color': '#1A6FD1', 'months': 4, 'lessons': 48, 'lessons_done': 21, 'state': 'current', 'finish_on': at(63), 'group': 'EL-5'},
+      {'id': 3, 'name': 'Pre-Intermediate', 'color': '#C9631A', 'months': 4, 'lessons': 48, 'lessons_done': 0, 'state': 'next', 'finish_on': at(175)},
+      {'id': 4, 'name': 'Intermediate', 'color': '#7B52C7', 'months': 4, 'lessons': 48, 'lessons_done': 0, 'state': 'next', 'finish_on': at(287)},
+      {'id': 5, 'name': 'Upper-Intermediate', 'color': '#B08900', 'months': 4, 'lessons': 60, 'lessons_done': 0, 'state': 'next', 'finish_on': at(430)},
+    ],
+  };
+}
+
+/// A Speaking Club every Saturday at 15:00 school time inside the asked range.
+List<_Json> _demoClubs(String? start, int days) {
+  final from = DateTime.tryParse('${start ?? _day(DateTime.now().toUtc())}T00:00:00Z') ?? DateTime.now().toUtc();
+  return [
+    for (var i = 0; i < days; i++)
+      if (from.add(Duration(days: i)).weekday == DateTime.saturday)
+        {
+          'id': 900000 + from.add(Duration(days: i)).day,
+          'starts_at': from.add(Duration(days: i, hours: 10)).toIso8601String(),
+          'ends_at': from.add(Duration(days: i, hours: 11)).toIso8601String(),
+          'group': 'Speaking Club',
+          'room': '3',
+          'teacher': null,
+          'status': 'planned',
+          'topic': null,
+          'club': true,
+        }
+  ];
 }

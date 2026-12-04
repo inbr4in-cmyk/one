@@ -2605,6 +2605,126 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Пользователь разблокирован'**
   String get userUnblocked;
+
+  /// No description provided for @myStages.
+  ///
+  /// In ru, this message translates to:
+  /// **'Мои стадии'**
+  String get myStages;
+
+  /// No description provided for @mapTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Карта обучения'**
+  String get mapTitle;
+
+  /// No description provided for @mapEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'Курс ещё не выбран'**
+  String get mapEmpty;
+
+  /// No description provided for @mapStage.
+  ///
+  /// In ru, this message translates to:
+  /// **'Этап {n} из {all}'**
+  String mapStage(int n, int all);
+
+  /// No description provided for @mapFinishAll.
+  ///
+  /// In ru, this message translates to:
+  /// **'Финиш всего пути: {d}'**
+  String mapFinishAll(String d);
+
+  /// No description provided for @mapDone.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пройден'**
+  String get mapDone;
+
+  /// No description provided for @mapNow.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сейчас здесь'**
+  String get mapNow;
+
+  /// No description provided for @mapLessons.
+  ///
+  /// In ru, this message translates to:
+  /// **'Уроков: {done} из {all}'**
+  String mapLessons(int done, int all);
+
+  /// No description provided for @mapLessonsAll.
+  ///
+  /// In ru, this message translates to:
+  /// **'Уроков: {n}'**
+  String mapLessonsAll(int n);
+
+  /// No description provided for @mapFinish.
+  ///
+  /// In ru, this message translates to:
+  /// **'Закончит курс: {d}'**
+  String mapFinish(String d);
+
+  /// No description provided for @mapUntil.
+  ///
+  /// In ru, this message translates to:
+  /// **'до: {d}'**
+  String mapUntil(String d);
+
+  /// No description provided for @mapGoal.
+  ///
+  /// In ru, this message translates to:
+  /// **'Финиш'**
+  String get mapGoal;
+
+  /// No description provided for @newsTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новости и объявления'**
+  String get newsTitle;
+
+  /// No description provided for @newsShort.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новости'**
+  String get newsShort;
+
+  /// No description provided for @newsEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пока ничего не опубликовано'**
+  String get newsEmpty;
+
+  /// No description provided for @kindNews.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новость'**
+  String get kindNews;
+
+  /// No description provided for @kindAnnouncement.
+  ///
+  /// In ru, this message translates to:
+  /// **'Объявление'**
+  String get kindAnnouncement;
+
+  /// No description provided for @aboutTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'О нас'**
+  String get aboutTitle;
+
+  /// No description provided for @aboutEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'Страница пока пустая'**
+  String get aboutEmpty;
+
+  /// No description provided for @speakingClub.
+  ///
+  /// In ru, this message translates to:
+  /// **'Speaking Club'**
+  String get speakingClub;
 }
 
 class _AppLocalizationsDelegate

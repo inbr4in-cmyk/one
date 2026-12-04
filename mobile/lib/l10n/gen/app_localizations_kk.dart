@@ -1428,4 +1428,76 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String get userUnblocked => 'Пайдаланушы бұғаттан шығарылды';
+
+  @override
+  String get myStages => 'Менің кезеңдерім';
+
+  @override
+  String get mapTitle => 'Оқу картасы';
+
+  @override
+  String get mapEmpty => 'Курс әлі таңдалмаған';
+
+  @override
+  String mapStage(int n, int all) {
+    return '$all кезеңнің $n-і';
+  }
+
+  @override
+  String mapFinishAll(String d) {
+    return 'Бүкіл жолдың мәресі: $d';
+  }
+
+  @override
+  String get mapDone => 'Өтілді';
+
+  @override
+  String get mapNow => 'Қазір осында';
+
+  @override
+  String mapLessons(int done, int all) {
+    return 'Сабақ: $all-ден $done';
+  }
+
+  @override
+  String mapLessonsAll(int n) {
+    return 'Сабақ: $n';
+  }
+
+  @override
+  String mapFinish(String d) {
+    return 'Курсты аяқтайды: $d';
+  }
+
+  @override
+  String mapUntil(String d) {
+    return '$d дейін';
+  }
+
+  @override
+  String get mapGoal => 'Мәре';
+
+  @override
+  String get newsTitle => 'Жаңалықтар мен хабарландырулар';
+
+  @override
+  String get newsShort => 'Жаңалықтар';
+
+  @override
+  String get newsEmpty => 'Әзірге ештеңе жарияланбаған';
+
+  @override
+  String get kindNews => 'Жаңалық';
+
+  @override
+  String get kindAnnouncement => 'Хабарландыру';
+
+  @override
+  String get aboutTitle => 'Біз туралы';
+
+  @override
+  String get aboutEmpty => 'Бет әзірге бос';
+
+  @override
+  String get speakingClub => 'Speaking Club';
 }

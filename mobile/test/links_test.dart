@@ -17,6 +17,9 @@ void main() {
       '/portal/homework/9': '/homework/9',
       '/portal/payments/': '/payments',
       '/portal/rules': '/rules',
+      '/portal/news?id=5': '/news',
+      '/portal/about': '/about',
+      '/portal/map': '/map',
       'https://app.oneenglish.kz/portal/notifications': '/notifications',
       '/something/else': '/home',
     };

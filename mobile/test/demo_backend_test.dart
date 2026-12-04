@@ -51,4 +51,22 @@ void main() {
     await api.cancelOrder(order.id);
     expect((await api.coins(sid)).balance, balance);
   });
+
+  test('demo: map of courses, news, about page and the Speaking Club', () async {
+    final b = DemoBackend();
+    final api = _api(b);
+    await api.otpVerify(b.phoneOf('parent'), DemoBackend.code);
+    final kid = (await api.portalMe()).children.first.id;
+    final map = await api.learningMap(kid);
+    expect(map.current?.name, 'Elementary');
+    expect(map.levels.map((x) => x.state), ['done', 'current', 'next', 'next', 'next']);
+    expect(map.finishOn, isNotNull);
+    final news = await api.news();
+    expect(news.first.announcement, isTrue);
+    final about = await api.about();
+    expect(about.single.blocks.map((x) => x.type).toSet(), {'h', 'p', 'list', 'table'});
+    final clubs = await api.clubs(kid, days: 14);
+    expect(clubs, hasLength(2));
+    expect(clubs.every((l) => l.club && l.group == 'Speaking Club'), isTrue);
+  });
 }

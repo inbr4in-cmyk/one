@@ -16,6 +16,7 @@ import 'screens/profile.dart';
 import 'screens/progress.dart';
 import 'screens/rules.dart';
 import 'screens/schedule.dart';
+import 'screens/school.dart';
 import 'screens/shell.dart';
 import 'state/lock.dart';
 import 'state/session.dart';
@@ -108,6 +109,9 @@ GoRouter buildRouter(Session session, LockController lock) => GoRouter(
             parentNavigatorKey: rootKey,
             builder: (_, st) => BlockedGate(child: ChatThreadScreen(id: int.parse(st.pathParameters['id']!)))),
         GoRoute(path: '/progress', parentNavigatorKey: rootKey, builder: (_, _) => const BlockedGate(child: ProgressScreen())),
+        GoRoute(path: '/map', parentNavigatorKey: rootKey, builder: (_, _) => const BlockedGate(child: MapScreen())),
+        GoRoute(path: '/news', parentNavigatorKey: rootKey, builder: (_, _) => const NewsScreen()),
+        GoRoute(path: '/about', parentNavigatorKey: rootKey, builder: (_, _) => const AboutScreen()),
         GoRoute(path: '/books', parentNavigatorKey: rootKey, builder: (_, _) => const BooksScreen()),
         GoRoute(path: '/orders', parentNavigatorKey: rootKey, builder: (_, _) => const OrdersScreen()),
         GoRoute(path: '/coins/history', parentNavigatorKey: rootKey, builder: (_, _) => const CoinHistoryScreen()),
