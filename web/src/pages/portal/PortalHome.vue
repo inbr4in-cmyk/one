@@ -37,7 +37,9 @@ const greeting = computed(() => {
   return t(h < 12 ? 'dash.morning' : h < 18 ? 'dash.day' : 'dash.evening', { name: (portal.me?.full_name ?? '').split(' ')[0] })
 })
 const tiles = computed(() => [
+  { to: '/portal/map', icon: 'trend', label: t('nv.sch.map.title') },
   { to: '/portal/progress', icon: 'progress', label: t('portal.nav.progress') },
+  { to: '/portal/news', icon: 'bell', label: t('nav.news') },
   { to: '/portal/payments', icon: 'wallet', label: t('portal.nav.payments') },
   { to: '/portal/coins', icon: 'coin', label: t('portal.nav.coins') },
   { to: '/portal/feedback', icon: 'flag', label: t('nav.feedback') },

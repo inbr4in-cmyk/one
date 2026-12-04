@@ -18,7 +18,11 @@ const lessons = ref<PortalLesson[] | null>(null)
 watch([() => portal.child?.id, start], async ([id]) => {
   lessons.value = null
   if (!id) return
-  lessons.value = await portalApi.schedule(id, { start: isoDate(start.value), days: DAYS }).catch(() => [])
+  const p = { start: isoDate(start.value), days: DAYS }
+  // the Speaking Club of the branch is open to everyone: shown beside the student's own lessons
+  const [own, clubs] = await Promise.all([portalApi.schedule(id, p).catch(() => []), portalApi.clubs(id, p).catch(() => [])])
+  const mine = new Set(own.map((l) => l.id))
+  lessons.value = [...own, ...clubs.filter((c) => !mine.has(c.id))].sort((a, b) => a.starts_at.localeCompare(b.starts_at))
 }, { immediate: true })
 
 const days = computed(() => {
@@ -48,13 +52,14 @@ const isPast = (l: PortalLesson) => new Date(l.ends_at).getTime() < nowMs()
     <UiEmptyState v-else-if="!days.length" icon="cal" :title="t('portal.noLessonsRange')" />
     <template v-for="[d, list] in days" :key="d">
       <div class="p-day">{{ d === today ? t('portal.today') : dayLabel(`${d}T12:00:00`, loc, { weekday: 'long', day: 'numeric', month: 'long' }) }}</div>
-      <div v-for="l in list" :key="l.id" class="p-lesson" :class="{ cancelled: l.status === 'cancelled' }" :style="isPast(l) && l.status !== 'cancelled' ? 'opacity:.72' : undefined">
+      <div v-for="l in list" :key="l.id" class="p-lesson" :class="{ cancelled: l.status === 'cancelled', club: l.club }" :style="isPast(l) && l.status !== 'cancelled' ? 'opacity:.72' : undefined">
         <div class="p-when"><b>{{ hm(l.starts_at, loc) }}</b><span>{{ hm(l.ends_at, loc) }}</span></div>
         <div class="grow">
           <b>{{ l.group || t('portal.individual') }}</b>
           <span>{{ [l.teacher, l.room].filter(Boolean).join(' · ') }}<template v-if="l.topic"> · {{ l.topic }}</template></span>
           <span v-if="l.cancel_reason" class="redc" style="display: block">{{ l.cancel_reason }}</span>
         </div>
+        <UiChip v-if="l.club" tone="info" small>{{ t('nv.sch.club') }}</UiChip>
         <UiChip v-if="l.status === 'cancelled'" tone="red" small>{{ t('portal.cancelled') }}</UiChip>
         <UiChip v-else-if="l.status === 'done'" tone="ok" small>{{ t('portal.held') }}</UiChip>
       </div>

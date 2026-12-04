@@ -33,6 +33,8 @@ export interface PortalLesson {
   status: 'planned' | 'done' | 'cancelled'
   cancel_reason: string | null
   topic: string | null
+  /** an open lesson of the branch (Speaking Club), not of the student's group */
+  club?: boolean
 }
 
 export interface PortalMark {
@@ -82,6 +84,7 @@ export interface PortalTest {
 export const portalApi = {
   me: () => http.get<PortalMe>('/portal/me'),
   schedule: (id: number, p: { start?: string; days?: number } = {}) => http.get<PortalLesson[]>(`/portal/students/${id}/schedule${qs(p)}`),
+  clubs: (id: number, p: { start?: string; days?: number } = {}) => http.get<PortalLesson[]>(`/portal/students/${id}/clubs${qs(p)}`, { silent: true }),
   attendance: (id: number) => http.get<{ items: PortalMark[]; month: { lessons: number; present: number; rate: number | null } }>(`/portal/students/${id}/attendance`, { silent: true }),
   homework: (id: number) => http.get<PortalHomework[]>(`/portal/students/${id}/homework`, { silent: true }),
   submit: (hwId: number, body: { student_id: number; answer?: string | null; file_key?: string | null }) =>

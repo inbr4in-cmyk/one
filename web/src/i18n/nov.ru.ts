@@ -328,6 +328,18 @@ export default {
       until: 'по {d}',
       byMonth: 'По месяцам',
     },
+    sch: {
+      upload: 'Загрузить Word', replace: 'Заменить файл', rename: 'Название', del: 'Удалить', saved: 'Страница обновлена', title: 'Заголовок',
+      aboutEmpty: 'Страница пока пустая', removeTitle: 'Удалить?', all: 'Все', news: 'Новости', announcements: 'Объявления',
+      kind: { news: 'Новость', announcement: 'Объявление' }, aud: { all: 'Всем', staff: 'Сотрудникам', clients: 'Ученикам и родителям' },
+      everyBranch: 'Все филиалы', write: 'Написать', what: 'Что это', text: 'Текст', forWhom: 'Кому', publish: 'Опубликовать',
+      fill: 'Напишите заголовок и текст', sent: 'Опубликовано, уведомления: {n}', newsEmpty: 'Пока ничего не опубликовано', club: 'Speaking Club',
+      map: {
+        title: 'Моя карта', tab: 'Карта обучения', empty: 'Курс ещё не выбран', stage: 'Этап {n} из {all}', whole: 'Весь путь пройден на {p}%',
+        finishAll: 'Финиш всего пути: {d}', done: 'Пройден', now: 'Сейчас здесь', lessons: 'Уроков: {done} из {all}', lessonsAll: 'Уроков: {n}',
+        finish: 'Закончит курс: {d}', until: 'до: {d}', goal: 'Финиш',
+      },
+    },
     dec4: {
       markAll: 'Отметьте всех учеников: без отметки {n}', support: 'Support-уроки · {n}', held: 'Проведён', veiled: 'Зарплата за месяц появится после расчёта',
       rep: { tab: 'По задачам', leave: 'Хочет уйти', absence: 'Пропускал урок', student: 'Ученик', result: 'Итог', leftOn: 'Когда ушёл', reason: 'Причина', responsible: 'Ответственный', misses: 'Пропусков', noReasonYet: 'Задача ещё открыта', state: { left: 'Ушёл', open: 'Решение не принято', stays: 'Остался' } },

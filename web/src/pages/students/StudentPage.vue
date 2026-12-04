@@ -29,8 +29,10 @@ import { dmy, money } from '@/utils/dates'
 import { shortDate } from '@/utils/format'
 import { formatPhone } from '@/utils/phone'
 import type { Locale } from '@/i18n'
+import LearningMap from '@/components/school/LearningMap.vue'
+import { schoolApi, type LearningMapData } from '@/api/school'
 
-type Tab = 'overview' | 'history' | 'ledger' | 'payments' | 'tests' | 'coins' | 'books'
+type Tab = 'overview' | 'map' | 'history' | 'ledger' | 'payments' | 'tests' | 'coins' | 'books'
 
 const { t, locale } = useI18n()
 const srcLabel = useSourceLabel()
@@ -92,6 +94,7 @@ const tabs = computed(() => {
   const items: { value: Tab; label: string }[] = [{ value: 'overview', label: t('students.tab.overview') }]
   // a teacher: the lessons side only (tests, coins); the history, the balance, payments and books are closed
   const full = !s.value?.limited
+  items.push({ value: 'map', label: t('nv.sch.map.tab') })
   if (full) items.push({ value: 'history', label: t('students.tab.history') })
   if (full) items.push({ value: 'ledger', label: t('students.tab.ledger') })
   if (full && auth.can('payments.view')) items.push({ value: 'payments', label: t('students.tab.payments') })
@@ -119,7 +122,15 @@ async function loadPayments() {
   payments.value = (await paymentsApi.list({ student_id: id.value, limit: 50 }).catch(() => ({ items: [] }))).items
 }
 
+const map = ref<LearningMapData | null>(null)
+const mapLoaded = ref(false)
 async function loadTab(v: Tab) {
+  if (v === 'map') {
+    mapLoaded.value = false
+    map.value = await schoolApi.map(id.value).catch(() => null)
+    mapLoaded.value = true
+    return
+  }
   if (v === 'history' && !hist.value) hist.value = await studentsApi.history(id.value).catch(() => [])
   if (v === 'ledger' && !ledger.value) ledger.value = await studentsApi.ledger(id.value).catch(() => [])
   if (v === 'tests' && !attempts.value) {
@@ -385,6 +396,11 @@ const canRefund = (p: Payment) => auth.can('payments.refund') && p.refunded < p.
       </UiCard>
 
       <StudentCoinsTab v-else-if="tab === 'coins'" key="c" :student="s" />
+      <UiCard v-else-if="tab === 'map'" key="m" style="max-width: 720px">
+        <UiSkeleton v-if="!mapLoaded" :lines="6" />
+        <UiEmptyState v-else-if="!map || !map.levels.length" icon="trend" :title="t('nv.sch.map.empty')" />
+        <LearningMap v-else :data="map" />
+      </UiCard>
       <StudentBooksTab v-else-if="tab === 'books'" key="b" :student="s" @sold="afterPayment" />
       <UiCard v-else key="t" flush>
         <div v-if="!attempts" style="padding: 18px"><UiSkeleton :lines="3" /></div>

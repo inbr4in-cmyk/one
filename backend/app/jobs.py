@@ -627,6 +627,30 @@ async def review_account(db: AsyncSession) -> dict:
     return {"student_id": st.id, "created": made, "branch_id": st.branch_id}
 
 
+async def about_add(db: AsyncSession, path: str) -> dict:
+    """«О нас»: put a Word file on the page from the server's disk (python -m app.jobs about-add /path/file.docx).
+    A file with the same name already on the page is replaced, not added twice."""
+    import os
+
+    from app.models import AboutDoc
+    from app.services import docx_blocks
+
+    name = os.path.basename(path)[-200:]
+    with open(path, "rb") as f:
+        blocks = docx_blocks.parse(f.read())
+    d = await db.scalar(select(AboutDoc).where(AboutDoc.file_name == name, AboutDoc.archived_at.is_(None)))
+    if d is None:
+        last = await db.scalar(select(func.max(AboutDoc.position)).where(AboutDoc.archived_at.is_(None)))
+        title = next((b["text"] for b in blocks if b["t"] == "h"), name.rsplit(".", 1)[0])[:200]
+        d = AboutDoc(title=title, file_name=name, position=(last or 0) + 1, blocks=blocks)
+        db.add(d)
+        what = "added"
+    else:
+        d.blocks, what = blocks, "replaced"
+    await db.commit()
+    return {"about": what, "id": d.id, "title": d.title, "blocks": len(blocks)}
+
+
 async def loop() -> None:
     """Pushes every 5 s (ТЗ: push ≤ 1 min), minutely jobs every 60 s, nightly at 03:00 school time."""
     from app.services.push import push_pending
@@ -657,6 +681,7 @@ if __name__ == "__main__":
                                  "close-left-members": close_left_members, "review-account": review_account,
                                  "instagram-names": instagram_names, "ads-sync": ads_sync, "binotel-sync": binotel_sync, "birthdays": birthdays,
                                  "test-bpt2": lambda db: __import__("app.services.test_data", fromlist=["seed_bpt2"]).seed_bpt2(db),
+                                 "about-add": lambda db: about_add(db, sys.argv[2]),
                                  "tests-import-preview": lambda db: __import__("app.services.test_import", fromlist=["run"]).run(db, sys.argv[2], False),
                                  "tests-import-fix": lambda db: __import__("app.services.test_import", fromlist=["run"]).run(db, sys.argv[2], True),
                                  "plan-seed": lambda db: __import__("app.services.plan", fromlist=["seed"]).seed(db),

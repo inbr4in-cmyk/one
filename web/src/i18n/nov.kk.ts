@@ -327,6 +327,18 @@ export default {
       until: '{d} дейін',
       byMonth: 'Ай бойынша',
     },
+    sch: {
+      upload: 'Word жүктеу', replace: 'Файлды ауыстыру', rename: 'Атауы', del: 'Жою', saved: 'Бет жаңартылды', title: 'Тақырып',
+      aboutEmpty: 'Бет әзірге бос', removeTitle: 'Жою керек пе?', all: 'Барлығы', news: 'Жаңалықтар', announcements: 'Хабарландырулар',
+      kind: { news: 'Жаңалық', announcement: 'Хабарландыру' }, aud: { all: 'Барлығына', staff: 'Қызметкерлерге', clients: 'Оқушылар мен ата-аналарға' },
+      everyBranch: 'Барлық филиал', write: 'Жазу', what: 'Түрі', text: 'Мәтін', forWhom: 'Кімге', publish: 'Жариялау',
+      fill: 'Тақырып пен мәтінді жазыңыз', sent: 'Жарияланды, хабарламалар: {n}', newsEmpty: 'Әзірге ештеңе жарияланбаған', club: 'Speaking Club',
+      map: {
+        title: 'Менің картам', tab: 'Оқу картасы', empty: 'Курс әлі таңдалмаған', stage: '{all} кезеңнің {n}-і', whole: 'Жолдың {p}% өтілді',
+        finishAll: 'Бүкіл жолдың мәресі: {d}', done: 'Өтілді', now: 'Қазір осында', lessons: 'Сабақ: {all}-ден {done}', lessonsAll: 'Сабақ: {n}',
+        finish: 'Курсты аяқтайды: {d}', until: '{d} дейін', goal: 'Мәре',
+      },
+    },
     dec4: {
       markAll: 'Барлық оқушыны белгілеңіз: белгісіз {n}', support: 'Support сабақтары · {n}', held: 'Өткізілді', veiled: 'Айлық жалақы есеп айырысқаннан кейін көрінеді',
       rep: { tab: 'Тапсырмалар бойынша', leave: 'Кеткісі келеді', absence: 'Сабақ жіберген', student: 'Оқушы', result: 'Нәтиже', leftOn: 'Қашан кетті', reason: 'Себебі', responsible: 'Жауапты', misses: 'Жіберген сабақ', noReasonYet: 'Тапсырма әлі ашық', state: { left: 'Кетті', open: 'Шешім қабылданбаған', stays: 'Қалды' } },

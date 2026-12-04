@@ -52,6 +52,9 @@ const portalRoutes: RouteRecordRaw[] = [
   portal('chats/:id(\\d+)?', 'portal-chats', 'portal.nav.chats', () => import('@/pages/chats/ChatsPage.vue'), { flush: true }),
   portal('feedback', 'portal-feedback', 'nav.feedback', () => import('@/pages/FeedbackPage.vue')),
   portal('roadmap', 'portal-roadmap', 'nav.roadmap', () => import('@/pages/RoadmapPage.vue')),
+  portal('map', 'portal-map', 'nv.sch.map.title', () => import('@/pages/portal/PortalMap.vue')),
+  portal('news', 'portal-news', 'nav.news', () => import('@/pages/NewsPage.vue')),
+  portal('about', 'portal-about', 'nav.about', () => import('@/pages/AboutPage.vue')),
   portal('rules', 'portal-rules', 'nav.rules', () => import('@/pages/RulesPage.vue')),
   portal('teachers/:id(\\d+)', 'portal-teacher', 'nv.profile.title', () => import('@/pages/staff/ProfilePage.vue')),
   portal('profile', 'portal-profile', 'portal.nav.profile', () => import('@/pages/portal/PortalProfile.vue')),
@@ -109,6 +112,8 @@ function portalPath(path: string): string {
   if (staff) return `/portal/teachers/${staff[1]}`
   if (path.startsWith('/complaints') || path.startsWith('/feedback')) return '/portal/feedback'
   if (path.startsWith('/rules')) return '/portal/rules'
+  if (path.startsWith('/news')) return '/portal/news'
+  if (path.startsWith('/about')) return '/portal/about'
   return '/portal'
 }
 
