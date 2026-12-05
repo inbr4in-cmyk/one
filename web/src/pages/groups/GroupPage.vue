@@ -10,6 +10,7 @@ import StudentPicker from '@/components/students/StudentPicker.vue'
 import GroupFormDrawer from '@/components/schedule/GroupFormDrawer.vue'
 import HomeworkDrawer from '@/components/homework/HomeworkDrawer.vue'
 import HomeworkModal from '@/components/homework/HomeworkModal.vue'
+import GroupMethodics from '@/components/school/GroupMethodics.vue'
 import { academicsApi, type Group, type GroupMember, type Homework, type Lesson } from '@/api/academics'
 import type { Room } from '@/api/org'
 import type { StudentListItem } from '@/api/students'
@@ -349,6 +350,8 @@ const lessonState = (l: Lesson) => (l.status === 'cancelled' ? 'red' : l.attenda
             <p v-if="!upcoming.length" class="muted m0">{{ t('groups.noLessons') }}</p>
           </template>
         </UiCard>
+
+        <GroupMethodics v-if="g.kind !== 'club'" :group-id="g.id" />
 
         <UiCard v-if="auth.can('homework.view')" :title="t('groups.hw.title')" icon="homework">
           <template v-if="auth.can('homework.manage')" #actions><UiButton size="sm" variant="ghost" icon="plus" @click="openHw()">{{ t('common.add') }}</UiButton></template>

@@ -5,7 +5,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import ArchiveMixin, Base, IdMixin, TimestampMixin
-from app.models._types import DT, DTN, Int, IntN, Json, StrN, TextN, fk
+from app.models._types import DT, DTN, D, Int, IntN, Json, StrN, TextN, fk
 
 
 class Test(IdMixin, TimestampMixin, ArchiveMixin, Base):
@@ -73,6 +73,25 @@ class Attempt(IdMixin, TimestampMixin, Base):
     part_started_at: Mapped[DTN]  # a staged test: when the current stage began for this person
     marks: Mapped[dict | None] = mapped_column(JSONB, nullable=True, default=None)  # manual points: {question id: points}
     trial: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # staff trying the test themselves
+
+
+class OldTestScore(IdMixin, TimestampMixin, ArchiveMixin, Base):
+    """A score a student got before the tests moved to the site, typed in by hand (owner, 05.12.2026):
+    «Elementary · Progress Test 1 · 75»."""
+    __tablename__ = "old_test_scores"
+
+    student_id: Mapped[int] = fk("students.id")
+    level_id: Mapped[int] = fk("levels.id", index=False)
+    kind: Mapped[str] = mapped_column(String(16))  # progress | final
+    number: Mapped[int] = mapped_column(Integer, default=1)  # Progress Test 1, 2, …
+    score: Mapped[int] = mapped_column(Integer)
+    max_score: Mapped[int] = mapped_column(Integer, default=100)
+    taken_on: Mapped[D]
+    added_by: Mapped[int | None] = fk("users.id", nullable=True, index=False)
+
+    @property
+    def title(self) -> str:
+        return "Final Test" if self.kind == "final" else f"Progress Test {self.number}"
 
 
 class TestSession(IdMixin, TimestampMixin, Base):

@@ -23,16 +23,19 @@ const KEY = { present: 'p', late: 'l', absent: 'a', excused: 'e' } as const
 const now = schoolNow()
 const year = ref(now.getFullYear())
 const month = ref(now.getMonth() + 1)
-const marks = ref<Mark[] | null>(null)
+const all = ref<Mark[] | null>(null)
+/** ordinary lessons in the calendar; support lessons apart, under it (owner, 05.12.2026) */
+const marks = computed(() => all.value && all.value.filter((m) => !m.support))
+const support = computed(() => (all.value ?? []).filter((m) => m.support))
 const frozen = ref<Set<string>>(new Set())
 const key = computed(() => `${year.value}-${String(month.value).padStart(2, '0')}`)
 let seq = 0
 watch(() => [props.studentId, key.value], async () => {
   const my = ++seq
-  marks.value = null
+  all.value = null
   const r = await studentsApi.attendanceMonth(props.studentId, key.value).catch(() => ({ marks: [], frozen: [] as string[] }))
   if (my !== seq) return
-  marks.value = r.marks
+  all.value = r.marks
   frozen.value = new Set(r.frozen)
 }, { immediate: true })
 
@@ -90,11 +93,27 @@ const tip = (m: Mark) => `${m.time}${m.group ? ` · ${m.group}` : ''} · ${t(`st
         <span><i style="background: var(--grid)" />{{ t('students.att.e') }} · {{ count('excused') }}</span>
         <span v-if="frozen.size"><i class="fz" />{{ t('nv.cal.frozen') }} · {{ frozen.size }}</span>
       </div>
+      <div v-if="support.length" class="ac-sup">
+        <b>{{ t('nv.dec5.supportN', { n: support.length }) }}</b>
+        <component :is="canOpen ? 'button' : 'div'" v-for="m in support" :key="m.lesson_id" :type="canOpen ? 'button' : undefined" class="ac-sup-r" :class="{ go: canOpen }" @click="openLesson(m.lesson_id)">
+          <i :class="CLS[m.status]" />
+          <span class="num">{{ m.date.slice(8) }}.{{ m.date.slice(5, 7) }} · {{ m.time }}</span>
+          <span class="grow">{{ m.topic || 'Support' }}</span>
+          <span class="muted">{{ t(`students.att.${KEY[m.status]}`) }}</span>
+        </component>
+      </div>
     </template>
   </UiCard>
 </template>
 
 <style scoped>
+.ac-sup { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 4px; font-size: 13.5px }
+.ac-sup-r { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border: 0; background: none; border-radius: 8px; text-align: left; font: inherit; color: inherit; width: 100% }
+.ac-sup-r.go { cursor: pointer }
+.ac-sup-r.go:hover { background: var(--navy-50) }
+.ac-sup-r i { width: 9px; height: 9px; border-radius: 3px; flex: none }
+.ac-sup-r i.p { background: var(--ok) } .ac-sup-r i.l { background: var(--warn) } .ac-sup-r i.a { background: var(--red) } .ac-sup-r i.f { background: var(--grid) }
+.ac-sup-r .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .ac-top { display: flex; gap: 8px; margin-bottom: 12px }
 .ac-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin-bottom: 12px }
 .wd { text-align: center; font-size: 11px; color: var(--muted); text-transform: lowercase; padding-bottom: 2px }

@@ -34,7 +34,7 @@ async def test_lesson_moved_onto_a_day_with_a_lesson_is_marked_too_and_both_show
     assert r.status_code == 200, r.text
     moved = r.json()
     assert moved["moved_from_id"] == prev_id and moved["moved_from_at"]
-    marks = {"marks": [{"student_id": sid, "status": "present"}], "reason": "позже"}
+    marks = {"topic": "Тема урока", "marks": [{"student_id": sid, "status": "present"}], "reason": "позже"}
     assert (await client.put(f"/api/lessons/{moved['id']}/attendance", headers=owner_h, json=marks)).status_code == 200
     r = await client.put(f"/api/lessons/{own_id}/attendance", headers=owner_h, json=marks)
     assert r.status_code == 200, r.text  # two real lessons that day: no «уже отмечен»
@@ -58,7 +58,7 @@ async def test_two_absences_alert_only_without_a_good_reason(client, db, owner_h
     await db.commit()
 
     async def mark(lid, st):
-        r = await client.put(f"/api/lessons/{lid}/attendance", headers=owner_h, json={"marks": [{"student_id": sid, "status": st}], "reason": "позже"})
+        r = await client.put(f"/api/lessons/{lid}/attendance", headers=owner_h, json={"topic": "Тема урока", "marks": [{"student_id": sid, "status": st}], "reason": "позже"})
         assert r.status_code == 200, r.text
         return len(list(await db.scalars(select(Task).where(Task.auto_kind == "absence2", Task.link_id == sid))))
 
@@ -107,7 +107,7 @@ async def test_group_is_finished_with_a_past_date(client, db, owner_h):
         ids[back] = x.id
     rule_id = rule.id
     await db.commit()
-    marks = {"marks": [{"student_id": sid, "status": "present"}], "reason": "позже"}
+    marks = {"topic": "Тема урока", "marks": [{"student_id": sid, "status": "present"}], "reason": "позже"}
     assert (await client.put(f"/api/lessons/{ids[2]}/attendance", headers=owner_h, json=marks)).status_code == 200
     fin = today() - timedelta(days=3)
     r = await client.post(f"/api/groups/{gid}/archive", headers=owner_h, json={"finished_on": fin.isoformat()})
@@ -147,10 +147,10 @@ async def test_individual_lesson_of_a_frozen_student_is_closed(client, db, owner
     assert r.status_code == 200, r.text
     rows = {x["id"]: x for x in (await client.get(f"/api/lessons?from={d - timedelta(days=6)}&to={d}", headers=owner_h)).json()}
     assert rows[ids[0]]["frozen"] is True and rows[ids[1]]["frozen"] is False
-    marks = {"marks": [], "reason": "позже"}
+    marks = {"topic": "Тема урока", "marks": [], "reason": "позже"}
     r = await client.put(f"/api/lessons/{ids[0]}/attendance", headers=owner_h, json=marks)
     assert r.status_code == 409 and "заморозке" in r.text
-    marks = {"marks": [{"student_id": sid, "status": "present"}], "reason": "позже"}
+    marks = {"topic": "Тема урока", "marks": [{"student_id": sid, "status": "present"}], "reason": "позже"}
     assert (await client.put(f"/api/lessons/{ids[1]}/attendance", headers=owner_h, json=marks)).status_code == 200
 
 

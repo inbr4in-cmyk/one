@@ -137,7 +137,7 @@ async def test_held_lessons_left_on_a_level_with_its_own_rate_are_counted_again(
     db.add(x)
     await db.commit()
     lid = x.id
-    r = await client.put(f"/api/lessons/{lid}/attendance", headers=owner_h, json={"marks": [{"student_id": sid, "status": "present"}], "reason": "позже"})
+    r = await client.put(f"/api/lessons/{lid}/attendance", headers=owner_h, json={"topic": "Тема урока", "marks": [{"student_id": sid, "status": "present"}], "reason": "позже"})
     assert r.status_code == 200, r.text
     amount = lambda: db.scalar(select(Accrual.amount).where(Accrual.kind == "lesson", Accrual.ref_id == lid))  # noqa: E731
     assert await amount() == 5000

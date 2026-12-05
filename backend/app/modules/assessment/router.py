@@ -2,7 +2,7 @@
 
 import hashlib
 import hmac
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Annotated
 
 import jwt
@@ -17,11 +17,11 @@ from app.core.errors import bad_request, forbidden, not_found
 from app.core.ratelimit import client_ip, hit
 from app.core.schemas import In, ORM
 from app.core.security import create_purpose_token, decode_purpose_token, normalize_phone
-from app.models import Attempt, Branch, Group, GroupMember, Lead, LeadEvent, Level, Question, Student, Test
+from app.models import Attempt, Branch, Group, GroupMember, Lead, LeadEvent, Level, OldTestScore, Question, Student, Test
 from app.models.crm import LeadSource
 from app.modules.crm.service import create_lead, crm_people, find_by_phone
 from app.modules.students.scope import get_student_scoped
-from app.services.clock import now, today
+from app.services.clock import at_local, now, today
 from app.services.coins import award_auto
 from app.services.messaging import notify_user
 from app.services.payroll import accrue_once
@@ -374,6 +374,10 @@ class AttemptOut(ORM):
     max_score: int | None = None
     duration_sec: int | None = None  # a group test taken online: how long it took
     session_id: int | None = None
+    # a score typed in by hand from the time before the site: `old_id` is its row, the level is in the title
+    old_id: int | None = None
+    level_id: int | None = None
+    can_delete: bool = False
 
 
 async def finalize_final(db: DB, a: Attempt, t: Test, actor_id: int | None) -> None:
@@ -473,7 +477,86 @@ async def student_tests(student_id: int, db: DB, actor: CurrentActor) -> list[At
         o = AttemptOut.model_validate(a)
         o.test_title, o.test_kind, o.max_score = t.title, t.kind, t.max_score
         out.append(o)
+    may = await _may_add_old(db, actor)
+    for x, lv in (await db.execute(select(OldTestScore, Level.name).join(Level, Level.id == OldTestScore.level_id).where(
+            OldTestScore.student_id == s.id, OldTestScore.archived_at.is_(None)))).all():
+        out.append(AttemptOut(id=-x.id, test_id=0, student_id=s.id, lead_id=None, auto_score=x.score, manual_score=None,
+                              score=x.score, status="done", recommended_level_id=None, finished_at=at_local(x.taken_on, time(12)),
+                              test_title=f"{lv} · {x.title}", test_kind=x.kind, max_score=x.max_score, old_id=x.id,
+                              level_id=x.level_id, can_delete=may))
+    out.sort(key=lambda o: (o.finished_at is not None, o.finished_at or now()), reverse=True)
     return out
+
+
+async def _may_add_old(db, actor) -> bool:
+    """Old scores are typed in by the administrators and the methodist, not by a teacher."""
+    from app.services import retention
+
+    return actor.can("students", "archive") or await retention.is_methodist(db, actor.id)
+
+
+@router.get("/students/{student_id}/old-tests/allowed")
+async def may_add_old_score(student_id: int, db: DB, actor: CurrentActor) -> dict:
+    ensure_staff_mfa(actor)
+    return {"allowed": await _may_add_old(db, actor)}
+
+
+class OldScoreIn(In):
+    level_id: int = Field(ge=1)
+    kind: str = Field(pattern="^(progress|final)$")
+    number: int = Field(default=1, ge=1, le=12)
+    score: int = Field(ge=0, le=1000)
+    max_score: int = Field(default=100, ge=1, le=1000)
+    taken_on: date | None = None
+
+    @model_validator(mode="after")
+    def _fits(self) -> "OldScoreIn":
+        if self.score > self.max_score:
+            raise ValueError("Баллов больше, чем максимум")
+        return self
+
+
+@router.post("/students/{student_id}/old-tests", status_code=201)
+async def add_old_score(student_id: int, body: OldScoreIn, db: DB, actor: CurrentActor) -> dict:
+    """«Добавить старый результат»: level, test, score, date (today when not given)."""
+    ensure_staff_mfa(actor)
+    if not await _may_add_old(db, actor):
+        raise forbidden()
+    s = await get_student_scoped(db, actor, student_id)
+    level = await db.get(Level, body.level_id)
+    if level is None:
+        raise bad_request("Уровень не найден")
+    day = body.taken_on or today()
+    if day > today() or day.year < 2015:
+        raise bad_request("Дата теста: не позже сегодняшнего дня")
+    number = 1 if body.kind == "final" else body.number
+    if await db.scalar(select(OldTestScore.id).where(
+            OldTestScore.student_id == s.id, OldTestScore.level_id == level.id, OldTestScore.kind == body.kind,
+            OldTestScore.number == number, OldTestScore.archived_at.is_(None)).limit(1)):
+        raise bad_request("Этот тест у ученика уже записан")
+    x = OldTestScore(student_id=s.id, level_id=level.id, kind=body.kind, number=number, score=body.score,
+                     max_score=body.max_score, taken_on=day, added_by=actor.id)
+    db.add(x)
+    await db.flush()
+    await write_audit(db, actor_id=actor.id, action="student.old_test", entity="student", entity_id=s.id, branch_id=s.branch_id,
+                      ip=actor.ip, after={"test": f"{level.name} · {x.title}", "score": x.score, "max": x.max_score, "on": day.isoformat()})
+    await db.commit()
+    return {"id": x.id}
+
+
+@router.delete("/students/{student_id}/old-tests/{score_id}", status_code=204)
+async def remove_old_score(student_id: int, score_id: int, db: DB, actor: CurrentActor) -> None:
+    ensure_staff_mfa(actor)
+    if not await _may_add_old(db, actor):
+        raise forbidden()
+    s = await get_student_scoped(db, actor, student_id)
+    x = await db.get(OldTestScore, score_id)
+    if x is None or x.student_id != s.id or x.archived_at is not None:
+        raise not_found()
+    x.archived_at = now()
+    await write_audit(db, actor_id=actor.id, action="student.old_test_remove", entity="student", entity_id=s.id,
+                      branch_id=s.branch_id, ip=actor.ip, before={"test": x.title, "score": x.score})
+    await db.commit()
 
 
 __all__ = ["router", "Lead"]

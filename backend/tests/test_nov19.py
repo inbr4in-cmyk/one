@@ -20,7 +20,7 @@ async def test_settle_with_staff_by_parts_goes_to_expenses_and_may_leave_a_debt(
         ids.append(s["id"])
     lesson = await _lesson_now(db, g, teacher, room)
     await client.put(f"/api/lessons/{lesson.id}/attendance", headers=owner_h,
-                     json={"marks": [{"student_id": i, "status": "present"} for i in ids]})
+                     json={"topic": "Тема урока", "marks": [{"student_id": i, "status": "present"} for i in ids]})
     period = period_of(today())
     q = f"/api/payroll/settlement?user_id={teacher.id}&branch_id={bid}&period={period}"
     st = (await client.get(q, headers=owner_h)).json()

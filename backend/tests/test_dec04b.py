@@ -100,7 +100,7 @@ async def test_student_map_shows_the_stage_and_the_finish(client, db, owner_h):
     s = await _student(db, client, owner_h, bid, "Карта Ученик", "+77054040402")
     await client.post(f"/api/groups/{g['id']}/members", headers=owner_h, json={"student_id": s["id"]})
     lesson = await _lesson_now(db, g, teacher, room)
-    r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=owner_h, json={"marks": [{"student_id": s["id"], "status": "present"}]})
+    r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=owner_h, json={"topic": "Тема урока", "marks": [{"student_id": s["id"], "status": "present"}]})
     assert r.status_code == 200, r.text
     m = (await client.get(f"/api/students/{s['id']}/map", headers=owner_h)).json()
     cur = next(x for x in m["levels"] if x["state"] == "current")

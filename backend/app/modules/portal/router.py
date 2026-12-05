@@ -10,8 +10,8 @@ from app.core.deps import DB, CurrentActor
 from app.core.errors import bad_request, conflict, forbidden, not_found
 from app.core.schemas import In
 from app.models import (
-    Attempt, Attendance, Branch, Group, GroupMember, Homework, HomeworkSubmission, Lesson, LessonRating, Level, Payment,
-    Room, Test, User,
+    Attempt, Attendance, Branch, Group, GroupMember, Homework, HomeworkSubmission, Lesson, LessonRating, Level, OldTestScore,
+    Payment, Room, Test, User,
 )
 from app.models.identity import UserKind
 from app.models.learning import AttendanceStatus, LessonStatus
@@ -154,9 +154,16 @@ async def tests(student_id: int, db: DB, actor: CurrentActor) -> list[dict]:
     rows = (await db.execute(select(Attempt, Test.title, Test.kind, Test.max_score).join(Test, Test.id == Attempt.test_id)
                              .where(Attempt.student_id == s.id, Attempt.finished_at.is_not(None))
                              .order_by(Attempt.finished_at.desc()))).all()
-    return [{"id": a.id, "title": t, "kind": k, "score": a.score, "max_score": m, "finished_at": a.finished_at,
-             "duration_sec": a.duration_sec, "status": a.status}
-            for a, t, k, m in rows]
+    out = [{"id": a.id, "title": t, "kind": k, "score": a.score, "max_score": m, "finished_at": a.finished_at,
+            "duration_sec": a.duration_sec, "status": a.status}
+           for a, t, k, m in rows]
+    # scores from before the site, typed in by the school
+    for x, lv in (await db.execute(select(OldTestScore, Level.name).join(Level, Level.id == OldTestScore.level_id).where(
+            OldTestScore.student_id == s.id, OldTestScore.archived_at.is_(None)))).all():
+        out.append({"id": -x.id, "title": f"{lv} · {x.title}", "kind": x.kind, "score": x.score, "max_score": x.max_score,
+                    "finished_at": at_local(x.taken_on, time(12)), "duration_sec": None, "status": "done"})
+    out.sort(key=lambda r: r["finished_at"], reverse=True)
+    return out
 
 
 class RateIn(In):

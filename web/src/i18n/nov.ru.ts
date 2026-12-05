@@ -340,6 +340,12 @@ export default {
         finish: 'Закончит курс: {d}', until: 'до: {d}', goal: 'Финиш',
       },
     },
+    dec5: {
+      noteNeeded: 'Напишите описание урока', methodics: 'Методика', all: 'Все', offN: 'Не по плану · {n}', off: 'Не по плану', noPick: 'Урок плана не выбран',
+      expected: 'По плану: {x}', none: 'Проведённых уроков пока нет', more: 'Показать ещё {n}', supportTitle: 'Support-уроки', lessons: 'Уроки', supportN: 'Support · {n}',
+      oldAdd: 'Добавить старый результат', level: 'Уровень', pickLevel: 'Выберите уровень', test: 'Тест', score: 'Баллы', max: 'Из', date: 'Дата теста',
+      badScore: 'Проверьте баллы', old: 'Внесён вручную', removeOld: 'Удалить результат?',
+    },
     dec4: {
       markAll: 'Отметьте всех учеников: без отметки {n}', support: 'Support-уроки · {n}', held: 'Проведён', veiled: 'Зарплата за месяц появится после расчёта',
       rep: { tab: 'По задачам', leave: 'Хочет уйти', absence: 'Пропускал урок', student: 'Ученик', result: 'Итог', leftOn: 'Когда ушёл', reason: 'Причина', responsible: 'Ответственный', misses: 'Пропусков', noReasonYet: 'Задача ещё открыта', state: { left: 'Ушёл', open: 'Решение не принято', stays: 'Остался' } },

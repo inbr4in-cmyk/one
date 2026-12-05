@@ -74,7 +74,7 @@ async def test_duo_group_capacity_kind_filter_and_teacher_rate(db, client, owner
     assert [x["kind"] for x in ls] == ["duo"]
     assert (await client.get(f"/api/lessons?from={d}&to={d}&kind=individual", headers=owner_h)).json() == []
     r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=owner_h,
-                          json={"marks": [{"student_id": s["id"], "status": "present"}]})
+                          json={"topic": "Тема урока", "marks": [{"student_id": s["id"], "status": "present"}]})
     assert r.status_code == 200, r.text
     acc = await db.scalar(select(Accrual).where(Accrual.ref_type == "lesson", Accrual.ref_id == lesson.id))
     assert acc.amount == 2000

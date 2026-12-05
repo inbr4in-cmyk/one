@@ -134,6 +134,10 @@ async function save() {
     error.value = t('nv.plan.required')
     return
   }
+  if (!roster.value?.needs_reason && lesson.value?.kind !== 'support' && topic.value.trim().length < 3) {
+    error.value = t('nv.dec5.noteNeeded')
+    return
+  }
   if (!roster.value?.needs_reason && unmarked.value) {
     error.value = t('nv.dec4.markAll', { n: unmarked.value })
     return
@@ -251,7 +255,7 @@ onBeforeRouteLeave(() => (dirty.value && editable.value ? window.confirm(t('atte
           <UiField :label="t('attendance.topic')"><UiSelect v-model="planId" :options="planOptions" :label="t('attendance.topic')" block @update:model-value="dirty = true" /></UiField>
           <UiTextarea v-model="topic" :label="t('nv.plan.note')" :rows="2" :maxlength="255" @update:model-value="dirty = true" />
         </template>
-        <UiInput v-else v-model="topic" :label="t('attendance.topic')" :placeholder="t('attendance.topicPh')" @update:model-value="dirty = true" />
+        <UiInput v-else v-model="topic" :label="t('nv.plan.note')" :placeholder="t('attendance.topicPh')" @update:model-value="dirty = true" />
         <div v-if="auth.can('homework.manage') && lesson.group_id && !lessonHw.length" class="hw-quick">
           <UiInput v-model="hwTitle" :label="t('attendance.hw')" :placeholder="t('attendance.hwPh')" />
           <UiButton size="sm" variant="ghost" @click="newHw">{{ t('hw.withDetails') }}</UiButton>

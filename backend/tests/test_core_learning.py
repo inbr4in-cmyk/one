@@ -107,7 +107,7 @@ async def test_payment_attendance_balance_and_teacher_pay(db, client, owner_h):
     lesson = await _lesson_now(db, g, teacher, room)
     th = await login(client, teacher.phone)
     marks = [{"student_id": sid, "status": "present"} for sid in ids]
-    r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th, json={"marks": marks})
+    r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th, json={"topic": "Тема урока", "marks": marks})
     assert r.status_code == 200, r.text
     s0 = await db.get(Student, ids[0])
     await db.refresh(s0)
@@ -116,7 +116,7 @@ async def test_payment_attendance_balance_and_teacher_pay(db, client, owner_h):
     assert acc.amount == 2800 and acc.user_id == teacher.id
     # Re-marking two as excused: they get the lesson back and the pay follows N = 6
     marks[1]["status"] = marks[2]["status"] = "excused"
-    r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th, json={"marks": marks})
+    r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th, json={"topic": "Тема урока", "marks": marks})
     assert r.status_code == 200
     await db.refresh(acc)
     assert acc.amount == 2600
@@ -137,12 +137,12 @@ async def test_teacher_cannot_mark_next_day_admin_can_with_reason(db, client, ow
     db.add(lesson)
     await db.flush()
     th = await login(client, teacher.phone)
-    body = {"marks": [{"student_id": s["id"], "status": "present"}]}
+    body = {"topic": "Тема урока", "marks": [{"student_id": s["id"], "status": "present"}]}
     assert (await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th, json=body)).status_code == 403
     admin = await make_staff(db, "branch_admin", [YANGI], "+77040000001")
     ah = await login(client, admin.phone)
     assert (await client.put(f"/api/lessons/{lesson.id}/attendance", headers=ah, json=body)).status_code == 400
-    r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=ah, json={**body, "reason": "Учитель забыл отметить"})
+    r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=ah, json={"topic": "Тема урока", **body, "reason": "Учитель забыл отметить"})
     assert r.status_code == 200
 
 
@@ -310,7 +310,7 @@ async def test_support_lesson_without_students_pays_teacher_rate(db, client, own
     lesson = r.json()
     assert lesson["kind"] == "support" and lesson["group_id"] is None
     th = await login(client, teacher.phone)
-    r = await client.put(f"/api/lessons/{lesson['id']}/attendance", headers=th, json={"marks": []})
+    r = await client.put(f"/api/lessons/{lesson['id']}/attendance", headers=th, json={"topic": "Тема урока", "marks": []})
     assert r.status_code == 200, r.text
     acc = await db.scalar(select(Accrual).where(Accrual.ref_type == "lesson", Accrual.ref_id == lesson["id"]))
     assert acc is not None and acc.amount == 1000 and acc.user_id == teacher.id
@@ -335,7 +335,7 @@ async def test_open_lesson_club_on_schedule_pays_8000(db, client, owner_h):
     lesson.starts_at, lesson.ends_at = now() - timedelta(minutes=5), now() + timedelta(minutes=45)
     await db.commit()
     th = await login(client, teacher.phone)
-    r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th, json={"marks": []})
+    r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th, json={"topic": "Тема урока", "marks": []})
     assert r.status_code == 200, r.text
     acc = await db.scalar(select(Accrual).where(Accrual.ref_type == "lesson", Accrual.ref_id == lesson.id))
     assert acc.amount == 8000

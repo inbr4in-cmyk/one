@@ -52,7 +52,7 @@ async def test_individual_lesson_is_not_paid_when_the_student_did_not_come(clien
 
     async def pay(status):
         r = await client.put(f"/api/lessons/{lid}/attendance", headers=owner_h,
-                             json={"marks": [{"student_id": s["id"], "status": status}], "reason": "исправление"})
+                             json={"topic": "Тема урока", "marks": [{"student_id": s["id"], "status": status}], "reason": "исправление"})
         assert r.status_code == 200, r.text
         a = await db.scalar(select(Accrual).where(Accrual.kind == "lesson", Accrual.ref_id == lid))
         if a:
@@ -217,7 +217,7 @@ async def test_schedule_of_a_working_group_is_changed_from_a_past_day(client, db
     since = today() - timedelta(days=5)
     marked = next(x for x in lessons if local(x.starts_at).date() == since + timedelta(days=1))
     r = await client.put(f"/api/lessons/{marked.id}/attendance", headers=owner_h,
-                         json={"marks": [{"student_id": s["id"], "status": "present"}], "reason": "внесено позже"})
+                         json={"topic": "Тема урока", "marks": [{"student_id": s["id"], "status": "present"}], "reason": "внесено позже"})
     assert r.status_code == 200, r.text
 
     ch = f"/api/schedule-rules/{rule_id}/change"
@@ -285,7 +285,7 @@ async def test_one_lesson_is_moved_to_another_time_and_a_free_room(client, db, o
     await db.flush()
     hid = h.id
     r = await client.put(f"/api/lessons/{hid}/attendance", headers=owner_h,
-                         json={"marks": [{"student_id": s["id"], "status": "present"}], "reason": "внесено позже"})
+                         json={"topic": "Тема урока", "marks": [{"student_id": s["id"], "status": "present"}], "reason": "внесено позже"})
     assert r.status_code == 200, r.text
     r = await client.post(f"/api/lessons/{hid}/move", headers=owner_h, json={
         "starts_at": at_local(past_day, time(4, 0)).isoformat(), "ends_at": at_local(past_day, time(4, 30)).isoformat(), "room_id": other.id})

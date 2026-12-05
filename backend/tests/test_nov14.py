@@ -41,7 +41,7 @@ async def test_late_freeze_returns_charged_absences(db, client, owner_h):
     await client.post("/api/payments", headers=owner_h, json={"student_id": s["id"], "lessons": 12, "method": "cash"})
     lesson = await _past_lesson(db, g, teacher, room, 2)
     r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=owner_h,
-                         json={"marks": [{"student_id": s["id"], "status": "absent"}], "reason": "поздняя отметка"})
+                         json={"topic": "Тема урока", "marks": [{"student_id": s["id"], "status": "absent"}], "reason": "поздняя отметка"})
     assert r.status_code == 200, r.text
     await db.refresh(st)
     assert st.lessons_left == 11
@@ -100,14 +100,14 @@ async def test_two_absences_in_a_row_make_a_task_for_methodist(db, client, owner
     l2 = await _past_lesson(db, g, teacher, room, 1)
     for lesson in (l1, l2):
         r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=owner_h,
-                             json={"marks": [{"student_id": s["id"], "status": "absent"}], "reason": "отметка"})
+                             json={"topic": "Тема урока", "marks": [{"student_id": s["id"], "status": "absent"}], "reason": "отметка"})
         assert r.status_code == 200, r.text
         tasks = list(await db.scalars(select(Task).where(Task.auto_kind == "absence2", Task.link_id == s["id"])))
         assert len(tasks) == (0 if lesson is l1 else 1)
     assert meth.id in set(await db.scalars(select(TaskAssignee.user_id).where(TaskAssignee.task_id == tasks[0].id)))
     # marking again does not duplicate the open task
     await client.put(f"/api/lessons/{l2.id}/attendance", headers=owner_h,
-                     json={"marks": [{"student_id": s["id"], "status": "excused"}], "reason": "исправление"})
+                     json={"topic": "Тема урока", "marks": [{"student_id": s["id"], "status": "excused"}], "reason": "исправление"})
     assert len(list(await db.scalars(select(Task).where(Task.auto_kind == "absence2")))) == 1
 
 
@@ -155,7 +155,7 @@ async def test_substitute_gets_the_pay_and_may_overlap(db, client, owner_h):
     room2 = (await db.scalars(select(Room).where(Room.branch_id == bid).order_by(Room.id))).all()[1]
     db.add(Lesson(branch_id=bid, teacher_id=sub.id, room_id=room2.id, student_id=s["id"], starts_at=lesson.starts_at, ends_at=lesson.ends_at))
     await db.flush()
-    r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=owner_h, json={"marks": [{"student_id": s["id"], "status": "present"}]})
+    r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=owner_h, json={"topic": "Тема урока", "marks": [{"student_id": s["id"], "status": "present"}]})
     assert r.status_code == 200, r.text
     acc = await db.scalar(select(Accrual).where(Accrual.kind == "lesson", Accrual.ref_id == lesson.id))
     assert acc.user_id == teacher.id
@@ -229,7 +229,7 @@ async def test_pay_breakdown_and_finance_by_dates(db, client, owner_h):
         ids.append(s["id"])
     lesson = await _lesson_now(db, g, teacher, room)
     await client.put(f"/api/lessons/{lesson.id}/attendance", headers=owner_h,
-                     json={"marks": [{"student_id": i, "status": "present"} for i in ids]})
+                     json={"topic": "Тема урока", "marks": [{"student_id": i, "status": "present"} for i in ids]})
     start = (now() - timedelta(minutes=3)).replace(microsecond=0)
     sup = (await client.post("/api/lessons", headers=owner_h, json={
         "teacher_id": teacher.id, "room_id": room.id, "starts_at": (start + timedelta(hours=3)).isoformat(),
@@ -237,7 +237,7 @@ async def test_pay_breakdown_and_finance_by_dates(db, client, owner_h):
     sl = await db.get(Lesson, sup["id"])
     sl.starts_at, sl.ends_at = start - timedelta(hours=3), start - timedelta(hours=2)
     await db.flush()
-    r = await client.put(f"/api/lessons/{sup['id']}/attendance", headers=owner_h, json={"marks": [], "reason": "проведён"})
+    r = await client.put(f"/api/lessons/{sup['id']}/attendance", headers=owner_h, json={"topic": "Тема урока", "marks": [], "reason": "проведён"})
     assert r.status_code == 200, r.text
     bd = (await client.get(f"/api/payroll/breakdown?user_id={teacher.id}", headers=owner_h)).json()
     rows = {x["key"]: x for x in bd["lessons"]}
@@ -273,7 +273,7 @@ async def test_transfer_and_leave_with_past_date(db, client, owner_h):
     await client.post("/api/payments", headers=owner_h, json={"student_id": sid, "lessons": 12, "method": "cash"})
     lesson = await _past_lesson(db, g, teacher, room, 2)
     await client.put(f"/api/lessons/{lesson.id}/attendance", headers=owner_h,
-                     json={"marks": [{"student_id": sid, "status": "absent"}], "reason": "отметка"})
+                     json={"topic": "Тема урока", "marks": [{"student_id": sid, "status": "absent"}], "reason": "отметка"})
     st = await db.get(Student, sid)
     await db.refresh(st)
     assert st.lessons_left == 11

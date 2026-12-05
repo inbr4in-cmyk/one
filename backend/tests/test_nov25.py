@@ -52,23 +52,23 @@ async def test_level_plan_is_picked_at_attendance_shown_ahead_and_warns_before_a
 
     w = await week()  # a group that has not held a lesson starts from the first row
     assert [w[i]["plan_no"] for i in ids] == [1, 2, 3, 4, 5] and all(w[i]["plan_guess"] for i in ids)
-    marks = {"marks": [{"student_id": sid, "status": "present"}], "reason": "позже"}
+    marks = {"topic": "Тема урока", "marks": [{"student_id": sid, "status": "present"}], "reason": "позже"}
     r = await client.put(f"/api/lessons/{ids[0]}/attendance", headers=owner_h, json=marks)
     assert r.status_code == 400 and "по плану" in r.text  # the plan lesson is required
-    assert (await client.put(f"/api/lessons/{ids[0]}/attendance", headers=owner_h, json={**marks, "plan_item_id": 999999})).status_code == 400
+    assert (await client.put(f"/api/lessons/{ids[0]}/attendance", headers=owner_h, json={"topic": "Тема урока", **marks, "plan_item_id": 999999})).status_code == 400
     ro = (await client.get(f"/api/lessons/{ids[0]}/attendance", headers=owner_h)).json()
     assert len(ro["plan"]) == 46 and ro["lesson"]["plan_item_id"] == rows[0]["id"] and ro["lesson"]["plan_guess"] is True
     # the group is already at lesson 13: the teacher picks it, the coming lessons follow from there
-    r = await client.put(f"/api/lessons/{ids[0]}/attendance", headers=owner_h, json={**marks, "plan_item_id": rows[11]["id"]})
+    r = await client.put(f"/api/lessons/{ids[0]}/attendance", headers=owner_h, json={"topic": "Тема урока", **marks, "plan_item_id": rows[11]["id"]})
     assert r.status_code == 200 and r.json()["lesson"]["plan_no"] == 12 and r.json()["lesson"]["plan_guess"] is False
     assert not list(await db.scalars(select(Notification).where(Notification.user_id == meth_id, Notification.title.like("%Progress Test%"))))
     w = await week()
     assert [w[i]["plan_no"] for i in ids] == [12, 13, 14, 15, 16] and w[ids[3]]["plan_kind"] == "progress_test"
     # a correction without picking again keeps the row; the lesson before the test tells the methodist
     assert (await client.put(f"/api/lessons/{ids[0]}/attendance", headers=owner_h, json=marks)).status_code == 200
-    assert (await client.put(f"/api/lessons/{ids[1]}/attendance", headers=owner_h, json={**marks, "plan_item_id": rows[12]["id"]})).status_code == 200
+    assert (await client.put(f"/api/lessons/{ids[1]}/attendance", headers=owner_h, json={"topic": "Тема урока", **marks, "plan_item_id": rows[12]["id"]})).status_code == 200
     for _ in range(2):  # re-saving does not repeat the alert
-        r = await client.put(f"/api/lessons/{ids[2]}/attendance", headers=owner_h, json={**marks, "plan_item_id": rows[13]["id"]})
+        r = await client.put(f"/api/lessons/{ids[2]}/attendance", headers=owner_h, json={"topic": "Тема урока", **marks, "plan_item_id": rows[13]["id"]})
         assert r.status_code == 200, r.text
     notes = list(await db.scalars(select(Notification).where(Notification.user_id == meth_id, Notification.title.like("%Progress Test%"))))
     assert len(notes) == 1 and "Progress Test 1 Day 1" in notes[0].title and "Дана Учитель" in notes[0].body

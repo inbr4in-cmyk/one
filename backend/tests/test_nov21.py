@@ -78,7 +78,7 @@ async def test_one_excused_absence_a_month_is_free_and_the_next_is_charged(clien
 
     async def mark(lid, status):
         r = await client.put(f"/api/lessons/{lid}/attendance", headers=owner_h,
-                             json={"marks": [{"student_id": sid, "status": status}], "reason": "исправление"})
+                             json={"topic": "Тема урока", "marks": [{"student_id": sid, "status": status}], "reason": "исправление"})
         assert r.status_code == 200, r.text
 
     async def state():

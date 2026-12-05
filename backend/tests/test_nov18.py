@@ -210,7 +210,7 @@ async def test_room_with_its_own_teacher_pay_is_flat_and_cannot_be_deleted(clien
     lesson = await _lesson_now(db, g, teacher, room)
     th = await login(client, teacher.phone)
     r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th,
-                         json={"marks": [{"student_id": i, "status": "present"} for i in ids]})
+                         json={"topic": "Тема урока", "marks": [{"student_id": i, "status": "present"} for i in ids]})
     assert r.status_code == 200, r.text
     acc = await db.scalar(select(Accrual).where(Accrual.kind == "lesson", Accrual.ref_id == lesson.id))
     assert acc.amount == 3500  # 8 students, still no extra for the 6th–8th
@@ -235,10 +235,10 @@ async def test_support_lesson_with_picked_students_is_free_and_paid_by_its_lengt
     sheet = (await client.get(f"/api/lessons/{lesson['id']}/attendance", headers=th)).json()
     assert sorted(x["student_id"] for x in sheet["rows"]) == sorted(ids)
     marks = [{"student_id": ids[0], "status": "present"}, {"student_id": ids[1], "status": "absent"}]
-    r = await client.put(f"/api/lessons/{lesson['id']}/attendance", headers=th, json={"marks": marks})
+    r = await client.put(f"/api/lessons/{lesson['id']}/attendance", headers=th, json={"topic": "Тема урока", "marks": marks})
     assert r.status_code == 400 and "Отметьте всех" in r.text  # owner, 04.12.2026: every student must be marked
     marks.append({"student_id": ids[2], "status": "absent"})
-    r = await client.put(f"/api/lessons/{lesson['id']}/attendance", headers=th, json={"marks": marks})
+    r = await client.put(f"/api/lessons/{lesson['id']}/attendance", headers=th, json={"topic": "Тема урока", "marks": marks})
     assert r.status_code == 200, r.text
     s0 = await db.get(Student, ids[0])
     await db.refresh(s0)
@@ -301,7 +301,7 @@ async def test_trial_can_be_entered_late_into_a_past_lesson(client, db, owner_h)
     assert r.status_code == 200, r.text
     # the visit is marked today, with a reason since the lesson day has passed
     r = await client.put(f"/api/lessons/{old.id}/attendance", headers=owner_h,
-                         json={"marks": [{"lead_id": lead["id"], "status": "present"}], "reason": "Пробный внесён задним числом"})
+                         json={"topic": "Тема урока", "marks": [{"lead_id": lead["id"], "status": "present"}], "reason": "Пробный внесён задним числом"})
     assert r.status_code == 200, r.text
     card = (await client.get(f"/api/crm/leads/{lead['id']}", headers=owner_h)).json()
     assert any(e["text"] == "Пришёл на пробный урок" for e in card["events"])

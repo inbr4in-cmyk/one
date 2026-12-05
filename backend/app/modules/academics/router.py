@@ -21,6 +21,7 @@ from app.models import (
     Level,
     UserBranch,
     Lesson,
+    PlanItem,
     LessonRating,
     LessonStudent,
     Room,
@@ -170,6 +171,40 @@ async def create_group(body: GroupIn, db: DB, actor: Actor = require("schedule",
 @router.get("/groups/{group_id}", response_model=GroupOut)
 async def get_group(group_id: int, db: DB, actor: Actor = require("schedule", "view")) -> GroupOut:
     return await _group_out(db, await _get_group(db, actor, group_id))
+
+
+@router.get("/groups/{group_id}/methodics")
+async def group_methodics(group_id: int, db: DB, actor: Actor = require("schedule", "view")) -> dict:
+    """«Методика» of the group page (owner, 05.12.2026): the held lessons with the plan lesson the teacher picked and
+    his description. A lesson is «не по плану» when the picked row is not the one right after the row of the group's
+    lesson before it; the description then tells why."""
+    g = await _get_group(db, actor, group_id)
+    rows = plan.numbered(await plan.items(db, g.level_id))
+    by_id = {r["id"]: r for r in rows}
+    held = (await db.execute(
+        select(Lesson, User.full_name).join(User, User.id == func.coalesce(Lesson.actual_teacher_id, Lesson.teacher_id))
+        .where(Lesson.group_id == g.id, Lesson.attendance_marked_at.is_not(None), Lesson.status != LessonStatus.CANCELLED,
+               Lesson.is_support.is_(False), Lesson.is_trial.is_(False)).order_by(Lesson.starts_at, Lesson.id))).all()
+    gone = {x.plan_item_id for x, _ in held if x.plan_item_id} - set(by_id)
+    if gone:  # a row removed from the plan later, or of the level the group studied before
+        for it in await db.scalars(select(PlanItem).where(PlanItem.id.in_(gone))):
+            by_id[it.id] = {"id": it.id, "no": 0, "month": it.month, "num": 0, "title": it.title, "kind": it.kind}
+    out, prev_no, done = [], None, set()
+    for x, teacher in held:
+        r = by_id.get(x.plan_item_id) if x.plan_item_id else None
+        no = r["no"] if r and r["no"] and x.level_id == g.level_id else None
+        expected = None if prev_no is None else prev_no + 1
+        off = bool(rows) and x.level_id == g.level_id and (no is None or (expected is not None and no != expected))
+        out.append({"lesson_id": x.id, "at": x.starts_at, "teacher": teacher, "plan_no": no,
+                    "plan_title": r["title"] if r else None, "plan_kind": r["kind"] if r else None,
+                    "month": r["month"] if r else None, "num": r["num"] if r else None,
+                    "note": x.topic, "off_plan": off,
+                    "expected": next((p["title"] for p in rows if p["no"] == expected), None) if off and expected else None})
+        if no:
+            prev_no = no
+            done.add(no)
+    out.reverse()
+    return {"total": len(rows), "done": len(done), "off_plan": sum(1 for o in out if o["off_plan"]), "items": out[:200]}
 
 
 async def sync_lesson_levels(db, g: Group) -> int:
@@ -1289,6 +1324,9 @@ async def mark(lesson_id: int, body: MarksIn, db: DB, actor: Actor = require("at
         raise forbidden("Отметка закрыта: исправить может администратор с указанием причины")
     if needs_reason and not body.reason:
         raise bad_request("Укажите причину исправления")
+    # Owner, 05.12.2026: no attendance without the description of the lesson (what was done, why not by the plan).
+    if not needs_reason and not lesson.is_support and len((body.topic or lesson.topic or "").strip()) < 3:
+        raise bad_request("Напишите описание урока")
     charge_absent = bool(await setting(db, "charge_unexcused_absence"))
     charge_late = bool(await setting(db, "charge_late"))
     trial_counts = await trial_counts_in_n(db, lesson)

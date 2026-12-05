@@ -192,6 +192,14 @@ export interface LessonQuery {
   include_cancelled?: boolean
 }
 
+/** GET /groups/{id}/methodics: held lessons, newest first, with the plan lesson picked and the teacher's description */
+export interface Methodics {
+  total: number
+  done: number
+  off_plan: number
+  items: { lesson_id: number; at: string; teacher: string; plan_no: number | null; plan_title: string | null; plan_kind: string | null; note: string | null; off_plan: boolean; expected: string | null }[]
+}
+
 export const academicsApi = {
   groups: (p: { branch_id?: number | null; level_id?: number | null; teacher_id?: number | null } = {}) =>
     http.get<Group[]>(`/groups${qs(p)}`),
@@ -202,6 +210,7 @@ export const academicsApi = {
     http.post<{ members: string[]; members_skipped: string[]; lessons: number; lessons_skipped: string[]; rules: number }>(`/groups/${id}/restore${preview ? '?preview=true' : ''}`),
   archiveGroup: (id: number, finished_on?: string) => http.post<null>(`/groups/${id}/archive`, { finished_on }),
   members: (id: number) => http.get<GroupMember[]>(`/groups/${id}/members`),
+  methodics: (id: number) => http.get<Methodics>(`/groups/${id}/methodics`, { silent: true }),
   addMember: (id: number, student_id: number, joined_on?: string) => http.post<{ ok: boolean }>(`/groups/${id}/members`, { student_id, joined_on }),
   memberSince: (id: number, studentId: number, joined_on: string) => http.patch<{ ok: boolean }>(`/groups/${id}/members/${studentId}`, { joined_on }),
   removeMember: (id: number, studentId: number) => http.delete(`/groups/${id}/members/${studentId}`),

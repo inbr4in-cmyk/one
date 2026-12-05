@@ -23,7 +23,7 @@ async def test_teacher_sees_his_pay_only_after_the_month_is_settled(client, db, 
     period = period_of(today())
     lesson = await _lesson_now(db, g, teacher, room)
     r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=owner_h,
-                         json={"marks": [{"student_id": i, "status": "present"} for i in ids]})
+                         json={"topic": "Тема урока", "marks": [{"student_id": i, "status": "present"} for i in ids]})
     assert r.status_code == 200, r.text
     r = await client.post("/api/payroll/adjust", headers=owner_h, json={
         "user_id": teacher.id, "branch_id": bid, "kind": "bonus", "amount": 1000, "description": "Премия"})
@@ -81,12 +81,12 @@ async def test_every_student_must_be_marked(client, db, owner_h):
     lesson = await _lesson_now(db, g, teacher, room)
     th = await login(client, teacher.phone)
     part = [{"student_id": ids[0], "status": "present"}, {"student_id": ids[1], "status": "absent"}]
-    r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th, json={"marks": part})
+    r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th, json={"topic": "Тема урока", "marks": part})
     assert r.status_code == 400 and "без отметки 1" in r.json()["detail"] and "Отметка 2" in r.json()["detail"]
     sheet = (await client.get(f"/api/lessons/{lesson.id}/attendance", headers=th)).json()
     assert all(not x.get("status") for x in sheet["rows"])  # nothing was saved
     r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th,
-                         json={"marks": [*part, {"student_id": ids[2], "status": "excused"}]})
+                         json={"topic": "Тема урока", "marks": [*part, {"student_id": ids[2], "status": "excused"}]})
     assert r.status_code == 200, r.text
 
 

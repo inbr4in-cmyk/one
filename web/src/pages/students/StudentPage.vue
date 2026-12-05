@@ -16,6 +16,7 @@ import PaymentEditModal from '@/components/payments/PaymentEditModal.vue'
 import StudentEditModal from '@/components/students/StudentEditModal.vue'
 import LeaveDecisionModal from '@/components/students/LeaveDecisionModal.vue'
 import AttendanceCard from '@/components/students/AttendanceCard.vue'
+import OldTestModal from '@/components/students/OldTestModal.vue'
 import StudentCoinsTab from '@/components/store/StudentCoinsTab.vue'
 import StudentBooksTab from '@/components/store/StudentBooksTab.vue'
 import { studentsApi, type Attempt, type AttendanceMark, type Guardian, type HistoryItem, type LedgerEntry, type Student } from '@/api/students'
@@ -52,6 +53,19 @@ const HIST_ICON: Record<HistoryItem['kind'], string> = { created: 'add', group: 
 const payments = ref<Payment[] | null>(null)
 const attempts = ref<Attempt[] | null>(null)
 const marks = ref<AttendanceMark[] | null>(null)
+const oldTest = ref(false)
+const oldDel = ref<Attempt | null>(null)
+const canOldTest = ref(false)
+async function reloadTests() {
+  attempts.value = await studentsApi.tests(id.value).catch(() => [])
+}
+async function removeOld() {
+  const a = oldDel.value
+  if (!a?.old_id) return
+  await studentsApi.removeOldTest(id.value, a.old_id).catch(() => null)
+  oldDel.value = null
+  await reloadTests()
+}
 const modal = ref<'pay' | 'package' | 'transfer' | 'freeze' | 'guardian' | 'unfreeze' | 'archive' | 'edit' | 'leave' | null>(null)
 const refundOf = ref<Payment | null>(null)
 const editPay = ref<Payment | null>(null)
@@ -134,6 +148,7 @@ async function loadTab(v: Tab) {
   if (v === 'history' && !hist.value) hist.value = await studentsApi.history(id.value).catch(() => [])
   if (v === 'ledger' && !ledger.value) ledger.value = await studentsApi.ledger(id.value).catch(() => [])
   if (v === 'tests' && !attempts.value) {
+    studentsApi.mayAddOldTest(id.value).then((r) => (canOldTest.value = r.allowed), () => (canOldTest.value = false))
     attempts.value = await studentsApi.tests(id.value).catch(() => [])
   }
 }
@@ -403,6 +418,7 @@ const canRefund = (p: Payment) => auth.can('payments.refund') && p.refunded < p.
       </UiCard>
       <StudentBooksTab v-else-if="tab === 'books'" key="b" :student="s" @sold="afterPayment" />
       <UiCard v-else key="t" flush>
+        <div v-if="canOldTest" class="old-add"><UiButton size="sm" icon="plus" data-testid="old-test-add" @click="oldTest = true">{{ t('nv.dec5.oldAdd') }}</UiButton></div>
         <div v-if="!attempts" style="padding: 18px"><UiSkeleton :lines="3" /></div>
         <div v-else-if="attempts.length" class="card-b" style="padding-top: 6px">
           <div v-for="a in attempts" :key="a.id" class="list-row">
@@ -411,7 +427,11 @@ const canRefund = (p: Payment) => auth.can('payments.refund') && p.refunded < p.
               <b>{{ a.test_title ?? t('students.testN', { n: a.test_id }) }}</b>
               <span>{{ t('students.score', { s: a.score, max: a.max_score ?? '—' }) }}<template v-if="a.duration_sec"> · {{ t('nv.gt.min', { m: Math.floor(a.duration_sec / 60), s: a.duration_sec % 60 }) }}</template><template v-if="a.finished_at"> · {{ shortDate(a.finished_at, loc) }}</template><template v-if="a.recommended_level_id"> · {{ t('students.recommended', { lv: refs.level(a.recommended_level_id)?.name }) }}</template></span>
             </div>
-            <UiChip :tone="a.status === 'reviewed' || a.status === 'done' ? 'ok' : 'warn'" small>{{ t(`students.attempt.${a.status}`, a.status) }}</UiChip>
+            <template v-if="a.old_id">
+              <UiChip small>{{ t('nv.dec5.old') }}</UiChip>
+              <UiButton v-if="a.can_delete" size="sm" variant="ghost" icon="delete" :aria-label="t('nv.sch.del')" :title="t('nv.sch.del')" @click="oldDel = a" />
+            </template>
+            <UiChip v-else :tone="a.status === 'reviewed' || a.status === 'done' ? 'ok' : 'warn'" small>{{ t(`students.attempt.${a.status}`, a.status) }}</UiChip>
           </div>
         </div>
         <UiEmptyState v-else icon="tests" :title="t('students.noTests')" />
@@ -434,7 +454,13 @@ const canRefund = (p: Payment) => auth.can('payments.refund') && p.refunded < p.
       :confirm-label="t('nv.payDel.confirm')" danger :busy="busy" @update:open="(v) => !v && (delPay = null)" @confirm="removePayment" />
     <UiPrompt :open="delG !== null" :title="t('students.removeGuardian')" :text="t('students.removeGuardianText', { name: delG?.full_name ?? '' })"
       :confirm-label="t('students.removeGuardian')" danger :busy="busy" @update:open="(v) => !v && (delG = null)" @confirm="removeGuardian" />
+    <OldTestModal v-model:open="oldTest" :student-id="s.id" :level-id="s.level_id ?? null" @saved="reloadTests" />
+    <UiPrompt :open="oldDel !== null" :title="t('nv.dec5.removeOld')" :text="oldDel?.test_title ?? ''" :confirm-label="t('nv.sch.del')" danger @update:open="(v) => !v && (oldDel = null)" @confirm="removeOld" />
     <UiPrompt :open="modal === 'unfreeze'" :title="t('students.unfreeze')" :text="t('students.unfreezeText')" :confirm-label="t('students.unfreeze')" :busy="busy" @update:open="(v) => !v && (modal = null)" @confirm="unfreeze" />
     <UiPrompt :open="modal === 'archive'" :title="t('students.archive')" :text="t('students.archiveText', { name: s.full_name })" :confirm-label="t('students.archive')" danger :busy="busy" @update:open="(v) => !v && (modal = null)" @confirm="archive" />
   </template>
 </template>
+
+<style scoped>
+.old-add { padding: 14px 18px 0; display: flex; justify-content: flex-end }
+</style>

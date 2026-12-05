@@ -70,7 +70,7 @@ async def test_after_the_trial_the_manager_has_an_hour_and_a_note_meets_the_dead
     lid, lesson = await _trial(client, db, owner_h, ah, teacher, "Пришёл Сам", "+77052227013", "TD-1")
     lesson.starts_at = now() - timedelta(minutes=5)
     await db.flush()
-    r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th, json={"marks": [{"lead_id": lid, "status": "present"}]})
+    r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th, json={"topic": "Тема урока", "marks": [{"lead_id": lid, "status": "present"}]})
     assert r.status_code == 200, r.text
     lead = await db.get(Lead, lid)
     await db.refresh(lead)
@@ -162,7 +162,7 @@ async def test_sale_bonus_goes_to_the_manager_picked_at_the_payment(client, db, 
     lid, lesson = await _trial(client, db, owner_h, sh, teacher, "Купил Курс", "+77052227054", "SB-1")
     lesson.starts_at = now() - timedelta(minutes=5)
     await db.flush()
-    await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th, json={"marks": [{"lead_id": lid, "status": "present"}]})
+    await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th, json={"topic": "Тема урока", "marks": [{"lead_id": lid, "status": "present"}]})
     paid = await stage_by_code(db, "main", "paid")
     assert (await client.post(f"/api/crm/leads/{lid}/stage", headers=owner_h, json={"stage_id": paid.id})).status_code == 200
     sid = (await client.post(f"/api/crm/leads/{lid}/convert", headers=oh, json={})).json()["student_id"]
@@ -381,7 +381,7 @@ async def test_course_with_its_own_teacher_rate_pays_it_in_any_format_and_salary
         s = await _student(db, client, owner_h, bid, f"Ставка {i}", f"+7705222810{i}")
         await client.post(f"/api/groups/{g['id']}/members", headers=owner_h, json={"student_id": s["id"]})
         ids.append(s["id"])
-    marks = {"marks": [{"student_id": sid, "status": "present"} for sid in ids]}
+    marks = {"topic": "Тема урока", "marks": [{"student_id": sid, "status": "present"} for sid in ids]}
     l1 = (await _lesson_now(db, g, teacher, room)).id
     await db.commit()
     assert (await client.put(f"/api/lessons/{l1}/attendance", headers=owner_h, json=marks)).status_code == 200
@@ -402,7 +402,7 @@ async def test_course_with_its_own_teacher_rate_pays_it_in_any_format_and_salary
     await db.flush()
     l2 = l2.id
     await db.commit()
-    r = await client.put(f"/api/lessons/{l2}/attendance", headers=owner_h, json={**marks, "reason": "позже"})
+    r = await client.put(f"/api/lessons/{l2}/attendance", headers=owner_h, json={"topic": "Тема урока", **marks, "reason": "позже"})
     assert r.status_code == 200, r.text
     acc = await db.scalar(select(Accrual).where(Accrual.kind == "lesson", Accrual.ref_id == l2))
     assert acc.amount == 5000  # the course rate, no per-student extra on top
@@ -438,7 +438,7 @@ async def test_second_lesson_of_the_day_is_not_marked_and_old_duplicates_are_und
     await db.flush()
     old_id, new_id, r2_id = old.id, new.id, r2.id
     await db.commit()
-    marks = {"marks": [{"student_id": sid, "status": "present"}], "reason": "позже"}
+    marks = {"topic": "Тема урока", "marks": [{"student_id": sid, "status": "present"}], "reason": "позже"}
     assert (await client.put(f"/api/lessons/{old_id}/attendance", headers=owner_h, json=marks)).status_code == 200
     r = await client.put(f"/api/lessons/{new_id}/attendance", headers=owner_h, json=marks)
     assert r.status_code == 409 and "уже отмечен" in r.json()["detail"]  # the second time is refused

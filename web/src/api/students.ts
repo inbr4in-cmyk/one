@@ -133,6 +133,9 @@ export interface Attempt {
   finished_at: string | null
   duration_sec?: number | null
   session_id?: number | null
+  /** a score typed in by hand from before the site */
+  old_id?: number | null
+  can_delete?: boolean
 }
 
 /** GET /students/{id}/attendance: newest first. */
@@ -144,6 +147,8 @@ export interface AttendanceMark {
   charged: boolean
   grade: number | null
   comment: string | null
+  support?: boolean
+  topic?: string | null
 }
 
 export interface StudentFilters {
@@ -184,6 +189,10 @@ export const studentsApi = {
   archive: (id: number) => http.post<null>(`/students/${id}/archive`),
   restore: (id: number) => http.post<null>(`/students/${id}/restore`, {}, { silent: true }),
   tests: (id: number) => http.get<Attempt[]>(`/students/${id}/tests`, { silent: true }),
+  addOldTest: (id: number, body: { level_id: number; kind: 'progress' | 'final'; number: number; score: number; max_score: number; taken_on: string | null }) =>
+    http.post<{ id: number }>(`/students/${id}/old-tests`, body, { silent: true }),
+  mayAddOldTest: (id: number) => http.get<{ allowed: boolean }>(`/students/${id}/old-tests/allowed`, { silent: true }),
+  removeOldTest: (id: number, scoreId: number) => http.delete(`/students/${id}/old-tests/${scoreId}`),
   attendanceMonth: (id: number, month: string) =>
     http.get<{ month: string; marks: (AttendanceMark & { date: string; time: string })[]; frozen: string[] }>(`/students/${id}/attendance-month?month=${month}`, { silent: true }),
   attendance: (id: number) => http.get<AttendanceMark[]>(`/students/${id}/attendance`, { silent: true }),

@@ -352,7 +352,7 @@ async def test_missed_individual_lesson_pays_half_of_its_own_rate_and_old_ones_a
         ro = (await client.get(f"/api/lessons/{lid}/attendance", headers=owner_h)).json()
         assert ro["plan_required"] is False
         r = await client.put(f"/api/lessons/{lid}/attendance", headers=owner_h,
-                             json={"marks": [{"student_id": sid, "status": "absent"}], "reason": "позже"})
+                             json={"topic": "Тема урока", "marks": [{"student_id": sid, "status": "absent"}], "reason": "позже"})
         assert r.status_code == 200, r.text
         got.append((await paid(lid)).amount)
     assert got == [1000, 1750, 2500]
@@ -372,7 +372,7 @@ async def test_missed_individual_lesson_pays_half_of_its_own_rate_and_old_ones_a
     from app.services.payroll import recalc_absent
     lid, sid = lessons[2]
     r = await client.put(f"/api/lessons/{lid}/attendance", headers=owner_h,
-                         json={"marks": [{"student_id": sid, "status": "excused"}], "reason": "предупредил"})
+                         json={"topic": "Тема урока", "marks": [{"student_id": sid, "status": "excused"}], "reason": "предупредил"})
     assert r.status_code == 200, r.text
     assert (await paid(lid)).amount == 0
     stale = await paid(lid)
@@ -451,7 +451,7 @@ async def test_reports_of_managers_and_teachers_for_administrators(client, db, o
     await client.post(f"/api/groups/{g['id']}/members", headers=owner_h, json={"student_id": s["id"]})
     lesson = await _lesson_now(db, g, teacher, room)
     r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=owner_h,
-                         json={"marks": [{"student_id": s["id"], "status": "present"}], "reason": "позже"})
+                         json={"topic": "Тема урока", "marks": [{"student_id": s["id"], "status": "present"}], "reason": "позже"})
     assert r.status_code == 200, r.text
     rep = (await client.get("/api/reports/teachers", headers=owner_h)).json()
     row = next(x for x in rep["rows"] if x["user_id"] == teacher.id)
@@ -695,7 +695,7 @@ async def test_first_absence_is_the_teachers_task_and_done_needs_a_result(db, cl
     l1 = await _past_lesson(db, g, teacher, room, 3)
     l2 = await _past_lesson(db, g, teacher, room, 1)
     mark = lambda lesson: client.put(f"/api/lessons/{lesson.id}/attendance", headers=owner_h,  # noqa: E731
-                                     json={"marks": [{"student_id": s["id"], "status": "absent"}], "reason": "отметка"})
+                                     json={"topic": "Тема урока", "marks": [{"student_id": s["id"], "status": "absent"}], "reason": "отметка"})
     assert (await mark(l1)).status_code == 200
     first = list(await db.scalars(select(Task).where(Task.auto_kind == "absence1", Task.link_id == s["id"])))
     assert len(first) == 1 and "Узнать причину пропуска" in first[0].title
@@ -910,7 +910,7 @@ async def test_trial_visitor_brings_the_teacher_nothing_and_duo_pays_2000_with_r
     s = await _student(db, client, owner_h, bid, "Дуэт Ученик", "+77052228101")
     await client.post(f"/api/groups/{g['id']}/members", headers=owner_h, json={"student_id": s["id"]})
     lesson = await _lesson_now(db, g, teacher, room)
-    r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=owner_h, json={"marks": [{"student_id": s["id"], "status": "present"}], "reason": "позже"})
+    r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=owner_h, json={"topic": "Тема урока", "marks": [{"student_id": s["id"], "status": "present"}], "reason": "позже"})
     assert r.status_code == 200, r.text
     a = await db.scalar(select(Accrual).where(Accrual.kind == "lesson", Accrual.ref_id == lesson.id))
     assert a.amount == 2000
@@ -966,7 +966,7 @@ async def test_admin_corrects_lesson_pay_with_reason_and_second_miss_in_a_row_is
     ids.append(third.id)
 
     async def mark(lid, status):
-        r = await client.put(f"/api/lessons/{lid}/attendance", headers=owner_h, json={"marks": [{"student_id": s["id"], "status": status}], "reason": "позже"})
+        r = await client.put(f"/api/lessons/{lid}/attendance", headers=owner_h, json={"topic": "Тема урока", "marks": [{"student_id": s["id"], "status": status}], "reason": "позже"})
         assert r.status_code == 200, r.text
         return r.json()
 
@@ -1031,7 +1031,7 @@ async def test_second_lesson_at_the_same_time_pays_the_rate_only_and_group_keepi
 
     async def mark(lesson, sids):
         r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=owner_h,
-                             json={"marks": [{"student_id": x, "status": "present"} for x in sids], "reason": "позже"})
+                             json={"topic": "Тема урока", "marks": [{"student_id": x, "status": "present"} for x in sids], "reason": "позже"})
         assert r.status_code == 200, r.text
 
     async def paid(lesson):
