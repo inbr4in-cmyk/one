@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, String, UniqueConstraint
+from sqlalchemy import Boolean, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import ArchiveMixin, Base, IdMixin, TimestampMixin
@@ -111,3 +111,19 @@ class AuthSession(IdMixin, Base):
 
     def is_live(self, now: datetime) -> bool:
         return self.revoked_at is None and self.expires_at > now
+
+
+class AiKey(IdMixin, Base):
+    """«Доступ для Claude» (owner, 07.12.2026): a key with which the owner's own AI assistant reads the programme.
+    Only its hash is kept. It works through its own auth session, so ending that session closes the key too."""
+
+    __tablename__ = "ai_keys"
+
+    user_id: Mapped[int] = fk("users.id", ondelete="CASCADE")
+    session_id: Mapped[int] = fk("auth_sessions.id", ondelete="CASCADE", index=False)
+    name: Mapped[str] = mapped_column(String(100))
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[DT]
+    last_used_at: Mapped[DTN]
+    calls: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    revoked_at: Mapped[DTN]

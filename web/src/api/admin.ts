@@ -87,6 +87,16 @@ export interface ImportPreview {
   errors: { row: number; error: string }[]
 }
 
+/** «Доступ для Claude»: a key of the owner's AI assistant (its address is shown only when it is made) */
+export interface AiKey {
+  id: number
+  name: string
+  created_at: string
+  last_used_at: string | null
+  calls: number
+  active: boolean
+}
+
 export const adminApi = {
   catalog: () => http.get<PermissionCatalog>('/permissions/catalog'),
   roles: () => http.get<Role[]>('/roles'),
@@ -108,6 +118,9 @@ export const adminApi = {
   audit: (p: { entity?: string; actor_id?: number | null; action?: string; since?: string; important?: boolean; hide_logins?: boolean; limit?: number; offset?: number }) =>
     http.get<Page<AuditRow>>(`/audit${qs(p)}`),
   settings: () => http.get<Record<string, unknown>>('/settings'),
+  aiKeys: () => http.get<{ max: number; items: AiKey[] }>('/ai-access', { silent: true }),
+  aiKeyCreate: (name: string) => http.post<{ id: number; name: string; path: string }>('/ai-access', { name }, { silent: true }),
+  aiKeyRevoke: (id: number) => http.delete(`/ai-access/${id}`, { silent: true }),
   waLinks: () => http.get<WaLink[]>('/settings/whatsapp-link', { silent: true }),
   waLinkConnect: (line: number) => http.post<WaLink>('/settings/whatsapp-link/connect', { line }, { silent: true }),
   waLinkDisconnect: (line: number) => http.post<WaLink>('/settings/whatsapp-link/disconnect', { line }, { silent: true }),

@@ -13,6 +13,19 @@ from app.core.config import get_settings
 from app.modules import ROUTERS
 
 log = logging.getLogger("app")
+
+
+class _HideAiKey(logging.Filter):
+    """The address of «Доступ для Claude» carries its key: the access log gets it without the key."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        a = record.args
+        if isinstance(a, tuple) and len(a) >= 3 and isinstance(a[2], str) and a[2].startswith("/api/mcp/"):
+            record.args = (*a[:2], "/api/mcp/***", *a[3:])
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_HideAiKey())
 _BIG_INT = re.compile(r"^-?[0-9]{19,}$")  # beyond int64: no id or count is that long (QA C-7)
 
 

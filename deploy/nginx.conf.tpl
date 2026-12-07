@@ -8,6 +8,19 @@ server {
     root /opt/one-english/web;
     index index.html;
 
+    # «Доступ для Claude»: the address carries a key, so it is not written to the access log.
+    location /api/mcp/ {
+        access_log off;
+        proxy_pass http://127.0.0.1:__PORT__;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
+    }
     location /api/ {
         proxy_pass http://127.0.0.1:__PORT__;
         proxy_http_version 1.1;
