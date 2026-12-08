@@ -119,3 +119,66 @@ async def test_trial_bonus_goes_to_the_teacher_of_the_last_trial_the_client_came
     assert r.status_code == 201, r.text
     got = [(a.user_id, a.amount) for a in await db.scalars(select(Accrual).where(Accrual.kind == "trial_retention"))]
     assert got == [(t2.id, 500)]
+
+
+async def test_individual_group_closes_itself_when_its_student_leaves_and_opens_again_if_he_stays(client, db, owner_h):
+    from app.models import Group, GroupMember, Lesson, Room, ScheduleRule
+    from app.services.clock import today
+    from tests.conftest import level_id
+    from tests.test_core_learning import _student
+
+    bid = await branch_id(db, YANGI)
+    teacher = await make_staff(db, "teacher", [YANGI], "+77052228021", "Учитель Индив")
+    await db.commit()
+    room = await db.scalar(select(Room).where(Room.branch_id == bid))
+
+    async def private(name, kind, phones):
+        g = (await client.post("/api/groups", headers=owner_h, json={"name": name, "branch_id": bid, "kind": kind,
+                                                                     "level_id": await level_id(db, "ELE"), "teacher_id": teacher.id})).json()
+        ids = []
+        for i, ph in enumerate(phones):
+            s = await _student(db, client, owner_h, bid, f"{name} {i}", ph)
+            r = await client.post(f"/api/groups/{g['id']}/members", headers=owner_h, json={"student_id": s["id"]})
+            assert r.status_code in (200, 201), r.text
+            ids.append(s["id"])
+        return g, ids
+
+    g, (sid,) = await private("indiv-Тест", "individual", ["+77052228022"])
+    held = Lesson(branch_id=bid, group_id=g["id"], level_id=g["level_id"], teacher_id=teacher.id, room_id=room.id,
+                  starts_at=now() - timedelta(days=2), ends_at=now() - timedelta(days=2) + timedelta(hours=1), status="done")
+    ahead = Lesson(branch_id=bid, group_id=g["id"], level_id=g["level_id"], teacher_id=teacher.id, room_id=room.id,
+                   starts_at=now() + timedelta(days=2), ends_at=now() + timedelta(days=2, hours=1))
+    db.add_all([held, ahead])
+    await db.commit()
+    r = await client.post(f"/api/students/{sid}/leave-decision", headers=owner_h, json={"left": True, "reason": "Уехал"})
+    assert r.status_code == 200, r.text
+    row = await db.get(Group, g["id"])
+    await db.refresh(row)
+    await db.refresh(ahead)
+    await db.refresh(held)
+    assert row.archived_at is not None and row.status == "finished"
+    assert ahead.status == "cancelled" and held.status == "done"  # what was held stays
+    assert g["id"] not in [x["id"] for x in (await client.get("/api/groups", headers=owner_h)).json()]
+    # he stays after all: the group and its lesson are back
+    r = await client.post(f"/api/students/{sid}/leave-decision", headers=owner_h, json={"left": False, "reason": "Передумал"})
+    assert r.status_code == 200, r.text
+    await db.refresh(row)
+    await db.refresh(ahead)
+    assert row.archived_at is None and row.status == "active" and ahead.status == "planned"
+    assert await db.scalar(select(GroupMember.id).where(GroupMember.group_id == row.id, GroupMember.left_on.is_(None)))
+
+    # «Закончил» closes it as well
+    r = await client.patch(f"/api/students/{sid}", headers=owner_h, json={"status": "finished"})
+    assert r.status_code == 200, r.text
+    await db.refresh(row)
+    assert row.archived_at is not None
+
+    # a duo closes only when both are gone
+    d, (a, b) = await private("duo-Тест", "duo", ["+77052228023", "+77052228024"])
+    assert (await client.delete(f"/api/groups/{d['id']}/members/{a}", headers=owner_h)).status_code == 204
+    duo = await db.get(Group, d["id"])
+    await db.refresh(duo)
+    assert duo.archived_at is None
+    assert (await client.delete(f"/api/groups/{d['id']}/members/{b}", headers=owner_h)).status_code == 204
+    await db.refresh(duo)
+    assert duo.archived_at is not None

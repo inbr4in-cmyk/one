@@ -432,6 +432,9 @@ async def update_student(student_id: int, body: StudentPatch, db: DB, actor: Act
         s.left_at = None
         await retention.close_tasks(db, s.id, "return")
         await retention.close_return_card(db, s, actor.id, "Ученик снова учится: статус изменён в карточке")
+    if data.get("status") == StudentStatus.FINISHED and s.status != StudentStatus.FINISHED:
+        # «Закончил»: the student's individual group has nobody left and closes by itself (owner, 08.12.2026)
+        await retention.leave_groups(db, s, today(), actor_id=actor.id, kinds=retention.PRIVATE)
     if "contract_no" in data:
         data["contract_no"] = (data["contract_no"] or "").strip() or None
         await _contract_free(db, data["contract_no"], s.id)
@@ -580,6 +583,8 @@ async def archive_student(student_id: int, db: DB, actor: Actor = require("stude
                                                                                GroupMember.left_on.is_(None)))).all():
         m.left_on = today()
         await chats.sync_student_in_group_chat(db, g, s, False)
+        await db.flush()
+        await retention.close_private_group(db, g, s, today(), actor.id)
     # The student's own account signs out everywhere, open chat sockets included (QA C-5).
     portal = await db.get(User, s.user_id) if s.user_id else None
     if portal is not None and portal.kind == UserKind.STUDENT:
@@ -787,6 +792,8 @@ async def transfer(student_id: int, body: TransferIn, db: DB, actor: Actor = req
         if on < d:  # absences charged in the old group after the real day of the move come back
             returned = await _refund_absences(db, s, on, actor, "перевод", current[1].id)
         await chats.sync_student_in_group_chat(db, current[1], s, False)
+        await db.flush()
+        await retention.close_private_group(db, current[1], s, on if on == d else on - timedelta(days=1), actor.id)
     db.add(GroupMember(group_id=to_group.id, student_id=s.id, joined_on=on))
     if s.status == StudentStatus.WAITING:
         s.status = StudentStatus.ACTIVE

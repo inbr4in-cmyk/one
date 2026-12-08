@@ -440,6 +440,10 @@ async def remove_member(group_id: int, student_id: int, db: DB, actor: Actor = r
     m.left_on = today()
     s = await db.get(Student, student_id)
     await chats.sync_student_in_group_chat(db, g, s, False)
+    await db.flush()
+    from app.services import retention
+
+    await retention.close_private_group(db, g, s, today(), actor.id)  # an individual group left empty closes itself
     await write_audit(db, actor_id=actor.id, action="group.member_remove", entity="group", entity_id=g.id,
                       branch_id=g.branch_id, ip=actor.ip, before={"student_id": student_id})
     await db.commit()

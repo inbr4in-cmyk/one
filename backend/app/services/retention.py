@@ -120,23 +120,101 @@ async def unfine_teacher(db: AsyncSession, member_id: int, actor_id: int | None)
             a.ref_type, a.description = "member_back", f"{a.description} (исправлено)"
 
 
-async def leave_groups(db: AsyncSession, s: Student, last_day: date, fine: bool = False, actor_id: int | None = None) -> int:
+PRIVATE = ("individual", "duo")
+AUTO_CLOSED = "Группа закрыта"
+
+
+async def leave_groups(db: AsyncSession, s: Student, last_day: date, fine: bool = False, actor_id: int | None = None,
+                       kinds: tuple[str, ...] | None = None) -> int:
     """A student who left is in their groups up to and including `last_day`: from the next day they are not on the
     attendance list. Attendance already marked stays as it is. `fine`: the student left the school (not a move to
-    another branch), the teachers of these groups are fined."""
+    another branch), the teachers of these groups are fined. `kinds`: only groups of these kinds."""
     from app.models import Group, GroupMember
     from app.services import chats
 
     n = 0
     for m in await db.scalars(select(GroupMember).where(GroupMember.student_id == s.id, GroupMember.left_on.is_(None))):
-        m.left_on = max(last_day + timedelta(days=1), m.joined_on)
         g = await db.get(Group, m.group_id)
+        if kinds and (g is None or g.kind not in kinds):
+            continue
+        m.left_on = max(last_day + timedelta(days=1), m.joined_on)
         if g is not None:
             await chats.sync_student_in_group_chat(db, g, s, False)
         if fine:
             await fine_teacher(db, s, m, g, last_day, actor_id)
+        if g is not None:
+            await db.flush()
+            await close_private_group(db, g, s, last_day, actor_id)
         n += 1
     return n
+
+
+async def close_private_group(db: AsyncSession, g, s: Student, last_day: date, actor_id: int | None) -> bool:
+    """Owner, 08.12.2026: an individual (or duo) group whose last student left or finished closes by itself, so its
+    schedule and attendance are no longer shown. Lessons already held stay; «Вернуть группу» brings it back."""
+    from app.core.audit import write_audit
+    from app.models import GroupMember, Lesson, ScheduleRule
+    from app.models.learning import LessonStatus
+    from app.services.clock import at_local, today
+    from datetime import time
+
+    if g.kind not in PRIVATE or g.archived_at is not None:
+        return False
+    if await db.scalar(select(GroupMember.id).where(GroupMember.group_id == g.id, GroupMember.left_on.is_(None)).limit(1)):
+        return False
+    fin = min(last_day, today())
+    cut = now() if fin == today() else at_local(fin + timedelta(days=1), time(0, 0))
+    g.archived_at, g.status = now(), "finished"
+    cancelled = 0
+    for lesson in await db.scalars(select(Lesson).where(Lesson.group_id == g.id, Lesson.starts_at >= cut,
+                                                         Lesson.status == LessonStatus.PLANNED,
+                                                         Lesson.attendance_marked_at.is_(None))):
+        lesson.status, lesson.cancel_reason = LessonStatus.CANCELLED, AUTO_CLOSED
+        cancelled += 1
+    for r in await db.scalars(select(ScheduleRule).where(ScheduleRule.group_id == g.id)):
+        if r.valid_to is None or r.valid_to > fin:
+            r.valid_to = max(fin, r.valid_from)
+    await write_audit(db, actor_id=actor_id, action="group.archive", entity="group", entity_id=g.id, branch_id=g.branch_id,
+                      after={"members_closed": 0, "finished_on": fin.isoformat(), "lessons_cancelled": cancelled,
+                             "students": [s.full_name], "auto": s.id},
+                      note="Закрыта автоматически: ученик ушёл или закончил")
+    return True
+
+
+async def reopen_private_group(db: AsyncSession, g, s: Student, actor_id: int | None = None) -> bool:
+    """The student did not leave after all: the group that closed by itself because of him is open again."""
+    from app.core.audit import write_audit
+    from app.models import AuditLog, Lesson, ScheduleRule
+    from app.models.learning import LessonStatus
+    from app.modules.academics import schedule as sched
+    from app.services.clock import at_local, local, today
+    from datetime import time
+
+    log = await db.scalar(select(AuditLog).where(AuditLog.entity == "group", AuditLog.entity_id == g.id,
+                                                 AuditLog.action.in_(("group.archive", "group.restore")))
+                          .order_by(AuditLog.id.desc()).limit(1))
+    if g.archived_at is None or log is None or log.action != "group.archive" or (log.after or {}).get("auto") != s.id:
+        return False
+    fin = date.fromisoformat(log.after["finished_on"])
+    g.archived_at, g.status = None, "active"
+    for r in await db.scalars(select(ScheduleRule).where(ScheduleRule.group_id == g.id, ScheduleRule.valid_to == fin,
+                                                         ScheduleRule.archived_at.is_(None))):
+        r.valid_to = None
+    await db.flush()
+    cut = log.at if fin == local(log.at).date() else at_local(fin + timedelta(days=1), time(0, 0))
+    back = 0
+    for lesson in await db.scalars(select(Lesson).where(
+            Lesson.group_id == g.id, Lesson.status == LessonStatus.CANCELLED, Lesson.cancel_reason == AUTO_CLOSED,
+            Lesson.starts_at >= max(cut, at_local(today(), time(0, 0)))).order_by(Lesson.starts_at)):
+        if await sched.conflicts(db, room_id=lesson.room_id, teacher_id=lesson.actual_teacher_id or lesson.teacher_id,
+                                 starts_at=lesson.starts_at, ends_at=lesson.ends_at, exclude_id=lesson.id):
+            continue
+        lesson.status, lesson.cancel_reason = LessonStatus.PLANNED, None
+        back += 1
+        await db.flush()
+    await write_audit(db, actor_id=actor_id, action="group.restore", entity="group", entity_id=g.id, branch_id=g.branch_id,
+                      after={"members": 1, "lessons": back}, note="Группа открыта снова: ученик остаётся")
+    return True
 
 
 async def rejoin_groups(db: AsyncSession, s: Student, last_day: date) -> int:
@@ -148,7 +226,9 @@ async def rejoin_groups(db: AsyncSession, s: Student, last_day: date) -> int:
     for m in await db.scalars(select(GroupMember).where(
             GroupMember.student_id == s.id, GroupMember.left_on == last_day + timedelta(days=1))):
         g = await db.get(Group, m.group_id)
-        if g is None or g.archived_at is not None:
+        if g is None:
+            continue
+        if g.archived_at is not None and not await reopen_private_group(db, g, s):
             continue
         m.left_on = None
         await chats.sync_student_in_group_chat(db, g, s, True)
