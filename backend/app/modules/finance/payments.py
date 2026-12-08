@@ -277,13 +277,14 @@ async def _sale_facts(db: DB, s: Student, p: Payment, actor: Actor, was_left: bo
         await accrue_once(db, user_id=lead.owner_id, kind="return", amount=await rate(db, "sales_return", d), ref=("lead", lead.id),
                           on=d, branch_id=s.branch_id, description=f"Возврат ученика: {s.full_name}", created_by=actor.id)
         return
-    if not p.is_first or not lead.trial_lesson_id:
+    if not p.is_first:
         return
-    trial = await db.get(Lesson, lead.trial_lesson_id)
-    attended = await db.scalar(select(Attendance.id).where(
-        Attendance.lesson_id == lead.trial_lesson_id, Attendance.lead_id == lead.id,
-        Attendance.status.in_((AttendanceStatus.PRESENT, AttendanceStatus.LATE))))
-    if trial is None or attended is None:
+    # Owner, 08.12.2026: the bonus goes to the teacher who gave the trial lesson, whatever group the student then
+    # joins; after two trial lessons, to the one who gave the last one the client came to.
+    trial = await db.scalar(select(Lesson).join(Attendance, Attendance.lesson_id == Lesson.id).where(
+        Attendance.lead_id == lead.id, Attendance.status.in_((AttendanceStatus.PRESENT, AttendanceStatus.LATE)))
+        .order_by(Lesson.starts_at.desc(), Lesson.id.desc()).limit(1))
+    if trial is None:
         return
     await accrue_once(db, user_id=p.seller_id or actor.id, kind="sale", amount=await rate(db, "office_sale", d), ref=("payment", p.id), on=d,
                       branch_id=s.branch_id, description=f"Продажа после пробного: {s.full_name}", created_by=actor.id)
