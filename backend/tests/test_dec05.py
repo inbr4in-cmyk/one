@@ -4,7 +4,9 @@ from datetime import timedelta
 
 from app.models import PlanItem
 from app.services.clock import today
-from tests.conftest import login
+from tests.conftest import login, make_staff
+
+YANGI = "Янги шахар"
 from tests.test_core_learning import _lesson_now, _setup, _student
 
 
@@ -65,8 +67,16 @@ async def test_old_test_scores_typed_in_by_hand(client, db, owner_h):
     bid, teacher, room, g, sid = await _one(db, client, owner_h, "Балл Ученик", "+77054050503")
     th = await login(client, teacher.phone)
     body = {"level_id": g["level_id"], "kind": "progress", "number": 1, "score": 75}
-    assert (await client.post(f"/api/students/{sid}/old-tests", headers=th, json=body)).status_code == 403
-    assert (await client.get(f"/api/students/{sid}/old-tests/allowed", headers=th)).json() == {"allowed": False}
+    # a teacher of another group may not; the student's own teacher may (owner, 08.12.2026)
+    other = await make_staff(db, "teacher", [YANGI], "+77054050593", "Чужой учитель")
+    await db.commit()
+    xh = await login(client, other.phone)
+    assert (await client.post(f"/api/students/{sid}/old-tests", headers=xh, json=body)).status_code == 403
+    assert (await client.get(f"/api/students/{sid}/old-tests/allowed", headers=xh)).json() == {"allowed": False}
+    assert (await client.get(f"/api/students/{sid}/old-tests/allowed", headers=th)).json() == {"allowed": True}
+    mine = await client.post(f"/api/students/{sid}/old-tests", headers=th, json={**body, "number": 3, "score": 60})
+    assert mine.status_code == 201, mine.text
+    assert (await client.delete(f"/api/students/{sid}/old-tests/{mine.json()['id']}", headers=th)).status_code == 204
     assert (await client.get(f"/api/students/{sid}/old-tests/allowed", headers=owner_h)).json() == {"allowed": True}
     r = await client.post(f"/api/students/{sid}/old-tests", headers=owner_h, json=body)
     assert r.status_code == 201, r.text
@@ -79,7 +89,7 @@ async def test_old_test_scores_typed_in_by_hand(client, db, owner_h):
     assert [(x["test_title"].split(" · ")[1], x["score"], x["max_score"], x["finished_at"][:10]) for x in rows] == [
         ("Progress Test 1", 75, 100, today().isoformat()), ("Final Test", 120, 150, "2026-06-01")]
     assert all(x["old_id"] and x["can_delete"] for x in rows)
-    # the teacher sees them but cannot remove
+    # the teacher sees them but cannot remove what others typed in
     seen = (await client.get(f"/api/students/{sid}/tests", headers=th)).json()
     assert len(seen) == 2 and not any(x["can_delete"] for x in seen)
     assert (await client.delete(f"/api/students/{sid}/old-tests/{rows[0]['old_id']}", headers=th)).status_code == 403

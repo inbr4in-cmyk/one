@@ -477,28 +477,35 @@ async def student_tests(student_id: int, db: DB, actor: CurrentActor) -> list[At
         o = AttemptOut.model_validate(a)
         o.test_title, o.test_kind, o.max_score = t.title, t.kind, t.max_score
         out.append(o)
-    may = await _may_add_old(db, actor)
+    full = await _old_admin(db, actor)
     for x, lv in (await db.execute(select(OldTestScore, Level.name).join(Level, Level.id == OldTestScore.level_id).where(
             OldTestScore.student_id == s.id, OldTestScore.archived_at.is_(None)))).all():
         out.append(AttemptOut(id=-x.id, test_id=0, student_id=s.id, lead_id=None, auto_score=x.score, manual_score=None,
                               score=x.score, status="done", recommended_level_id=None, finished_at=at_local(x.taken_on, time(12)),
                               test_title=f"{lv} · {x.title}", test_kind=x.kind, max_score=x.max_score, old_id=x.id,
-                              level_id=x.level_id, can_delete=may))
+                              level_id=x.level_id, can_delete=full or x.added_by == actor.id))
     out.sort(key=lambda o: (o.finished_at is not None, o.finished_at or now()), reverse=True)
     return out
 
 
-async def _may_add_old(db, actor) -> bool:
-    """Old scores are typed in by the administrators and the methodist, not by a teacher."""
+async def _old_admin(db, actor) -> bool:
     from app.services import retention
 
     return actor.can("students", "archive") or await retention.is_methodist(db, actor.id)
 
 
+async def _may_add_old(db, actor, student_id: int) -> bool:
+    """Old scores are typed in by the administrators, the methodist and (owner, 08.12.2026) a teacher for the
+    students of his own groups. A teacher removes only what he typed in himself."""
+    from app.services.chats import teaches
+
+    return await _old_admin(db, actor) or await teaches(db, actor.id, [student_id])
+
+
 @router.get("/students/{student_id}/old-tests/allowed")
 async def may_add_old_score(student_id: int, db: DB, actor: CurrentActor) -> dict:
     ensure_staff_mfa(actor)
-    return {"allowed": await _may_add_old(db, actor)}
+    return {"allowed": await _may_add_old(db, actor, student_id)}
 
 
 class OldScoreIn(In):
@@ -520,7 +527,7 @@ class OldScoreIn(In):
 async def add_old_score(student_id: int, body: OldScoreIn, db: DB, actor: CurrentActor) -> dict:
     """«Добавить старый результат»: level, test, score, date (today when not given)."""
     ensure_staff_mfa(actor)
-    if not await _may_add_old(db, actor):
+    if not await _may_add_old(db, actor, student_id):
         raise forbidden()
     s = await get_student_scoped(db, actor, student_id)
     level = await db.get(Level, body.level_id)
@@ -547,12 +554,14 @@ async def add_old_score(student_id: int, body: OldScoreIn, db: DB, actor: Curren
 @router.delete("/students/{student_id}/old-tests/{score_id}", status_code=204)
 async def remove_old_score(student_id: int, score_id: int, db: DB, actor: CurrentActor) -> None:
     ensure_staff_mfa(actor)
-    if not await _may_add_old(db, actor):
+    if not await _may_add_old(db, actor, student_id):
         raise forbidden()
     s = await get_student_scoped(db, actor, student_id)
     x = await db.get(OldTestScore, score_id)
     if x is None or x.student_id != s.id or x.archived_at is not None:
         raise not_found()
+    if x.added_by != actor.id and not await _old_admin(db, actor):
+        raise forbidden()
     x.archived_at = now()
     await write_audit(db, actor_id=actor.id, action="student.old_test_remove", entity="student", entity_id=s.id,
                       branch_id=s.branch_id, ip=actor.ip, before={"test": x.title, "score": x.score})
