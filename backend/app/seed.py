@@ -34,6 +34,7 @@ MAIN_STAGES = [
     ("trial_done", "Пришёл на пробный", "#0E8FA8", False, False, 24),
     ("paid", "Оплатил", "#1E8E5A", True, False, None),
     ("lost", "Отказ", "#5B6782", False, True, None),
+    ("old", "Старый лид", "#8A93A6", False, False, None),
 ]
 RETURN_STAGES = [
     ("left", "Ушёл", "#5B6782", False, False, 72),

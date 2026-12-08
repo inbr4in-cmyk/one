@@ -42,6 +42,10 @@ def _closed(st: LeadStage | None) -> bool:
     return bool(st and (st.is_won or st.is_lost))
 
 
+def _quiet(st: LeadStage | None) -> bool:
+    return bool(st and st.code == "old")
+
+
 async def _make(db: DB, lead: Lead, actor_id: int, title: str, due_at: datetime, daily: bool) -> Task:
     t = Task(title=title.strip(), creator_id=actor_id, branch_id=lead.branch_id, due_at=due_at, status=TaskStatus.NEW,
              link_type="lead", link_id=lead.id, recurrence="daily" if daily else None)
@@ -100,7 +104,7 @@ async def lead_tasks(db: DB, actor: Actor = require("crm", "view"), box: str = "
     done = list(await db.scalars(base.where(Task.status == TaskStatus.DONE, Task.done_at >= start).order_by(Task.done_at.desc()).limit(100)))
     has_task = select(Task.id).where(LEAD_TASK, Task.link_id == Lead.id, OPEN).exists()
     bare = select(Lead).join(LeadStage, LeadStage.id == Lead.stage_id).where(
-        Lead.id.in_(visible), LeadStage.is_won.is_(False), LeadStage.is_lost.is_(False), ~has_task)
+        Lead.id.in_(visible), LeadStage.is_won.is_(False), LeadStage.is_lost.is_(False), LeadStage.code != "old", ~has_task)
     if uid:
         bare = bare.where((Lead.assignee_id == uid) | (Lead.owner_id == uid) | (Lead.assignee_id.is_(None) & Lead.owner_id.is_(None)))
     stages = {s.id: s for s in await db.scalars(select(LeadStage))}
@@ -170,7 +174,7 @@ async def finish_task(task_id: int, body: DoneIn, db: DB, actor: Actor = require
     if t.status in (TaskStatus.DONE, TaskStatus.CANCELLED):
         raise bad_request("Задача уже закрыта")
     st = await db.get(LeadStage, lead.stage_id)
-    live = lead.archived_at is None and not _closed(st)
+    live = lead.archived_at is None and not _closed(st) and not _quiet(st)
     others = await db.scalar(select(func.count()).select_from(Task).where(LEAD_TASK, Task.link_id == lead.id, OPEN, Task.id != t.id))
     nxt = None
     if body.next is not None:

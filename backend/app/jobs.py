@@ -78,7 +78,7 @@ async def stale_leads(db: AsyncSession) -> int:
     t = now()
     rows = (await db.execute(
         select(Lead, LeadStage).join(LeadStage, LeadStage.id == Lead.stage_id).where(
-            Lead.archived_at.is_(None), LeadStage.is_won.is_(False), LeadStage.is_lost.is_(False),
+            Lead.archived_at.is_(None), LeadStage.is_won.is_(False), LeadStage.is_lost.is_(False), LeadStage.code != "old",
             LeadStage.stale_after_hours.is_not(None),
             Lead.stage_changed_at < t - func.make_interval(0, 0, 0, 0, LeadStage.stale_after_hours),
             or_(Lead.last_activity_at.is_(None),
@@ -136,7 +136,7 @@ async def lead_control(db: AsyncSession) -> dict:
             out["noshow"] += 1
     rows = (await db.execute(select(Lead, LeadStage).join(LeadStage, LeadStage.id == Lead.stage_id).where(
         Lead.archived_at.is_(None), Lead.free_since.is_(None), Lead.work_due_at <= t,
-        LeadStage.is_won.is_(False), LeadStage.is_lost.is_(False)).limit(200))).all()
+        LeadStage.is_won.is_(False), LeadStage.is_lost.is_(False), LeadStage.code != crm.OLD).limit(200))).all()
     for lead, stage in rows:
         lead.free_since, lead.work_due_at = t, None
         db.add(LeadEvent(lead_id=lead.id, at=t, kind="note", actor_id=None, meta={"free": True},
@@ -175,7 +175,7 @@ async def lead_control(db: AsyncSession) -> dict:
         has_task = select(Task.id).where(Task.link_type == "lead", Task.link_id == Lead.id, Task.archived_at.is_(None),
                                          Task.status.not_in((TaskStatus.DONE, TaskStatus.CANCELLED))).exists()
         leads = list(await db.scalars(select(Lead).join(LeadStage, LeadStage.id == Lead.stage_id).where(
-            Lead.archived_at.is_(None), Lead.free_since.is_(None), LeadStage.is_won.is_(False), LeadStage.is_lost.is_(False),
+            Lead.archived_at.is_(None), Lead.free_since.is_(None), LeadStage.is_won.is_(False), LeadStage.is_lost.is_(False), LeadStage.code != crm.OLD,
             Lead.created_at < t - timedelta(hours=hours), Lead.stage_changed_at < t - timedelta(hours=hours),
             ~has_note, ~has_task).order_by(Lead.id).limit(300)))
         per_user: dict[int, list[Lead]] = {}

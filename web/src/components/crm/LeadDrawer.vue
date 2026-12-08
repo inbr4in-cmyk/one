@@ -46,7 +46,7 @@ const open = computed({ get: () => props.leadId !== null, set: (v) => !v && emit
 const lead = computed(() => d.value?.lead ?? null)
 const stages = computed(() => [...(props.pipelines.find((p) => p.id === lead.value?.pipeline_id)?.stages ?? [])].sort((a, b) => a.order - b.order))
 const stage = computed(() => stages.value.find((s) => s.id === lead.value?.stage_id))
-const steps = computed(() => stages.value.filter((s) => !s.is_lost))
+const steps = computed(() => stages.value.filter((s) => !s.is_lost && (s.code !== 'old' || s.id === lead.value?.stage_id)))
 const curIdx = computed(() => steps.value.findIndex((s) => s.id === lead.value?.stage_id))
 const canEdit = computed(() => auth.can('crm.edit') && lead.value?.can_edit !== false)
 const stageOptions = computed(() => stages.value.filter((s) => s.code !== 'trial_done').map((s) => ({ value: s.id, label: stageName(s) })))
@@ -345,7 +345,7 @@ watch(() => props.leadId, (id) => id && load(id), { immediate: true })
         <TrialPicker v-if="trialOpen" :branch-id="lead.branch_id" :busy="busy" @pick="bookTrial" @individual="bookIndividual" />
       </Transition>
 
-      <LeadTasks :key="`${lead.id}-${lead.stage_id}`" :lead-id="lead.id" :can-edit="canEdit" :closed="!!(stage?.is_won || stage?.is_lost)" @changed="tasksChanged" />
+      <LeadTasks :key="`${lead.id}-${lead.stage_id}`" :lead-id="lead.id" :can-edit="canEdit" :closed="!!(stage?.is_won || stage?.is_lost)" :quiet="stage?.code === 'old'" @changed="tasksChanged" />
 
       <h4 class="sec-h">{{ t('crm.stageLabel') }}</h4>
       <div v-if="!stage?.is_lost" class="stepper">

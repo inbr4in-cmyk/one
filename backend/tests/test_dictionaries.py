@@ -26,7 +26,7 @@ async def test_lead_stages_add_order_archive(db, client, owner_h):
     assert r.status_code == 201, r.text
     new = r.json()
     stages = (await client.get("/api/crm/pipelines", headers=owner_h)).json()[0]["stages"]
-    assert not stages[-1]["system"] or stages[-1]["code"] in ("paid", "lost")
+    assert not stages[-1]["system"] or stages[-1]["code"] in ("paid", "lost", "old")
     assert any(s["id"] == new["id"] for s in stages)
     ids = [s["id"] for s in stages]
     ids.remove(new["id"])

@@ -238,14 +238,14 @@ const pipeline = computed(() => pipelines.value?.find((p) => p.id === pipelineId
 const pipelineOptions = computed(() => (pipelines.value ?? []).map((p) => ({ value: p.id, label: p.name })))
 const stageModal = ref(false)
 const stageId = ref<number | null>(null)
-const sf = reactive({ name: '', color: '#5B6782', stale: '', work: '', closed: false })
+const sf = reactive({ name: '', color: '#5B6782', stale: '', work: '', closed: false, quiet: false })
 async function loadPipelines() {
   pipelines.value = await crmApi.pipelines().catch(() => [])
   if (!pipeline.value) pipelineId.value = pipelines.value[0]?.id ?? 0
 }
 function openStage(s: Stage | null) {
   stageId.value = s?.id ?? null
-  Object.assign(sf, { name: s?.name ?? '', color: s?.color ?? '#5B6782', stale: s?.stale_after_hours ? String(s.stale_after_hours) : '', work: s?.work_hours ? String(s.work_hours) : '', closed: !!s && (s.is_won || s.is_lost) })
+  Object.assign(sf, { name: s?.name ?? '', color: s?.color ?? '#5B6782', stale: s?.stale_after_hours ? String(s.stale_after_hours) : '', work: s?.work_hours ? String(s.work_hours) : '', closed: !!s && (s.is_won || s.is_lost || s.code === 'old'), quiet: s?.code === 'old' })
   stageModal.value = true
 }
 async function saveStage() {
@@ -274,7 +274,7 @@ async function move(i: number, dir: -1 | 1) {
   const stages = await crmApi.orderStages(p.id, ids)
   p.stages = stages
 }
-const isFinal = (s: Stage) => s.is_won || s.is_lost
+const isFinal = (s: Stage) => s.is_won || s.is_lost || s.code === 'old'
 
 /* ---------- archive ---------- */
 async function doArchive() {
@@ -559,7 +559,7 @@ watch(tab, loadTab)
   <UiModal v-model:open="stageModal" :title="stageId ? t('dict.editStage') : t('dict.addStage')">
     <form id="stg-form" class="stack" @submit.prevent="saveStage">
       <UiInput v-model="sf.name" :label="t('dict.stageName')" :maxlength="120" autofocus />
-      <UiInput v-model="sf.stale" type="number" inputmode="numeric" :min="1" :label="t('dict.stale')" />
+      <UiInput v-if="!sf.quiet" v-model="sf.stale" type="number" inputmode="numeric" :min="1" :label="t('dict.stale')" />
       <UiInput v-if="!sf.closed" v-model="sf.work" type="number" inputmode="numeric" :min="1" :label="t('nv.lw.workHours')" />
       <label class="color-row"><input v-model="sf.color" type="color" /> {{ t('dict.color') }}</label>
     </form>

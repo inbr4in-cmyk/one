@@ -201,19 +201,20 @@ async def _cards(db: DB, actor: Actor, leads: list[Lead]) -> list[LeadCard]:
         c.free = x.free_since is not None
         if tk := tasks.get(x.id):
             c.task = {"id": tk.id, "title": tk.title, "due_at": tk.due_at, "overdue": bool(tk.due_at and tk.due_at < t)}
-        c.needs_task = c.task is None and x.archived_at is None and not (st and (st.is_won or st.is_lost))
+        calm = bool(st and (st.is_won or st.is_lost or crm_svc.quiet(st)))
+        c.needs_task = c.task is None and x.archived_at is None and not calm
         if n := notes.get(x.id):
             c.last_note, c.last_note_at = (n.text or "")[:200], n.at
         if conv:
             c.conversation_id, c.channel = conv[0], conv[1]
-            c.unanswered = bool(conv[2] and conv[5] and conv[5] <= conv[2] and not (st and (st.is_won or st.is_lost)))
-            if conv[3] and conv[2]:
+            c.unanswered = bool(conv[2] and conv[5] and conv[5] <= conv[2] and not calm)
+            if conv[3] and conv[2] and not crm_svc.quiet(st):
                 c.waiting_min = int((t - conv[2]).total_seconds() // 60)
         elif st and st.code == "new":
             c.waiting_min = int((t - x.created_at).total_seconds() // 60)
         stale_h = st.stale_after_hours if st else None
         c.stale = bool((c.waiting_min is not None and c.waiting_min >= warn_min) or
-                       (stale_h and not (st.is_won or st.is_lost) and (t - x.stage_changed_at) > timedelta(hours=stale_h)))
+                       (stale_h and not calm and (t - x.stage_changed_at) > timedelta(hours=stale_h)))
         out.append(c)
     return out
 
@@ -229,7 +230,12 @@ async def pipelines(db: DB, actor: Actor = require("crm", "view")) -> list[Pipel
     return out
 
 
-SYSTEM_STAGES = {"new", "contacted", "trial_booked", "trial_done", "paid", "lost", "left"}
+SYSTEM_STAGES = {"new", "contacted", "trial_booked", "trial_done", "paid", "lost", "left", crm_svc.OLD}
+
+
+def _tail(st: LeadStage) -> int:
+    """Columns that stay at the end: won and lost, and «Старый лид» after them."""
+    return 2 if crm_svc.quiet(st) else 1 if (st.is_won or st.is_lost) else 0
 
 
 def _stage_out(st: LeadStage) -> StageOut:
@@ -254,7 +260,7 @@ async def add_stage(pipeline_id: int, body: StageIn, db: DB, actor: Actor = requ
         raise not_found("Воронка")
     stages = list(await db.scalars(select(LeadStage).where(LeadStage.pipeline_id == p.id, LeadStage.archived_at.is_(None))
                                    .order_by(LeadStage.order)))
-    pos = next((i for i, x in enumerate(stages) if x.is_won or x.is_lost), len(stages))
+    pos = next((i for i, x in enumerate(stages) if _tail(x)), len(stages))
     n = await db.scalar(select(func.count()).select_from(LeadStage).where(LeadStage.pipeline_id == p.id))
     st = LeadStage(pipeline_id=p.id, name=body.name.strip(), code=f"custom_{p.id}_{n + 1}", color=body.color,
                    stale_after_hours=body.stale_after_hours, work_hours=body.work_hours, order=pos)
@@ -278,6 +284,8 @@ async def edit_stage(stage_id: int, body: StageIn, db: DB, actor: Actor = requir
     st.name, st.color, st.stale_after_hours = body.name.strip(), body.color, body.stale_after_hours
     if not (st.is_won or st.is_lost):
         st.work_hours = body.work_hours
+    if crm_svc.quiet(st):
+        st.stale_after_hours = st.work_hours = None
     b, a = diff(before, snapshot(st, list(before)))
     await write_audit(db, actor_id=actor.id, action="lead_stage.update", entity="lead_stage", entity_id=st.id, ip=actor.ip,
                       before=b, after=a)
@@ -297,7 +305,7 @@ async def order_stages(pipeline_id: int, body: StageOrderIn, db: DB, actor: Acto
     if set(body.stage_ids) != set(stages) or len(body.stage_ids) != len(stages):
         raise bad_request("Список этапов не совпадает — обновите страницу")
     ordered = [stages[i] for i in body.stage_ids]
-    ordered = [x for x in ordered if not (x.is_won or x.is_lost)] + [x for x in ordered if x.is_won or x.is_lost]
+    ordered = sorted(ordered, key=_tail)
     for i, x in enumerate(ordered):
         x.order = i
     await write_audit(db, actor_id=actor.id, action="lead_stage.order", entity="pipeline", entity_id=pipeline_id, ip=actor.ip,
@@ -456,7 +464,8 @@ async def change_stage(lead_id: int, body: StageIn, db: DB, actor: Actor = requi
     kind, note = _lost(body.lost_kind, body.lost_reason) if st.is_lost else (None, None)
     if st.code == "trial_done":
         raise bad_request("«Пришёл на пробный» ставит учитель отметкой посещаемости")
-    lead.lost_kind, lead.lost_reason = kind, note
+    if not crm_svc.quiet(st):  # a refusal that goes to «Старый лид» keeps its reason
+        lead.lost_kind, lead.lost_reason = kind, note
     if st.id != lead.stage_id:
         await crm_svc.worked(db, lead, actor.id)
     await crm_svc.move(db, lead, st, actor.id, f"{st.name}" + (f": {crm_svc.lost_text(kind, note)}" if kind else ""))

@@ -60,7 +60,7 @@ const tabs = computed(() => [
   ...pipelines.value.map((p) => ({
     value: p.code,
     label: p.code === 'main' ? t('crm.tabSales') : p.code === 'return' ? t('crm.tabReturn') : p.name,
-    count: p.code === tab.value ? board.value?.columns.reduce((a, c) => a + (c.stage.is_won || c.stage.is_lost ? 0 : c.total), 0) : undefined,
+    count: p.code === tab.value ? board.value?.columns.reduce((a, c) => a + (c.stage.is_won || c.stage.is_lost || c.stage.code === 'old' ? 0 : c.total), 0) : undefined,
   })),
   { value: 'tasks', label: t('nv.lt.title') },
   { value: 'calls', label: t('nv.calls.title') },

@@ -18,6 +18,15 @@ async def stage_by_code(db: AsyncSession, pipeline_code: str, stage_code: str) -
 
 
 # Owner, 28.11.2026: a refusal always has one of these reasons and the manager's description under it.
+# «Старый лид» (owner, 08.12.2026): the column after «Отказ». Managers take leads from it in a quiet hour. Everything
+# works there, but the programme asks for nothing: no clock, no «свободный лид», no «нет задачи», no reminders.
+OLD = "old"
+
+
+def quiet(stage) -> bool:
+    return bool(stage is not None and stage.code == OLD)
+
+
 LOST_KINDS = {"online": "Хочет онлайн", "other_city": "Живёт в другом городе", "far": "Живёт в нашем городе, но далеко от нас",
               "other": "Другое"}
 
@@ -75,7 +84,7 @@ async def move(db: AsyncSession, lead: Lead, stage: LeadStage, actor_id: int | N
     lead.last_activity_at = now()
     # The new stage's clock: the manager has work_hours to leave a note / call / book. On «Записан на пробный»
     # it starts later, when the client did not come (jobs.lead_control).
-    timed = stage.work_hours and stage.code != "trial_booked" and not (stage.is_won or stage.is_lost)
+    timed = stage.work_hours and stage.code != "trial_booked" and not (stage.is_won or stage.is_lost or quiet(stage))
     lead.work_due_at = now() + timedelta(hours=stage.work_hours) if timed else None
     if stage.is_won or stage.is_lost:
         lead.free_since = None
@@ -87,6 +96,8 @@ async def move(db: AsyncSession, lead: Lead, stage: LeadStage, actor_id: int | N
                                                      Task.status.not_in((TaskStatus.DONE, TaskStatus.CANCELLED)))):
             t.status = TaskStatus.CANCELLED
         lead.next_action_at = None
+    elif quiet(stage):
+        lead.free_since = None
     db.add(LeadEvent(lead_id=lead.id, at=now(), kind="stage", text=text or stage.name, actor_id=actor_id,
                      meta={"from": old, "to": stage.id}))
 

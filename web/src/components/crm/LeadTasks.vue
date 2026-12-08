@@ -10,7 +10,7 @@ import { dayLabel, hm, schoolIso, todayIso } from '@/utils/dates'
 import type { Locale } from '@/i18n'
 
 /** The lead's tasks inside its card: every open lead has a next task, the manager sets it for himself. */
-const props = defineProps<{ leadId: number; canEdit: boolean; closed: boolean }>()
+const props = defineProps<{ leadId: number; canEdit: boolean; closed: boolean; quiet?: boolean }>()
 const emit = defineEmits<{ changed: [] }>()
 const { t, locale } = useI18n()
 const loc = computed(() => locale.value as Locale)
@@ -25,7 +25,7 @@ function blank(): TaskDraft {
 }
 async function load() {
   items.value = await leadTasksApi.ofLead(props.leadId).catch(() => [])
-  adding.value = !items.value.length && !props.closed && props.canEdit
+  adding.value = !items.value.length && !props.closed && !props.quiet && props.canEdit
 }
 watch(() => props.leadId, () => {
   items.value = null
@@ -59,7 +59,7 @@ async function onDone() {
   <div class="lt">
     <div class="lt-h">
       <h4 class="sec-h m0">{{ t('nv.lt.title') }}</h4>
-      <span v-if="items && !items.length && !closed" class="chip red xs"><span class="chip-t">{{ t('nv.lt.none') }}</span></span>
+      <span v-if="items && !items.length && !closed && !quiet" class="chip red xs"><span class="chip-t">{{ t('nv.lt.none') }}</span></span>
       <span class="sp" />
       <button v-if="canEdit && !closed && !adding" type="button" class="linkbtn" @click="adding = true">{{ t('nv.lt.add') }}</button>
     </div>
