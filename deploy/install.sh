@@ -129,7 +129,7 @@ cp "$SRC/deploy/one-english-api.service" "$SRC/deploy/one-english-jobs.service" 
 systemctl daemon-reload
 systemctl enable one-english-api one-english-jobs >/dev/null
 systemctl restart one-english-api one-english-jobs
-for i in $(seq 1 20); do curl -fs "http://127.0.0.1:$PORT/api/health" >/dev/null && break; sleep 1; done
+for i in $(seq 1 90); do curl -fs "http://127.0.0.1:$PORT/api/health" >/dev/null && break; sleep 1; done
 curl -fs "http://127.0.0.1:$PORT/api/health" && echo " API is up" || { journalctl -u one-english-api -n 40 --no-pager; exit 1; }
 
 say "nginx (one new file for $DOMAIN)"
