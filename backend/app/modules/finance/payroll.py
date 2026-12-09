@@ -24,7 +24,7 @@ router = APIRouter(tags=["payroll"])
 KIND_NAMES = {
     "lesson": "Уроки", "trial_retention": "Удержание после пробного", "final_test": "Финальный тест",
     "trial_visit": "Пришёл на пробный", "return": "Возврат ученика", "sale": "Продажа курса", "salary": "Оклад",
-    "bonus": "Премия", "group_keep": "Бонус за сохранение группы", "deduction": "Удержание", "left_fine": "Штраф: ученик ушёл", "reversal": "Сторно", "correction": "Исправление",
+    "bonus": "Премия", "group_keep": "Бонус за сохранение группы", "deduction": "Удержание", "left_fine": "Штраф: ученик ушёл", "late_fine": "Штраф: пришёл перед самым уроком", "reversal": "Сторно", "correction": "Исправление",
 }
 
 
@@ -287,7 +287,7 @@ async def settlement(db: DB, user: User, period: str) -> dict:
     accrued["kpi"] = bd["kpi"]["amount"]
     for o in bd["other"]:
         k = o["key"]
-        accrued[k if k in ("salary", "bonus", "deduction") else "deduction" if k == "left_fine" else "bonus" if k == "group_keep" else "kpi" if k in KPI_KINDS else "rate"] += o["amount"]
+        accrued[k if k in ("salary", "bonus", "deduction") else "deduction" if k in ("left_fine", "late_fine") else "bonus" if k == "group_keep" else "kpi" if k in KPI_KINDS else "rate"] += o["amount"]
     paid = {k: int(v) for k, v in (await db.execute(
         select(StaffPayout.part, func.sum(StaffPayout.amount)).where(
             StaffPayout.user_id == user.id, StaffPayout.period == period, StaffPayout.cancelled_at.is_(None))
@@ -689,3 +689,83 @@ async def set_days(body: DayIn, db: DB, actor: Actor = require("payroll", "adjus
                       after={"days": sorted(d.isoformat() for d in body.days), "status": body.status})
     await db.commit()
     return {"ok": True}
+
+
+# ---------- Face ID: the door device's report in the timesheet (owner, 09.12.2026) ----------
+from fastapi import File, Form, UploadFile  # noqa: E402
+
+from app.models import FacePerson  # noqa: E402
+from app.services import faceid  # noqa: E402
+
+FACE_MAX_BYTES = 5 * 1024 * 1024
+
+
+@router.post("/payroll/face-id")
+async def face_upload(db: DB, branch_id: int = Form(...), file: UploadFile = File(...),
+                      actor: Actor = require("payroll", "adjust")) -> dict:
+    """The month's report of the branch's Face ID device. Loading stores the passes only; nothing is counted yet."""
+    actor.ensure_branch("payroll", "adjust", branch_id)
+    data = await file.read(FACE_MAX_BYTES + 1)
+    if len(data) > FACE_MAX_BYTES:
+        raise bad_request("Файл больше 5 МБ: загрузите отчёт за один месяц")
+    try:
+        res = await faceid.load(db, branch_id, data)
+    except faceid.BadReport as e:
+        raise bad_request(str(e)) from None
+    await write_audit(db, actor_id=actor.id, action="faceid.load", entity="branch", entity_id=branch_id, branch_id=branch_id,
+                      ip=actor.ip, after={k: res[k] for k in ("events", "added", "from", "to", "people")})
+    await db.commit()
+    return res
+
+
+@router.get("/payroll/face-id")
+async def face_report(branch_id: int, db: DB, actor: Actor = require("payroll", "adjust"), period: str | None = None) -> dict:
+    actor.ensure_branch("payroll", "adjust", branch_id)
+    period = period or period_of(today())
+    month_bounds(period)
+    return await faceid.report(db, branch_id, period)
+
+
+class FaceWhoIn(In):
+    user_id: int | None = None
+
+
+@router.put("/payroll/face-id/people/{person_id}")
+async def face_person(person_id: int, body: FaceWhoIn, db: DB, actor: Actor = require("payroll", "adjust")) -> dict:
+    """Which staff member the device's person is."""
+    p = await db.get(FacePerson, person_id)
+    if p is None:
+        raise not_found("Человек из отчёта")
+    actor.ensure_branch("payroll", "adjust", p.branch_id)
+    if body.user_id is not None:
+        if not await db.scalar(select(UserBranch.id).where(UserBranch.user_id == body.user_id, UserBranch.branch_id == p.branch_id)):
+            raise not_found("Сотрудник филиала")
+        other = await db.scalar(select(FacePerson.name).where(FacePerson.branch_id == p.branch_id, FacePerson.user_id == body.user_id,
+                                                              FacePerson.id != p.id))
+        if other:
+            raise conflict(f"Этот сотрудник уже выбран для «{other}»")
+    before = p.user_id
+    p.user_id = body.user_id
+    await write_audit(db, actor_id=actor.id, action="faceid.person", entity="branch", entity_id=p.branch_id, branch_id=p.branch_id,
+                      ip=actor.ip, before={"user_id": before}, after={"user_id": body.user_id, "name": p.name})
+    await db.commit()
+    return {"ok": True}
+
+
+class FaceApplyIn(In):
+    branch_id: int
+    period: str = Field(pattern=r"^\d{4}-\d{2}$")
+
+
+@router.post("/payroll/face-id/apply")
+async def face_apply(body: FaceApplyIn, db: DB, actor: Actor = require("payroll", "adjust")) -> dict:
+    """«Рассчитать»: late lessons stop paying, fines and the days at work are written."""
+    actor.ensure_branch("payroll", "adjust", body.branch_id)
+    month_bounds(body.period)
+    if await period_locked(db, body.period, body.branch_id):
+        raise conflict("Ведомость за этот месяц уже утверждена")
+    res = await faceid.apply(db, body.branch_id, body.period, actor.id)
+    await write_audit(db, actor_id=actor.id, action="faceid.apply", entity="branch", entity_id=body.branch_id,
+                      branch_id=body.branch_id, ip=actor.ip, after={"period": body.period, **res})
+    await db.commit()
+    return res

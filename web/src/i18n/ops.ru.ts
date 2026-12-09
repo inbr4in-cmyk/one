@@ -667,6 +667,7 @@ export default {
       teacher_club_lesson: 'Учитель: открытый урок',
       teacher_duo_lesson: 'Учитель: урок в дуэте',
       teacher_extra_threshold: 'Учитель: порог учеников для доплаты',
+      teacher_late_fine: 'Учитель: штраф за приход за 5 минут до урока (Face ID)',
       teacher_student_left_fine: 'Учитель: штраф за ушедшего ученика',
       teacher_trial_retention: 'Учитель: бонус за ученика, оставшегося после пробного',
       teacher_final_test_bonus: 'Учитель: бонус за итоговый тест',

@@ -2,7 +2,7 @@ from sqlalchemy import BigInteger, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, IdMixin, TimestampMixin
-from app.models._types import DTN, D, IntN, Money, StrN, fk
+from app.models._types import DT, DTN, D, IntN, Money, StrN, fk
 
 
 class RateSetting(IdMixin, TimestampMixin, Base):
@@ -61,6 +61,31 @@ class StaffDay(IdMixin, TimestampMixin, Base):
     # work | off | sick | vacation | absent
     status: Mapped[str] = mapped_column(String(10))
     created_by: Mapped[IntN]
+
+
+class FacePerson(IdMixin, TimestampMixin, Base):
+    """A person of a branch's Face ID device (owner, 09.12.2026). The device's names are typed in by hand, so each
+    one is tied to a staff member once; later reports find the person by the device's id."""
+
+    __tablename__ = "face_people"
+    __table_args__ = (UniqueConstraint("branch_id", "device_id"),)
+
+    branch_id: Mapped[int] = fk("branches.id")
+    device_id: Mapped[str] = mapped_column(String(32))
+    name: Mapped[str] = mapped_column(String(120))
+    user_id: Mapped[int | None] = fk("users.id", nullable=True)
+
+
+class FaceEvent(IdMixin, Base):
+    """One pass through the door, as the device's report gives it. Loading the same report twice adds nothing."""
+
+    __tablename__ = "face_events"
+    __table_args__ = (UniqueConstraint("person_id", "at"),)
+
+    person_id: Mapped[int] = fk("face_people.id")
+    branch_id: Mapped[int] = fk("branches.id")
+    at: Mapped[DT]
+    day: Mapped[D]  # the school's day of the pass
 
 
 class StaffPayout(IdMixin, TimestampMixin, Base):

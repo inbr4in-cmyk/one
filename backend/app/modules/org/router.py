@@ -40,6 +40,7 @@ class RoomIn(In):
     status: str = Field(default="active", pattern="^(active|repair)$")
     # only the network owner sets it; left out = unchanged
     teacher_rate: int | None = Field(default=None, ge=0, le=1_000_000)
+    off_site: bool | None = None  # left out = unchanged
 
 
 class RoomOut(ORM):
@@ -50,6 +51,7 @@ class RoomOut(ORM):
     equipment: str | None
     status: str
     teacher_rate: int | None = None
+    off_site: bool = False
     archived_at: datetime | None
 
 
@@ -136,6 +138,7 @@ async def create_room(branch_id: int, body: RoomIn, db: DB, actor: Actor = requi
     if actor.scope("branches", "create") != NETWORK:
         data.pop("teacher_rate")
     data["teacher_rate"] = data.get("teacher_rate") or None
+    data["off_site"] = bool(data.get("off_site"))
     r = Room(branch_id=branch_id, **data)
     db.add(r)
     await db.flush()
@@ -157,6 +160,8 @@ async def update_room(room_id: int, body: RoomIn, db: DB, actor: Actor = require
         data.pop("teacher_rate")  # the special pay of a room is the network owner's decision
     else:
         data["teacher_rate"] = data["teacher_rate"] or None
+    if data.get("off_site") is None:
+        data.pop("off_site", None)
     for k, v in data.items():
         setattr(r, k, v)
     bb, aa = diff(before, snapshot(r))

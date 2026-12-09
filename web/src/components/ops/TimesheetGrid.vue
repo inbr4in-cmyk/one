@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiCard, UiEmptyState, UiSegmented, UiSkeleton } from '@/components/ui'
+import FaceIdCard from '@/components/ops/FaceIdCard.vue'
 import { payrollApi, type DayStatus, type Timesheet, type TimesheetPerson } from '@/api/payroll'
 import { useToastStore } from '@/stores/toast'
 import { isoDate, money, schoolNow } from '@/utils/dates'
@@ -103,6 +104,7 @@ const wdShort = (wd: number) => new Intl.DateTimeFormat(loc.value === 'kk' ? 'kk
         </table>
       </div>
     </UiCard>
+    <FaceIdCard v-if="ts?.can_edit" :period="period" :branch-id="branchId" @applied="load" />
   </template>
 </template>
 

@@ -18,6 +18,8 @@ export interface Room {
   status: 'active' | 'repair'
   /** fixed teacher pay for a lesson in this room; such a room cannot be deleted */
   teacher_rate?: number | null
+  /** lessons here are away from the branch's door: Face ID does not check them */
+  off_site?: boolean
 }
 
 /** One lesson of a level's plan */

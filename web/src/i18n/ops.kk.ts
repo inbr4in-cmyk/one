@@ -669,6 +669,7 @@ const ops: typeof ru = {
       teacher_club_lesson: 'Мұғалім: ашық сабақ',
       teacher_duo_lesson: 'Мұғалім: дуэт сабағы',
       teacher_extra_threshold: 'Мұғалім: қосымша ақы үшін оқушы шегі',
+      teacher_late_fine: 'Мұғалім: сабаққа 5 минут қалғанда келгені үшін айыппұл (Face ID)',
       teacher_student_left_fine: 'Мұғалім: кеткен оқушы үшін айыппұл',
       teacher_trial_retention: 'Мұғалім: сынақтан кейін қалған оқушы үшін бонус',
       teacher_final_test_bonus: 'Мұғалім: қорытынды тест үшін бонус',

@@ -27,6 +27,8 @@ class Room(IdMixin, TimestampMixin, ArchiveMixin, Base):
     # Fixed teacher pay for any group/duo/individual lesson held here (no per-student extra). Such a room
     # cannot be deleted.
     teacher_rate: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # lessons here are held away from the branch's door (another address, online): Face ID does not check them
+    off_site: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
 
 class Level(IdMixin, TimestampMixin, ArchiveMixin, Base):

@@ -160,6 +160,8 @@ class Lesson(IdMixin, TimestampMixin, Base):
     cancel_reason: Mapped[StrN]
     moved_from_id: Mapped[int | None] = fk("lessons.id", nullable=True)
     attendance_marked_at: Mapped[DTN]
+    # Face ID (owner, 09.12.2026): minutes the teacher came after the start of the lesson; such a lesson pays nothing
+    teacher_late_min: Mapped[IntN]
     topic: Mapped[StrN]
     # what was taught by the level's plan: the teacher picks it when marking attendance
     plan_item_id: Mapped[int | None] = fk("level_plan_items.id", nullable=True)

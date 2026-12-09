@@ -96,7 +96,55 @@ export interface PayPerson {
   payouts: PayoutBatch[]
 }
 
+export interface FaceLesson {
+  lesson_id: number
+  day: string
+  starts: string
+  group: string
+  came: string | null
+  /** late: came after the start (lesson unpaid) · fine: 1–5 min before · close: under 15 min · check: an hour late, likely no pass · none: no pass that day */
+  kind: 'late' | 'fine' | 'close' | 'check' | 'none'
+  minutes: number | null
+  pay: number
+  applied: boolean
+}
+export interface FacePerson {
+  person_id: number
+  device_id: string
+  name: string
+  user_id: number | null
+  user_name: string | null
+  days: number
+  new_days: number
+  late: number
+  late_lost: number
+  fines: number
+  fine_sum: number
+  no_pass: number
+  check: number
+  lessons: FaceLesson[]
+}
+export interface FaceReport {
+  period: string
+  fine: number
+  events: number
+  locked: boolean
+  todo: number
+  people: FacePerson[]
+  staff: { id: number; full_name: string }[]
+}
+
 export const payrollApi = {
+  faceReport: (period: string, branch_id: number) => http.get<FaceReport>(`/payroll/face-id${qs({ period, branch_id })}`, { silent: true }),
+  faceUpload: (branch_id: number, file: File) => {
+    const fd = new FormData()
+    fd.append('branch_id', String(branch_id))
+    fd.append('file', file)
+    return http.post<{ events: number; added: number; from: string; to: string; period: string; unmatched: number }>('/payroll/face-id', fd, { silent: true })
+  },
+  facePerson: (id: number, user_id: number | null) => http.put<{ ok: boolean }>(`/payroll/face-id/people/${id}`, { user_id }, { silent: true }),
+  faceApply: (branch_id: number, period: string) =>
+    http.post<{ late: number; fines: number; days: number; undone: number }>('/payroll/face-id/apply', { branch_id, period }, { silent: true }),
   timesheet: (period: string, branch_id: number) => http.get<Timesheet>(`/payroll/timesheet${qs({ period, branch_id })}`),
   setDays: (body: { user_id: number; branch_id: number; days: string[]; status: DayStatus | null }) =>
     http.put<{ ok: boolean }>('/payroll/timesheet', body, { silent: true }),

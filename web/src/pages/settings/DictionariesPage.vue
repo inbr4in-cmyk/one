@@ -2,7 +2,7 @@
 import LevelPlanModal from '@/components/settings/LevelPlanModal.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton, UiCard, UiEmptyState, UiField, UiInput, UiModal, UiPrompt, UiSelect, UiSkeleton, UiTabs } from '@/components/ui'
+import { UiButton, UiCard, UiCheck, UiEmptyState, UiField, UiInput, UiModal, UiPrompt, UiSelect, UiSkeleton, UiTabs } from '@/components/ui'
 import { financeApi, type ExpenseCategory } from '@/api/finance'
 import { orgApi, type Branch, type Level, type LevelIn, type Room } from '@/api/org'
 import { crmApi, sourcesApi, type Pipeline, type Stage } from '@/api/crm'
@@ -144,18 +144,18 @@ async function loadRooms() {
 const roomModal = ref(false)
 const roomId = ref<number | null>(null)
 const roomBranch = ref(0)
-const rf = reactive({ name: '', capacity: '12', equipment: '', status: 'active' as Room['status'], rate: '' })
+const rf = reactive({ name: '', capacity: '12', equipment: '', status: 'active' as Room['status'], rate: '', offSite: false })
 /** The special pay of a room is set by the network owner only. */
 const canRoomRate = computed(() => auth.can('branches.edit', 'network'))
 const statusOptions = computed(() => (['active', 'repair'] as const).map((v) => ({ value: v, label: t(`dict.roomStatus.${v}`) })))
 function openRoom(branchId: number, r: Room | null) {
   roomBranch.value = branchId
   roomId.value = r?.id ?? null
-  Object.assign(rf, r ? { name: r.name, capacity: String(r.capacity), equipment: r.equipment ?? '', status: r.status, rate: r.teacher_rate ? String(r.teacher_rate) : '' } : { name: '', capacity: '12', equipment: '', status: 'active', rate: '' })
+  Object.assign(rf, r ? { name: r.name, capacity: String(r.capacity), equipment: r.equipment ?? '', status: r.status, rate: r.teacher_rate ? String(r.teacher_rate) : '', offSite: !!r.off_site } : { name: '', capacity: '12', equipment: '', status: 'active', rate: '', offSite: false })
   roomModal.value = true
 }
 async function saveRoom() {
-  const body = { name: rf.name.trim(), capacity: Math.round(Number(rf.capacity)), equipment: rf.equipment.trim() || null, status: rf.status, ...(canRoomRate.value ? { teacher_rate: Math.max(0, Math.round(Number(rf.rate) || 0)) || null } : {}) }
+  const body = { name: rf.name.trim(), capacity: Math.round(Number(rf.capacity)), equipment: rf.equipment.trim() || null, status: rf.status, off_site: rf.offSite, ...(canRoomRate.value ? { teacher_rate: Math.max(0, Math.round(Number(rf.rate) || 0)) || null } : {}) }
   if (!body.name || !(body.capacity >= 1)) return toast.error(t('dict.roomInvalid'))
   busy.value = true
   try {
@@ -497,6 +497,7 @@ watch(tab, loadTab)
       <UiInput v-model="rf.equipment" :label="t('dict.equipment')" :placeholder="t('dict.equipmentPh')" :maxlength="255" />
       <UiField :label="t('dict.status')"><UiSelect v-model="rf.status" :options="statusOptions" :label="t('dict.status')" block /></UiField>
       <UiInput v-if="canRoomRate" v-model="rf.rate" type="number" inputmode="numeric" :min="0" :label="t('dict.roomRate')" />
+      <UiCheck v-model="rf.offSite" :label="t('dict.roomOffSite')" />
     </form>
     <template #footer="{ close }">
       <UiButton @click="close">{{ t('common.cancel') }}</UiButton>

@@ -49,6 +49,7 @@ export default {
     roomPh: '5-каб.',
     roomRate: 'Осы кабинеттегі сабақ үшін мұғалім мөлшерлемесі, ₸',
     roomRateChip: 'мөлшерлеме {n}',
+    roomOffSite: 'Филиалдан тыс немесе онлайн: Face ID тексермейді',
     capacity: 'Орын',
     equipment: 'Жабдық',
     equipmentPh: 'Проектор, тақта',

@@ -49,6 +49,7 @@ export default {
     roomPh: 'Каб. 5',
     roomRate: 'Ставка учителя за урок в этом кабинете, ₸',
     roomRateChip: 'ставка {n}',
+    roomOffSite: 'Вне филиала или онлайн: Face ID не проверять',
     capacity: 'Мест',
     equipment: 'Оборудование',
     equipmentPh: 'Проектор, доска',

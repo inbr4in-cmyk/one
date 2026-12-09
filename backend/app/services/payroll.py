@@ -178,9 +178,12 @@ async def accrue_lesson(db: AsyncSession, *, teacher_id: int, lesson_id: int, n:
                     amount, noshow = round(full * NOSHOW_SHARE), True
     if on >= TRIAL_UNPAID_FROM and await db.scalar(select(Lesson.is_trial).where(Lesson.id == lesson_id)):
         amount, noshow, trial_lesson = 0, False, True  # a trial lesson is not paid to the teacher (owner, 30.11.2026)
+    late = await db.scalar(select(Lesson.teacher_late_min).where(Lesson.id == lesson_id))
+    if late is not None:
+        amount, noshow = 0, False  # Face ID: the teacher came after the start, the lesson pays nothing (owner, 09.12.2026)
     if not await on_rates(db, teacher_id):
         amount = 0  # оклад only: the lesson is recorded, the pay is in the salary
-    desc = f"Урок {group_name} {on.strftime('%d.%m')}: " + (NOSHOW_TEXT if noshow else "пробный урок, без оплаты" if trial_lesson else "ученик не пришёл повторно, без оплаты" if repeat else "ученик не пришёл, без оплаты" if nobody else f"{n} уч." + (", второй урок в то же время: без доплаты за учеников" if at_once else ""))
+    desc = f"Урок {group_name} {on.strftime('%d.%m')}: " + (f"учитель опоздал на {late} мин (Face ID), без оплаты" if late is not None else NOSHOW_TEXT if noshow else "пробный урок, без оплаты" if trial_lesson else "ученик не пришёл повторно, без оплаты" if repeat else "ученик не пришёл, без оплаты" if nobody else f"{n} уч." + (", второй урок в то же время: без доплаты за учеников" if at_once else ""))
     existing = await db.scalar(select(Accrual).where(Accrual.kind == "lesson", Accrual.ref_type == "lesson",
                                                      Accrual.ref_id == lesson_id))
     if existing is None:
