@@ -138,3 +138,22 @@ async def test_face_id_skips_off_site_rooms_and_only_shows_a_pass_an_hour_late(c
     r = await client.post("/api/payroll/face-id/apply", headers=owner_h, json={"branch_id": bid, "period": period_of(day)})
     assert r.json()["late"] == 0 and r.json()["fines"] == 0
     assert await db.scalar(select(Accrual.amount).where(Accrual.kind == "lesson", Accrual.ref_id == ids[0])) == 2500
+
+
+async def test_smm_writes_news_but_gets_nothing_else(client, db, owner_h):
+    """Owner, 09.12.2026: the SMM creates news and announcements; the right is its own, not «архивировать учеников»."""
+    from tests.conftest import make_staff
+    smm = await make_staff(db, "smm", ["Янги шахар"], "+77015550191", "Смм")
+    sales = await make_staff(db, "sales", ["Янги шахар"], "+77015550192", "Продажи")
+    sh, mh = await login(client, smm.phone), await login(client, sales.phone)
+    post = {"kind": "announcement", "title": "Каникулы", "body": "С 31 декабря по 3 января уроков нет."}
+    assert (await client.post("/api/news", headers=mh, json=post)).status_code == 403
+    r = await client.post("/api/news", headers=sh, json=post)  # for every branch
+    assert r.status_code == 201, r.text
+    nid = r.json()["id"]
+    seen = (await client.get("/api/news", headers=sh)).json()
+    assert seen["can_create"] is True and seen["items"][0]["can_edit"] is True
+    assert (await client.patch(f"/api/news/{nid}", headers=sh, json={"title": "Зимние каникулы"})).status_code == 200
+    assert (await client.delete(f"/api/news/{nid}", headers=sh)).status_code == 204
+    assert (await client.get("/api/students", headers=sh)).status_code == 403
+    assert (await client.get("/api/news", headers=mh)).json()["can_create"] is False

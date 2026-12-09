@@ -30,7 +30,7 @@ router = APIRouter(tags=["school"])
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 MAX_DOCX = 10 * 1024 * 1024
 ABOUT_EDIT = ("settings", "edit")
-NEWS_EDIT = ("students", "archive")  # the admin and the branch admin
+NEWS_EDIT = ("news", "edit")  # the admins and the SMM; a branch scope posts for its own branches only
 
 
 # ---------- «О нас» ----------
