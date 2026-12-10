@@ -1,7 +1,7 @@
 """Owner, 10.12.2026: a course can be removed; tests for the staff in «Обучение» with the roles picked by the admin."""
 import json
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.models import StaffTest, StaffTestAttempt
 from app.services import staff_test_import
@@ -174,3 +174,35 @@ async def test_three_a_day_are_the_norm_and_the_bonus_starts_with_the_fourth(cli
     assert by[sales.id] == {"n": 5, "over": 2, "bonus": 4000} and by[other.id] == {"n": 1, "over": 0, "bonus": 0}
     assert "Лид 0" in next(c for c in trial["days"][0]["cells"] if c and c["n"] == 5)["names"]
     assert (await client.get("/api/dashboard/norm", headers=sh)).status_code == 403
+
+
+async def test_the_norm_from_the_first_of_december_counts_the_past_days_again(db, monkeypatch):
+    """Owner, 10.12.2026: the norm counts from 01.12; bonuses already written since then are counted again."""
+    from datetime import date
+
+    from app.models import Accrual
+    from app.services import payroll
+    from tests.conftest import branch_id
+
+    bid = await branch_id(db, "Янги шахар")
+    a = await make_staff(db, "sales", ["Янги шахар"], "+77015550211", "Продажи А")
+    b = await make_staff(db, "sales", ["Янги шахар"], "+77015550212", "Продажи Б")
+    aid, bid2, an, bn = a.id, b.id, a.full_name, b.full_name
+    for uid, day, n in ((aid, date(2026, 12, 3), 5), (aid, date(2026, 12, 4), 2), (bid2, date(2026, 12, 3), 3), (aid, date(2026, 11, 30), 4)):
+        for i in range(n):
+            await payroll.accrue_once(db, user_id=uid, kind="trial_visit", amount=2000, ref=("lead", uid * 1000 + day.day * 10 + i),
+                                      on=day, branch_id=bid, description=f"Пробный урок: Лид {i}")
+    await db.commit()
+    monkeypatch.setattr(payroll, "NORM_FROM", date(2026, 12, 1))
+    seen = await payroll.recalc_norm(db, False)
+    assert seen["changed"] == 8 and seen["diff"] == -16000 and not seen["applied"]
+    assert seen["by_person"] == {an: -10000, bn: -6000}
+    assert await db.scalar(select(func.sum(Accrual.amount)).where(Accrual.kind == "trial_visit")) == 28000  # nothing changed
+    done = await payroll.recalc_norm(db, True)
+    assert done["changed"] == 8 and done["applied"]
+    left = {(x.user_id, x.day): 0 for x in await db.scalars(select(Accrual).where(Accrual.kind == "trial_visit"))}
+    for x in await db.scalars(select(Accrual).where(Accrual.kind == "trial_visit")):
+        left[(x.user_id, x.day)] += x.amount
+    assert left == {(aid, date(2026, 12, 3)): 4000, (aid, date(2026, 12, 4)): 0, (bid2, date(2026, 12, 3)): 0,
+                    (aid, date(2026, 11, 30)): 8000}  # November is not touched
+    assert (await payroll.recalc_norm(db, True))["changed"] == 0  # a second run finds nothing

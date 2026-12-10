@@ -113,8 +113,10 @@ async def accrue_once(
 # Owner, 10.12.2026: three a day are the norm that the salary covers. The sales person's bonus for a trial visit and
 # the bonus for a sale after a trial are paid only from the fourth of the day (the day of the trial lesson, the day of
 # the payment), for each person apart. The first three are written with 0 so that the day's count is kept.
+# Owner, 10.12.2026, later the same day: the norm counts from 1 December; the days already past are counted again
+# by `recalc_norm`.
 DAILY_NORM = 3
-NORM_FROM = date(2026, 12, 11)
+NORM_FROM = date(2026, 12, 1)
 NORM_KINDS = ("trial_visit", "sale")
 NORM_TEXT = "в норме, 3 в день"
 
@@ -417,3 +419,60 @@ async def recalc_trial_duo(db: AsyncSession, commit: bool) -> dict:
                Lesson.starts_at >= at_local(TRIAL_UNPAID_FROM, time(0)), (Group.kind == "duo") | trial | Lesson.is_trial.is_(True))
         .order_by(Accrual.id)))
     return await recalc_noshow(db, commit, rows)
+
+
+async def recalc_norm(db: AsyncSession, commit: bool) -> dict:
+    """One-off (owner, 10.12.2026): the «3 в день» norm counts from 01.12.2026, so the bonuses for a trial visit and
+    for a sale after a trial that were already written since that day are counted again: for each person and day the
+    first three (in the order they were written) become 0, the rest stay. A bonus that a refund already took back,
+    one set to 0 by hand, and a month that is approved are left alone. Preview changes nothing."""
+    from app.models import Lead, Payment, User
+    from app.services.clock import local
+
+    rows = list(await db.scalars(select(Accrual).where(
+        Accrual.kind.in_(NORM_KINDS), Accrual.period >= period_of(NORM_FROM)).order_by(Accrual.id)))
+    closed = {(p.period, p.branch_id) for p in await db.scalars(select(PayrollPeriod).where(PayrollPeriod.status != "draft"))}
+    names = dict((await db.execute(select(User.id, User.full_name).where(User.id.in_({a.user_id for a in rows})))).all()) if rows else {}
+    out = {"from": NORM_FROM.isoformat(), "facts": 0, "changed": 0, "before": 0, "after": 0, "by_person": {}, "lines": [], "skipped": []}
+    seen: dict[tuple[int, str, date], int] = {}
+    for a in rows:
+        if a.day is None:  # written before the day was kept: the day of the trial lesson, the day of the payment
+            when = None
+            if a.kind == "trial_visit" and a.ref_type == "lead":
+                when = await db.scalar(select(Lesson.starts_at).join(Lead, Lead.trial_lesson_id == Lesson.id).where(Lead.id == a.ref_id))
+            elif a.kind == "sale" and a.ref_type == "payment":
+                when = await db.scalar(select(Payment.paid_at).where(Payment.id == a.ref_id))
+            a.day = local(when or a.created_at).date()
+            if period_of(a.day) != a.period:
+                a.day = local(a.created_at).date()
+        if a.day < NORM_FROM:
+            continue
+        taken_back = await db.scalar(select(func.count()).select_from(Accrual).where(
+            Accrual.user_id == a.user_id, Accrual.kind == "reversal", Accrual.ref_id == a.id))
+        who = names.get(a.user_id) or f"№{a.user_id}"
+        if taken_back or (a.amount == 0 and NORM_TEXT not in a.description):
+            out["skipped"].append(f"{a.day:%d.%m} {who}: {a.description} (возврат или убрано вручную, не считается)")
+            continue
+        key = (a.user_id, a.kind, a.day)
+        seen[key] = seen.get(key, 0) + 1
+        out["facts"] += 1
+        out["before"] += a.amount
+        if seen[key] > DAILY_NORM or a.amount == 0:
+            out["after"] += a.amount
+            continue
+        if (a.period, a.branch_id) in closed or a.fixed_by:
+            out["after"] += a.amount
+            out["skipped"].append(f"{a.day:%d.%m} {who}: {a.description} (месяц утверждён или сумма исправлена вручную)")
+            continue
+        out["changed"] += 1
+        out["by_person"][who] = out["by_person"].get(who, 0) - a.amount
+        out["lines"].append(f"{a.day:%d.%m} {who}: {a.description}: {a.amount} -> 0")
+        a.amount = 0
+        a.description = f"{a.description} ({NORM_TEXT})"[:255]
+    out["diff"] = out["after"] - out["before"]
+    if commit:
+        await db.commit()
+    else:
+        await db.rollback()
+    out["applied"] = commit
+    return out
