@@ -111,6 +111,7 @@ export interface GoneStudent { id: number; full_name: string; branch_id: number;
 export const financeApi = {
   students: (p: { branch_id?: number | null; status: 'left' | 'frozen' | 'waiting'; day?: string; month?: string }) => http.get<GoneStudent[]>(`/dashboard/students${qs(p)}`),
   day: (p: { branch_id?: number | null; day?: string; month?: string }) => http.get<DayReport>(`/dashboard/day${qs(p)}`, { silent: true }),
+  norm: (p: { month: string; branch_id?: number | null }) => http.get<NormTable>(`/dashboard/norm${qs(p)}`, { silent: true }),
   dashboard: (p: BranchQ & { period?: string } = {}) => http.get<Dashboard>(`/dashboard${qs(p)}`),
   ratings: (p: BranchQ & { period?: string } = {}) => http.get<Ratings>(`/payroll/ratings${qs(p)}`, { silent: true }),
   pnl: (p: BranchQ & { period: string; date_from?: string | null; date_to?: string | null }) => http.get<Pnl>(`/finance/pnl${qs(p)}`),
@@ -125,4 +126,12 @@ export const financeApi = {
   archiveExpense: (id: number) => http.post<null>(`/expenses/${id}/archive`),
   exportPayments: (p: BranchQ & { period: string }) => download(`/finance/export/payments.xlsx${qs(p)}`, `payments-${p.period}.xlsx`),
   exportPnl: (p: BranchQ & { period: string }) => download(`/finance/export/pnl.xlsx${qs(p)}`, `pnl-${p.period}.xlsx`),
+}
+
+export interface NormCell { n: number; over: number; bonus: number; names: string[] }
+export interface NormTable {
+  month: string
+  norm: number
+  from: string
+  sections: { kind: 'trial_visit' | 'sale'; people: { id: number; name: string }[]; days: { day: string; cells: (NormCell | null)[] }[]; totals: { n: number; over: number; bonus: number }[] }[]
 }

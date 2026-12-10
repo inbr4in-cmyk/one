@@ -160,3 +160,17 @@ async def test_three_a_day_are_the_norm_and_the_bonus_starts_with_the_fourth(cli
         await payroll.accrue_once(db, user_id=other.id, kind="sale", amount=0 if norm else 2000, ref=("payment", 900 + n), on=d,
                                   branch_id=bid, description="Продажа после пробного")
     assert await payroll.in_daily_norm(db, other.id, "sale", d + timedelta(days=1), ("payment", 999)) is True
+    # the table on the dashboard: the days of the month, trial visits and sales apart
+    t = (await client.get(f"/api/dashboard/norm?month={d.isoformat()[:7]}", headers=owner_h)).json()
+    sale = next(s for s in t["sections"] if s["kind"] == "sale")
+    assert [p["name"] for p in sale["people"]] == [other.full_name] and t["norm"] == 3
+    cell = sale["days"][0]["cells"][0]
+    assert sale["days"][0]["day"] == d.isoformat() and cell["n"] == 4 and cell["over"] == 1 and cell["bonus"] == 2000
+    assert sale["totals"] == [{"n": 4, "over": 1, "bonus": 2000}]
+    from app.services.clock import today
+    t = (await client.get(f"/api/dashboard/norm?month={today().isoformat()[:7]}", headers=owner_h)).json()
+    trial = next(s for s in t["sections"] if s["kind"] == "trial_visit")
+    by = dict(zip([p["id"] for p in trial["people"]], trial["totals"]))
+    assert by[sales.id] == {"n": 5, "over": 2, "bonus": 4000} and by[other.id] == {"n": 1, "over": 0, "bonus": 0}
+    assert "Лид 0" in next(c for c in trial["days"][0]["cells"] if c and c["n"] == 5)["names"]
+    assert (await client.get("/api/dashboard/norm", headers=sh)).status_code == 403

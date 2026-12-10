@@ -691,3 +691,47 @@ async def export_pnl(db: DB, actor: Actor = require("finance", "export"), period
     await db.commit()
     return _xlsx(f"P&L {period}", ["Филиал", "Статья", "Сумма, тг"], rows, f"pnl-{period}.xlsx")
 
+
+
+@router.get("/dashboard/norm")
+async def dashboard_norm(db: DB, actor: Actor = require("dashboard", "view"), branch_id: int | None = None,
+                         month: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")) -> dict:
+    """«Норма 3 в день» (owner, 10.12.2026): for every day of the month, who had how many trial visits and how many
+    sales after a trial. The facts are the bonus lines themselves, so the table and the pay never disagree."""
+    _admin_only(actor)
+    from app.services.payroll import DAILY_NORM, NORM_FROM, NORM_KINDS
+
+    branches = _branches(actor, "dashboard", "view", branch_id)
+    start, end, _, _ = month_bounds(month or period_of(today()))
+    fact_day = func.coalesce(Accrual.day, func.date(func.timezone("Etc/GMT-5", Accrual.created_at)))
+    q = (select(Accrual.user_id, Accrual.kind, fact_day.label("d"), Accrual.amount, Accrual.description)
+         .where(Accrual.kind.in_(NORM_KINDS), fact_day >= start, fact_day < end).order_by(Accrual.id))
+    if branches is not None:
+        q = q.where(Accrual.branch_id.in_(branches))
+    cells: dict[tuple[str, int, date], dict] = {}
+    for uid, kind, d, amount, text in (await db.execute(q)).all():
+        c = cells.setdefault((kind, uid, d), {"n": 0, "bonus": 0, "names": []})
+        c["n"] += 1
+        c["bonus"] += max(0, int(amount))
+        c["names"].append(text.split(": ", 1)[-1].split(" (")[0].split(" · ")[0][:80])
+    users = {uid for _, uid, _ in cells}
+    names = dict((await db.execute(select(User.id, User.full_name).where(User.id.in_(users)))).all()) if users else {}
+    out = {"month": start.isoformat()[:7], "norm": DAILY_NORM, "from": NORM_FROM.isoformat(), "sections": []}
+    for kind in NORM_KINDS:
+        people = sorted({uid for k, uid, _ in cells if k == kind}, key=lambda u: names.get(u) or "")
+        days = sorted({d for k, _, d in cells if k == kind}, reverse=True)
+        rows = []
+        for d in days:
+            row = []
+            for uid in people:
+                c = cells.get((kind, uid, d))
+                row.append(None if c is None else c | {"over": max(0, c["n"] - DAILY_NORM) if d >= NORM_FROM else 0})
+            rows.append({"day": d.isoformat(), "cells": row})
+        totals = []
+        for i, _uid in enumerate(people):
+            got = [r["cells"][i] for r in rows if r["cells"][i]]
+            totals.append({"n": sum(c["n"] for c in got), "over": sum(c["over"] for c in got),
+                           "bonus": sum(c["bonus"] for c in got)})
+        out["sections"].append({"kind": kind, "people": [{"id": u, "name": names.get(u) or f"№{u}"} for u in people],
+                                "days": rows, "totals": totals})
+    return out

@@ -6,6 +6,7 @@ import { UiButton, UiCard, UiChip, UiEmptyState, UiInput, UiModal, UiSegmented, 
 import SourceTiles from '@/components/dashboard/SourceTiles.vue'
 import { financeApi, type Dashboard, type DayReport } from '@/api/finance'
 import StatTile from '@/components/dashboard/StatTile.vue'
+import NormTable from '@/components/dashboard/NormTable.vue'
 import { crmApi, type Analytics } from '@/api/crm'
 import { useAuthStore } from '@/stores/auth'
 import { useBranchStore } from '@/stores/branch'
@@ -201,6 +202,7 @@ async function exportExcel() {
       </div>
       <p v-else class="muted m0 card-pad">{{ t('dash.noSales') }}</p>
     </UiCard>
+    <NormTable :month="period" :branch-id="branch.filterId" />
     <UiCard v-if="rep?.sources" :title="t('dash.sourcesTitle')" style="margin-bottom: 16px" data-testid="dash-sources">
       <template #actions><span class="muted" style="font-size: 12px">{{ spanLabel }} · <b class="num" style="font-size: 15px; color: var(--ink)">{{ num(sourcesTotal, loc) }}</b></span></template>
       <SourceTiles v-if="sources.length" :items="sources" @open="(k) => router.push({ path: '/crm', query: { source: k } })" />

@@ -252,6 +252,7 @@ export default {
       vNew: 'Новые', vDone: 'Обработанные', vAll: 'Все', vSummary: 'Сводка', none: 'Ответов пока нет', callToday: 'Позвонить сегодня', st: { new: 'Новый', done: 'Обработан' }, answer: 'Ответ',
       note: 'Заметка администратора', markDone: 'Обработано', reopen: 'Вернуть в новые', total: 'Всего', answersN: 'ответов: {n}', sumPeriod: '{a} – {b} · анкет: {n}', fill: 'Анкета',
     },
+    norm: { title: 'Норма 3 в день', trials: 'Пришли на пробный', sales: 'Продано', day: 'День', total: 'Всего за месяц', over: 'Сверх нормы', bonus: 'Бонус', none: 'За этот месяц записей нет' },
     dd: {
       withUs: 'Учится у нас, мес.',
       rowControl: 'Контроль', unmarked: 'Не отметили посещаемость', unmarkedNone: 'Все уроки отмечены', overdue: 'Просроченные задачи', overdueNone: 'Просроченных задач нет', lessonsN: 'уроков: {n}', tasksN: 'задач: {n}', dueWas: 'срок {d}', since: 'Заморозка с',
