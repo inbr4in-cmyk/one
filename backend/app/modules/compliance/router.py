@@ -1,6 +1,7 @@
 """Platform rules and recording consent with versions, and the complaints procedure (Правила платформы)."""
 
-from datetime import datetime, timedelta
+import hashlib
+from datetime import date, datetime, time, timedelta
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Request
@@ -13,11 +14,11 @@ from app.core.ratelimit import hit
 from app.core.errors import bad_request, conflict, forbidden, not_found
 from app.core.schemas import In
 from app.models import (
-    Complaint, Consent, DocumentVersion, GisReview, Role, Student, StudentGuardian, User, UserBranch, UserDoc, UserDocAccept, UserRole,
+    Branch, Complaint, Consent, DocumentVersion, GisReview, Role, Student, StudentGuardian, User, UserBranch, UserDoc, UserDocAccept, UserRole,
 )
 from app.models.identity import UserKind
 from app.modules.crm.service import crm_people
-from app.services.clock import local, now
+from app.services.clock import at_local, local, now, today
 from app.services import files, gis_reviews
 from app.services.crm import alert
 from app.services.messaging import notify_user
@@ -426,7 +427,7 @@ async def gis_reviews_list(db: DB, actor: Actor = require("complaints", "view"))
         q = q.where(GisReview.branch_id.in_(allowed))
     rows = await db.scalars(q.order_by(GisReview.posted_at.desc(), GisReview.id.desc()).limit(3000))
     return {"items": [_review(r) for r in rows], "ready": gis_reviews.ready(),
-            "can_load": actor.can("students", "archive")}
+            "can_load": actor.can("students", "archive") and gis_reviews.ready(), "can_add": actor.can("complaints", "answer")}
 
 
 @router.post("/gis-reviews/sync")
@@ -441,6 +442,41 @@ async def gis_reviews_sync(db: DB, actor: Actor = require("students", "archive")
                       after={"added": out["added"]})
     await db.commit()
     return out
+
+
+class ReviewIn(In):
+    branch_id: int
+    author: str = Field(default="", max_length=255)
+    rating: int = Field(ge=1, le=5)
+    body: str = Field(default="", max_length=20_000)
+    posted_on: date
+
+
+@router.post("/gis-reviews", status_code=201)
+async def gis_review_add(body: ReviewIn, db: DB, actor: Actor = require("complaints", "answer")) -> dict:
+    """A review typed in by hand (owner, 10.12.2026: the school has no key of the 2GIS reviews API). The same
+    review is not taken twice: same branch, author, day and text."""
+    allowed = actor.branches_for("complaints", "view")
+    if allowed is not None and body.branch_id not in allowed:
+        raise forbidden("Нет доступа к этому филиалу")
+    if await db.get(Branch, body.branch_id) is None:
+        raise not_found("Филиал")
+    if body.posted_on > today() or body.posted_on.year < 2015:
+        raise bad_request("Дата отзыва не позже сегодня")
+    author, text = body.author.strip(), body.body.strip()
+    if not author and not text:
+        raise bad_request("Укажите имя или текст отзыва")
+    ext = "manual:" + hashlib.sha256(f"{body.branch_id}|{author.lower()}|{body.posted_on}|{text}".encode()).hexdigest()[:40]
+    if await db.scalar(select(GisReview.id).where(GisReview.ext_id == ext)):
+        raise conflict("Такой отзыв уже добавлен")
+    r = GisReview(branch_id=body.branch_id, ext_id=ext, author=author, body=text, rating=body.rating,
+                  posted_at=at_local(body.posted_on, time(12)), status="new")
+    db.add(r)
+    await db.flush()
+    await write_audit(db, actor_id=actor.id, action="gis_review.add", entity="gis_review", entity_id=r.id,
+                      branch_id=r.branch_id, ip=actor.ip)
+    await db.commit()
+    return _review(r)
 
 
 class ReviewAction(In):

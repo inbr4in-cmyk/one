@@ -380,6 +380,8 @@ const ops: typeof ru = {
   },
   reviews: {
     load: '2ГИС пікірлерін жүктеу',
+    add: 'Пікір қосу',
+    text: 'Пікір мәтіні',
     rating: 'Баға',
     low: '1–3',
     all: 'Барлығы',

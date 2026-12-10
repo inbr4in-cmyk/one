@@ -116,7 +116,8 @@ export interface GisSync {
   branches: { id: number; name: string; total: number; added: number; changed: number; error: string | null }[]
 }
 export const reviewsApi = {
-  list: () => http.get<{ items: GisReview[]; ready: boolean; can_load: boolean }>('/gis-reviews'),
+  list: () => http.get<{ items: GisReview[]; ready: boolean; can_load: boolean; can_add: boolean }>('/gis-reviews'),
+  add: (body: { branch_id: number; author: string; rating: number; body: string; posted_on: string }) => http.post<GisReview>('/gis-reviews', body, { silent: true }),
   sync: () => http.post<GisSync>('/gis-reviews/sync', {}, { silent: true }),
   act: (id: number, status: ReviewStatus, note: string | null) => http.post<GisReview>(`/gis-reviews/${id}`, { status, note }),
 }

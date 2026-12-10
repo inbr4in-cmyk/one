@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { UiButton, UiCard, UiChip, UiDrawer, UiEmptyState, UiSegmented, UiSkeleton, UiTextarea } from '@/components/ui'
+import { UiButton, UiCard, UiChip, UiDrawer, UiEmptyState, UiInput, UiModal, UiSegmented, UiSelect, UiSkeleton, UiTextarea } from '@/components/ui'
 import { reviewsApi, type GisReview, type ReviewStatus } from '@/api/compliance'
 import TasksSwitch from '@/components/layout/TasksSwitch.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useBranchStore } from '@/stores/branch'
 import { useRefsStore } from '@/stores/refs'
 import { useToastStore } from '@/stores/toast'
-import { dmy } from '@/utils/dates'
+import { dmy, todayIso } from '@/utils/dates'
 import { apiErr } from '@/utils/err'
 import { safeUrl } from '@/utils/url'
 import type { Locale } from '@/i18n'
@@ -26,6 +26,11 @@ const loc = computed(() => locale.value as Locale)
 
 const items = ref<GisReview[] | null>(null)
 const canLoad = ref(false)
+const canAdd = ref(false)
+const addOpen = ref(false)
+const adding = ref(false)
+const addErr = ref<string | null>(null)
+const nf = reactive({ branch_id: 0, author: '', rating: 5, body: '', posted_on: todayIso() })
 const loading = ref(false)
 const filter = ref<'open' | 'closed' | ''>('open')
 const stars = ref<'' | 'low'>('')
@@ -54,6 +59,7 @@ async function load() {
   const data = await reviewsApi.list().catch(() => null)
   items.value = data?.items ?? []
   canLoad.value = !!data?.can_load
+  canAdd.value = !!data?.can_add
 }
 onMounted(() => {
   refs.load()
@@ -63,6 +69,27 @@ watch(openId, () => {
   note.value = current.value?.note ?? ''
   error.value = null
 })
+
+function openAdd() {
+  Object.assign(nf, { branch_id: branch.filterId ?? refs.branches[0]?.id ?? 0, author: '', rating: 5, body: '', posted_on: todayIso() })
+  addErr.value = null
+  addOpen.value = true
+}
+async function add() {
+  if (!nf.branch_id) return
+  adding.value = true
+  addErr.value = null
+  try {
+    const r = await reviewsApi.add({ branch_id: nf.branch_id, author: nf.author.trim(), rating: Number(nf.rating), body: nf.body.trim(), posted_on: nf.posted_on })
+    items.value = [r, ...(items.value ?? [])].sort((a, b) => b.posted_at.localeCompare(a.posted_at))
+    addOpen.value = false
+    toast.ok(t('reviews.saved'))
+  } catch (e) {
+    addErr.value = apiErr(e) ?? t('errors.generic')
+  } finally {
+    adding.value = false
+  }
+}
 
 async function sync() {
   loading.value = true
@@ -102,6 +129,7 @@ async function act(status: ReviewStatus) {
   <div class="ph">
     <div><h1>{{ t('nav.reviews') }}</h1></div>
     <span class="sp" />
+    <UiButton v-if="canAdd" :variant="canLoad ? 'ghost' : 'primary'" icon="plus" data-testid="reviews-add" @click="openAdd">{{ t('reviews.add') }}</UiButton>
     <UiButton v-if="canLoad" variant="primary" icon="dl" :loading="loading" data-testid="reviews-load" @click="sync">{{ t('reviews.load') }}</UiButton>
   </div>
   <p v-for="p in problems" :key="p" class="alert warn" role="alert"><span>{{ p }}</span></p>
@@ -162,6 +190,25 @@ async function act(status: ReviewStatus) {
     </div>
     <UiSkeleton v-else :lines="5" />
   </UiDrawer>
+
+  <UiModal v-model:open="addOpen" :title="t('reviews.add')">
+    <form id="review-form" class="stack" @submit.prevent="add">
+      <div class="form-2">
+        <UiSelect v-model="nf.branch_id" :label="t('branch.label')" :options="refs.branches.map((b) => ({ value: b.id, label: b.name }))" />
+        <UiInput v-model="nf.posted_on" type="date" :label="t('reviews.date')" :max="todayIso()" />
+      </div>
+      <div class="form-2">
+        <UiInput v-model="nf.author" :label="t('reviews.author')" :maxlength="255" />
+        <UiSelect v-model="nf.rating" :label="t('reviews.rating')" :options="[5, 4, 3, 2, 1].map((n) => ({ value: n, label: `★ ${n}` }))" />
+      </div>
+      <UiTextarea v-model="nf.body" :label="t('reviews.text')" :rows="5" :maxlength="20000" />
+      <p v-if="addErr" class="form-err" role="alert">{{ addErr }}</p>
+    </form>
+    <template #footer="{ close }">
+      <UiButton @click="close">{{ t('common.cancel') }}</UiButton>
+      <UiButton variant="navy" type="submit" form="review-form" :loading="adding">{{ t('common.save') }}</UiButton>
+    </template>
+  </UiModal>
 </template>
 
 <style scoped>

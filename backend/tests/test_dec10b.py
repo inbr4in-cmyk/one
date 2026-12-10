@@ -46,7 +46,7 @@ async def test_reviews_are_loaded_once_each(client, db, owner_h, monkeypatch):
     out = (await client.post("/api/gis-reviews/sync", headers=owner_h)).json()
     assert out["added"] == 1 and out["branches"][0]["changed"] == 1
     seen = (await client.get("/api/gis-reviews", headers=owner_h)).json()
-    assert len(seen["items"]) == 3 and seen["can_load"]
+    assert len(seen["items"]) == 3 and seen["can_load"] and seen["can_add"]
     two = next(x for x in seen["items"] if x["author"] == "Гость 2")
     assert two["rating"] == 4 and two["body"] == "Исправили, спасибо" and two["status"] == "new"
     assert (await client.get("/api/gis-reviews", headers=th)).status_code == 403
@@ -72,3 +72,18 @@ async def test_a_failing_card_does_not_stop_the_loading(client, db, owner_h, mon
     monkeypatch.setattr(gis_reviews, "fetch", down)
     out = (await client.post("/api/gis-reviews/sync", headers=owner_h)).json()
     assert out["added"] == 0 and out["branches"][0]["error"] == "2ГИС не отвечает, попробуйте позже"
+
+
+async def test_a_review_is_added_by_hand_once(client, db, owner_h):
+    b = await db.scalar(select(Branch).order_by(Branch.id))
+    teacher = await make_staff(db, "teacher", [b.name], "+77015550302", "Учитель")
+    th = await login(client, teacher.phone)
+    body = {"branch_id": b.id, "author": "Айгерим", "rating": 2, "body": "Долго ждали", "posted_on": "2026-12-08"}
+    assert (await client.post("/api/gis-reviews", headers=th, json=body)).status_code == 403
+    r = await client.post("/api/gis-reviews", headers=owner_h, json=body)
+    assert r.status_code == 201 and r.json()["rating"] == 2 and r.json()["status"] == "new"
+    assert (await client.post("/api/gis-reviews", headers=owner_h, json=body)).status_code == 409
+    assert (await client.post("/api/gis-reviews", headers=owner_h, json=body | {"rating": 6})).status_code in (400, 422)
+    assert (await client.post("/api/gis-reviews", headers=owner_h, json=body | {"posted_on": "2999-01-01"})).status_code == 400
+    seen = (await client.get("/api/gis-reviews", headers=owner_h)).json()
+    assert [x["author"] for x in seen["items"]] == ["Айгерим"] and not seen["can_load"]  # no key: no loading button
