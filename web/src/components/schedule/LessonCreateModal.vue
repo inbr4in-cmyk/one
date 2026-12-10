@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton, UiField, UiIcon, UiInput, UiModal, UiSegmented, UiSelect } from '@/components/ui'
+import { UiButton, UiField, UiIcon, UiInput, UiModal, UiSelect } from '@/components/ui'
 import { useBranchStore } from '@/stores/branch'
 import { academicsApi, type Group } from '@/api/academics'
 import type { Room } from '@/api/org'
@@ -12,7 +12,8 @@ import StudentPicker from '@/components/students/StudentPicker.vue'
 import type { TeacherOption } from '@/composables/useTeachers'
 import { isoDate, schoolNow, schoolIso } from '@/utils/dates'
 
-/** One-off lesson for a group (make-up, extra), or a support lesson (teacher + a few picked students).
+/** One-off lesson for a group (make-up, extra). A support lesson is made only through a task (owner, 10.12.2026),
+ * so its mode is no longer offered here.
  * The server refuses room/teacher conflicts with 409. */
 const props = defineProps<{ groups: Group[]; teachers: TeacherOption[]; date?: string | null; roomId?: number | null
   start?: string | null; end?: string | null; branchId?: number | null }>()
@@ -22,7 +23,6 @@ const { t } = useI18n()
 const refs = useRefsStore()
 const toast = useToastStore()
 const mode = ref<'group' | 'support'>('group')
-const modeOptions = computed(() => [{ value: 'group' as const, label: t('schedule.lessonFor') }, { value: 'support' as const, label: t('schedule.support.mode') }])
 const branches = useBranchStore()
 const branchOptions = computed(() => branches.options.filter((o) => o.id !== null).map((o) => ({ value: o.id as number, label: o.name })))
 const supportBranch = ref(0)
@@ -89,7 +89,6 @@ async function submit() {
 <template>
   <UiModal v-model:open="open" :title="t('schedule.newLesson')">
     <form id="lc-form" class="stack" @submit.prevent="submit">
-      <UiSegmented v-model="mode" :options="modeOptions" :label="t('schedule.newLesson')" size="sm" />
       <UiField v-if="mode === 'group'" :label="t('schedule.group')"><UiSelect v-model="form.group_id" :options="groupOptions" :label="t('schedule.group')" block /></UiField>
       <UiField v-else-if="branchOptions.length > 1" :label="t('schedule.support.branch')"><UiSelect v-model="supportBranch" :options="branchOptions" :label="t('schedule.support.branch')" block /></UiField>
       <div class="form-3">

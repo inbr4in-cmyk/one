@@ -20,6 +20,7 @@ from app.modules.search import router as search_router
 from app.modules.students.importer import router as import_router
 from app.modules.students.router import router as students_router
 from app.modules.work.router import router as tasks_router
+from app.modules.work.support import router as support_router
 from app.modules.work.staff import router as staff_router
 from app.modules.work.profile import router as profile_router
 from app.modules.work.staff_tests import router as staff_tests_router
@@ -35,5 +36,5 @@ from app.modules.games.quiz import router as quiz_router
 from app.modules.ai_access import router as ai_router
 
 ROUTERS = [ai_router, library_router, school_router, games_router, quiz_router, reports_router, ads_router, auth_router, admin_router, org_router, students_router, academics_router, payments_router, crm_tasks_router, crm_calls_router, crm_router, inbox_router, tests_router, survey_router, forms_router, test_sessions_router, chats_router,
-           finance_router, payroll_router, tasks_router, staff_tests_router, staff_router, profile_router, store_router, compliance_router,
+           finance_router, payroll_router, support_router, tasks_router, staff_tests_router, staff_router, profile_router, store_router, compliance_router,
            portal_router, search_router, import_router, old_crm_import_router]

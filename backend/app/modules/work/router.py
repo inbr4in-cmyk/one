@@ -44,7 +44,7 @@ class TaskPatch(In):
 
 
 # Owner, 28.11.2026: the three kinds the task list is filtered by.
-KINDS = {"leave": ("leave",), "absence": ("absence1", "absence2")}
+KINDS = {"leave": ("leave",), "absence": ("absence1", "absence2"), "support": ("support",)}
 
 
 def kind_of(auto_kind: str | None) -> str:
@@ -70,7 +70,8 @@ class TaskOut(BaseModel):
     assignees: list[dict]
     comments: int = 0
     created_at: datetime
-    kind: str = "other"  # leave | absence | other
+    kind: str = "other"  # leave | absence | support | other
+    support: dict | None = None  # a support-lesson request: students, stage, the lesson set by the admin
 
 
 async def _link_title(db: DB, kind: str | None, ref: int | None) -> str | None:
@@ -98,12 +99,17 @@ async def _out(db: DB, t: Task) -> TaskOut:
     creator = await db.get(User, t.creator_id)
     n = await db.scalar(select(func.count()).select_from(TaskComment).where(TaskComment.task_id == t.id))
     link_title = await _link_title(db, t.link_type, t.link_id)
+    sup = None
+    if t.auto_kind == "support":
+        from app.modules.work.support import view
+
+        sup = await view(db, t)
     return TaskOut(id=t.id, title=t.title, description=t.description, creator_id=t.creator_id,
                    creator_name=creator.full_name if creator else None, branch_id=t.branch_id, priority=t.priority,
                    due_at=t.due_at, status=t.status, done_at=t.done_at,
                    overdue=bool(t.due_at and t.due_at < now() and t.status not in (TaskStatus.DONE, TaskStatus.CANCELLED)),
                    link_type=t.link_type, link_id=t.link_id, link_title=link_title, recurrence=t.recurrence,
-                   assignees=[{"id": i, "full_name": n_} for i, n_ in rows], comments=n or 0, created_at=t.created_at, kind=kind_of(t.auto_kind))
+                   assignees=[{"id": i, "full_name": n_} for i, n_ in rows], comments=n or 0, created_at=t.created_at, kind=kind_of(t.auto_kind), support=sup)
 
 
 def _is_assignee(user_id: int):
@@ -120,8 +126,18 @@ def _visible(actor: Actor):
     return or_(mine, Task.branch_id.in_(allowed)) if allowed is not None else True
 
 
+async def _seen(db: DB, actor: Actor):
+    """`_visible`, and the methodist also sees every support-lesson request of his branches: he controls them."""
+    from app.services import retention
+
+    v = _visible(actor)
+    if v is True or not await retention.is_methodist(db, actor.id):
+        return v
+    return or_(v, (Task.auto_kind == "support") & Task.branch_id.in_(actor.branch_ids))
+
+
 async def _get(db: DB, actor: Actor, task_id: int) -> Task:
-    t = await db.scalar(select(Task).where(Task.id == task_id, Task.archived_at.is_(None), _visible(actor)))
+    t = await db.scalar(select(Task).where(Task.id == task_id, Task.archived_at.is_(None), await _seen(db, actor)))
     if t is None:
         raise not_found("Задача")
     return t
@@ -143,7 +159,7 @@ async def _check_assignees(db: DB, actor: Actor, ids: list[int]) -> None:
 async def list_tasks(db: DB, actor: Actor = require("tasks", "view"), box: str = "mine", status: str | None = None,
                      overdue: bool = False, branch_id: int | None = None, sort: str = "new", kind: str | None = None,
                      limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0)) -> Page:
-    q = select(Task).where(Task.archived_at.is_(None), _visible(actor))
+    q = select(Task).where(Task.archived_at.is_(None), await _seen(db, actor))
     if box == "mine":
         q = q.where(_is_assignee(actor.id))
     elif box == "created":
@@ -221,6 +237,8 @@ async def update_task(task_id: int, body: TaskPatch, db: DB, actor: Actor = requ
     for k, v in edits.items():
         setattr(t, k, v)
     if body.status and body.status != t.status:
+        if t.auto_kind == "support" and not (body.status == TaskStatus.CANCELLED and t.creator_id == actor.id and t.status == TaskStatus.NEW):
+            raise bad_request("Задачу на support-урок ведут кнопки в ней: назначить урок, отклонить, отчёт об уроке")
         if body.status not in TaskStatus.ALL:
             raise bad_request("Неизвестный статус")
         if not is_creator and not (is_assignee and body.status in ASSIGNEE_MOVES.get(t.status, set())):

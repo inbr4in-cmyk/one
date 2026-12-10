@@ -42,6 +42,14 @@ def no_daily_norm(monkeypatch):
     monkeypatch.setattr(payroll, "NORM_FROM", date(2999, 1, 1))
 
 
+@pytest.fixture(autouse=True)
+def support_in_timetable(monkeypatch):
+    """A support lesson is made only through a task since 10.12.2026; the older tests still make one directly."""
+    from app.modules.academics import router as academics
+
+    monkeypatch.setattr(academics, "SUPPORT_BY_TASK_ONLY", False)
+
+
 @pytest.fixture
 async def db() -> AsyncIterator[AsyncSession]:
     """Each test runs inside a transaction that is rolled back, so append-only tables stay usable."""

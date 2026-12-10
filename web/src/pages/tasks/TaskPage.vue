@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { UiAvatar, UiButton, UiCard, UiChip, UiEmptyState, UiIcon, UiPrompt, UiSkeleton } from '@/components/ui'
 import TaskDrawer from '@/components/ops/TaskDrawer.vue'
+import SupportCard from '@/components/ops/SupportCard.vue'
 import { linkRoute, nextStatuses, STATUS_TONE } from '@/components/ops/taskMeta'
 import { tasksApi, type Task, type TaskComment, type TaskStatus } from '@/api/tasks'
 import { ApiError } from '@/api/http'
@@ -38,7 +39,12 @@ const doneOpen = ref(false)
 const id = computed(() => Number(route.params.id))
 const me = computed(() => auth.user?.id ?? 0)
 const isAuthor = computed(() => task.value?.creator_id === me.value || (auth.can('tasks.create', 'branch') && !!task.value))
-const moves = computed(() => (task.value ? nextStatuses(task.value, me.value, isAuthor.value) : []))
+const moves = computed(() => (task.value && !task.value.support ? nextStatuses(task.value, me.value, isAuthor.value) : []))
+async function supportChanged(x: Task) {
+  task.value = x
+  comments.value = await tasksApi.comments(id.value).catch(() => comments.value)
+  counters.refresh()
+}
 const link = computed(() => (task.value ? linkRoute(task.value.link_type, task.value.link_id) : null))
 
 async function load() {
@@ -112,13 +118,14 @@ const due = (x: Task) => (x.due_at ? `${dayLabel(x.due_at, loc.value, { weekday:
         </p>
       </div>
       <span class="sp" />
-      <UiButton v-if="task.creator_id === me" icon="edit" @click="editOpen = true">{{ t('common.edit') }}</UiButton>
+      <UiButton v-if="task.creator_id === me && !task.support" icon="edit" @click="editOpen = true">{{ t('common.edit') }}</UiButton>
       <UiButton v-if="auth.can('tasks.create') && task.creator_id === me" variant="ghost" icon="archive" :aria-label="t('tasks.archive')" :title="t('tasks.archive')" @click="archiveOpen = true" />
     </div>
 
     <div class="grid task-grid">
       <div class="grid" style="align-content: start; grid-template-columns: minmax(0, 1fr)">
-        <UiCard :title="t('tasks.description')">
+        <SupportCard v-if="task.support" :task="task" @changed="supportChanged" />
+        <UiCard :title="task.support ? t('nv.sup.reason') : t('tasks.description')">
           <p v-if="task.description" class="m0 pre">{{ task.description }}</p>
           <p v-else class="muted m0">{{ t('tasks.noDescription') }}</p>
           <div v-if="moves.length" class="row-acts task-moves">

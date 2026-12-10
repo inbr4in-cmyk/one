@@ -819,6 +819,11 @@ async def list_lessons(
     return await _lesson_outs(db, list(await db.scalars(q.order_by(Lesson.starts_at).limit(3000))), guess=sees_plan(actor))
 
 
+# Owner, 10.12.2026: a support lesson is no longer made in the timetable. The teacher asks for it with a task, the
+# branch admin sets the time and the teacher there (modules/work/support.py).
+SUPPORT_BY_TASK_ONLY = True
+
+
 class LessonIn(In):
     group_id: int | None = None
     student_id: int | None = None
@@ -849,6 +854,8 @@ async def create_lesson(body: LessonIn, db: DB, actor: Actor = require("schedule
         s = await get_student_scoped(db, actor, body.student_id)
         level_id = s.level_id
     elif body.support:
+        if SUPPORT_BY_TASK_ONLY:
+            raise bad_request("Support-урок создаётся только через задачу: Задачи → «Support-урок»")
         support_students = [await get_student_scoped(db, actor, sid) for sid in dict.fromkeys(body.student_ids)]
     else:
         raise bad_request("Укажите группу или ученика")

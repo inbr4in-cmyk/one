@@ -25,10 +25,18 @@ export interface Task {
   comments: number
   created_at: string
   kind?: TaskKind
+  support?: SupportInfo | null
+}
+
+/** A support-lesson request: the teacher asks, the branch admin sets the lesson, the teacher reports */
+export interface SupportInfo {
+  stage: 'request' | 'scheduled' | 'done' | 'declined'
+  students: { id: number; full_name: string }[]
+  lesson: { id: number; starts_at: string; ends_at: string; minutes: number; teacher_id: number | null; teacher: string | null; room: string | null; topic: string | null; marked: boolean; cancelled: boolean } | null
 }
 
 /** What a task is about: the list is filtered by it */
-export type TaskKind = 'leave' | 'absence' | 'other'
+export type TaskKind = 'leave' | 'absence' | 'support' | 'other'
 
 export interface TaskIn {
   title: string
@@ -61,4 +69,11 @@ export const tasksApi = {
   comments: (id: number) => http.get<TaskComment[]>(`/tasks/${id}/comments`),
   comment: (id: number, text: string) => http.post<{ id: number; at: string }>(`/tasks/${id}/comments`, { text }),
   archive: (id: number) => http.post<null>(`/tasks/${id}/archive`),
+}
+
+export const supportApi = {
+  ask: (body: { student_ids: number[]; reason: string }) => http.post<Task>('/tasks/support', body, { silent: true }),
+  schedule: (id: number, body: { teacher_id: number; room_id: number; starts_at: string; ends_at: string }) => http.post<Task>(`/tasks/${id}/support/schedule`, body, { silent: true }),
+  decline: (id: number, reason: string) => http.post<Task>(`/tasks/${id}/support/decline`, { reason }, { silent: true }),
+  report: (id: number, body: { topic: string; text: string }) => http.post<Task>(`/tasks/${id}/support/report`, body, { silent: true }),
 }

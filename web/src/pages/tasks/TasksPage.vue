@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { UiButton, UiCard, UiChip, UiEmptyState, UiIcon, UiPager, UiSelect, UiSkeleton, UiTabs } from '@/components/ui'
 import TaskDrawer from '@/components/ops/TaskDrawer.vue'
+import SupportAskModal from '@/components/ops/SupportAskModal.vue'
 import { STATUS_TONE } from '@/components/ops/taskMeta'
 import { tasksApi, type Task, type TaskStatus, type TaskKind } from '@/api/tasks'
 import { useAuthStore } from '@/stores/auth'
@@ -23,28 +24,31 @@ const counters = useCountersStore()
 const router = useRouter()
 const loc = computed(() => locale.value as Locale)
 
-type Box = 'mine' | 'created' | 'all'
+type Box = 'mine' | 'created' | 'all' | 'support'
 const f = kept('tasks.f', () => ({ box: 'mine' as Box, status: '' as TaskStatus | '', kind: '' as TaskKind | '', overdue: false, sort: 'new' as 'new' | 'due', offset: 0 }))
 const rows = ref<Task[]>([])
 const total = ref(0)
 const loading = ref(true)
 const drawer = ref(false)
+const askOpen = ref(false)
 let seq = 0
 
 const boxes = computed(() => [
   { value: 'mine' as const, label: t('tasks.box.mine') },
   ...(auth.can('tasks.create') ? [{ value: 'created' as const, label: t('tasks.box.created') }] : []),
   ...(auth.can('tasks.view', 'branch') ? [{ value: 'all' as const, label: t('tasks.box.all') }] : []),
+  { value: 'support' as const, label: t('nv.sup.tab') },
 ])
-const kindOptions = computed(() => [{ value: '' as const, label: t('nv.tasks.anyKind') }, ...(['leave', 'absence', 'other'] as const).map((k) => ({ value: k, label: t(`nv.tasks.k.${k}`) }))])
-const statusOptions = computed(() => [{ value: '' as const, label: f.box === 'all' ? t('tasks.anyStatus') : t('tasks.openOnly') },
+const kindOptions = computed(() => [{ value: '' as const, label: t('nv.tasks.anyKind') }, ...(['leave', 'absence', 'support', 'other'] as const).map((k) => ({ value: k, label: t(`nv.tasks.k.${k}`) }))])
+const statusOptions = computed(() => [{ value: '' as const, label: f.box === 'all' || f.box === 'support' ? t('tasks.anyStatus') : t('tasks.openOnly') },
   ...(['new', 'in_progress', 'review', 'done', 'cancelled'] as const).map((s) => ({ value: s, label: t(`tasks.status.${s}`) }))])
 
 async function load() {
   const my = ++seq
   loading.value = true
   try {
-    const page = await tasksApi.list({ box: f.box, status: f.status, kind: f.kind ?? '', overdue: f.overdue, sort: f.sort ?? 'new', branch_id: f.box === 'all' ? branch.filterId : null, limit: LIMIT, offset: f.offset })
+    const sup = f.box === 'support'
+    const page = await tasksApi.list({ box: sup ? 'all' : (f.box as 'mine' | 'created' | 'all'), status: f.status, kind: sup ? 'support' : f.kind ?? '', overdue: f.overdue, sort: f.sort ?? 'new', branch_id: f.box === 'all' || sup ? branch.filterId : null, limit: LIMIT, offset: f.offset })
     if (my !== seq) return
     rows.value = page.items
     total.value = page.total
@@ -82,6 +86,7 @@ function created(x: Task) {
   <div class="ph">
     <div><h1>{{ t('nav.tasks') }}</h1><p>{{ t('tasks.subtitle') }}</p></div>
     <span class="sp" />
+    <UiButton icon="plus" data-testid="support-ask" @click="askOpen = true">{{ t('nv.sup.ask') }}</UiButton>
     <UiButton v-if="auth.can('tasks.create')" variant="primary" icon="plus" @click="drawer = true">{{ t('tasks.new') }}</UiButton>
   </div>
 
@@ -122,4 +127,5 @@ function created(x: Task) {
   </UiCard>
 
   <TaskDrawer v-model:open="drawer" @saved="created" />
+  <SupportAskModal v-model:open="askOpen" @saved="created" />
 </template>

@@ -31,7 +31,7 @@ export default {
     ads: { sub: 'Facebook и Instagram: расход и результат', sync: 'Обновить', synced: 'Данные обновлены', at: 'обновлено {d}', off: 'Реклама не подключена', offText: 'Ключ доступа вводится на сервере.', spend: 'Расход', impressions: 'Показы', reach: 'Охват', clicks: 'Клики', cpc: 'цена клика', leads: 'Лиды из Instagram и WhatsApp', paid: 'Из них оплатили', per: 'цена одного', campaigns: 'По кампаниям', campaign: 'Кампания', results: 'Заявки и переписки', none: 'За эти дни рекламы не было', byDay: 'По дням' },
     rep: { managers: "По менеджерам", teachers: "По учителям", manager: "Менеджер", teacher: "Учитель", allManagers: "Все менеджеры", allTeachers: "Все учителя", empty: "За эти дни данных нет", total: "Итого", c: { new: "Новые лиды", worked: "Отработано лидов", actions: "Звонки и заметки", trial_booked: "Записал на пробный", trial_done: "Пришли на пробный", paid: "Оплатили", lost: "Отказы", conversion: "Конверсия", returned: "Вернул учеников", tasks_done: "Задач выполнено", tasks_overdue: "Просрочено задач", sales: "Продаж", sales_sum: "Сумма продаж", bonus: "Бонусы", planned: "Уроков по расписанию", held: "Проведено", held_pct: "Проведено, %", not_marked: "Не отмечено", cancelled: "Отменено", subs: "Замены за других", plan_pct: "По плану уровня", attendance_pct: "Посещаемость", pay_lessons: "За уроки", pay_other: "Бонусы", pay_total: "Заработал всего" } },
     exportXlsx: 'Экспорт',
-    tasks: { result: 'Причина или результат', kind: 'Тип задачи', anyKind: 'Все задачи', k: { leave: 'Хочет уйти', absence: 'Пропускал урок', other: 'Другое' }, sort: 'Порядок', sortNew: 'Сначала новые', sortDue: 'По сроку' },
+    tasks: { result: 'Причина или результат', kind: 'Тип задачи', anyKind: 'Все задачи', k: { leave: 'Хочет уйти', absence: 'Пропускал урок', support: 'Support-урок', other: 'Другое' }, sort: 'Порядок', sortNew: 'Сначала новые', sortDue: 'По сроку' },
     att: { who: 'Сотрудник', everyone: 'Все сотрудники' },
     wa: {
       title: 'WhatsApp по QR',
@@ -252,6 +252,10 @@ export default {
       vNew: 'Новые', vDone: 'Обработанные', vAll: 'Все', vSummary: 'Сводка', none: 'Ответов пока нет', callToday: 'Позвонить сегодня', st: { new: 'Новый', done: 'Обработан' }, answer: 'Ответ',
       note: 'Заметка администратора', markDone: 'Обработано', reopen: 'Вернуть в новые', total: 'Всего', answersN: 'ответов: {n}', sumPeriod: '{a} – {b} · анкет: {n}', fill: 'Анкета',
     },
+    sup: { tab: 'Support-уроки', ask: 'Support-урок', askTitle: 'Заявка на support-урок', students: 'Ученики', addStudent: 'Добавить ученика', reason: 'Причина', reasonPh: 'Почему нужен support-урок', send: 'Отправить админу', pickStudent: 'Выберите хотя бы одного ученика', reasonMin: 'Напишите причину', sent: 'Заявка отправлена админу филиала',
+      stage: { request: 'Ждёт админа', scheduled: 'Урок назначен', done: 'Урок проведён', declined: 'Отклонено' }, lesson: 'Урок', when: 'Когда', teacher: 'Учитель', room: 'Кабинет', length: '{n} мин', notSet: 'Админ филиала ещё не назначил урок',
+      set: 'Назначить урок', decline: 'Отклонить', declineReason: 'Причина отказа', date: 'День', start: 'Начало', end: 'Конец', pickTeacher: 'Выберите учителя', pickRoom: 'Выберите кабинет', badTime: 'Конец должен быть позже начала', scheduled: 'Урок назначен, задача ушла учителю', declined: 'Заявка отклонена',
+      mark: 'Отметить, кто пришёл', marked: 'Посещаемость отмечена', report: 'Отчёт об уроке', topic: 'Тема урока', what: 'Что прошли на уроке', close: 'Закрыть задачу', reported: 'Отчёт сохранён, задача закрыта', markFirst: 'Сначала отметьте, кто пришёл', cancelled: 'Урок отменён' },
     norm: { title: 'Норма 3 в день', trials: 'Пришли на пробный', sales: 'Продано', day: 'День', total: 'Всего за месяц', over: 'Сверх нормы', bonus: 'Бонус', none: 'За этот месяц записей нет' },
     dd: {
       withUs: 'Учится у нас, мес.',

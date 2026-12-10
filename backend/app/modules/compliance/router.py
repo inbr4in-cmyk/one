@@ -427,7 +427,7 @@ async def gis_reviews_list(db: DB, actor: Actor = require("complaints", "view"))
         q = q.where(GisReview.branch_id.in_(allowed))
     rows = await db.scalars(q.order_by(GisReview.posted_at.desc(), GisReview.id.desc()).limit(3000))
     return {"items": [_review(r) for r in rows], "ready": gis_reviews.ready(),
-            "can_load": actor.can("students", "archive") and gis_reviews.ready(), "can_add": actor.can("complaints", "answer")}
+            "can_load": actor.can("students", "archive") and gis_reviews.ready(), "can_add": False}
 
 
 @router.post("/gis-reviews/sync")

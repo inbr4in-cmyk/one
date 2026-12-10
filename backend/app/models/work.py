@@ -36,6 +36,8 @@ class Task(IdMixin, TimestampMixin, ArchiveMixin, Base):
     parent_task_id: Mapped[int | None] = fk("tasks.id", nullable=True)
     # Made by the system: absence2 (two absences in a row) | leave (student wants to leave)
     auto_kind: Mapped[str | None] = mapped_column(String(16), default=None)
+    # a support-lesson request (auto_kind «support»): {"student_ids": [...], "stage": request|scheduled|done|declined}
+    extra: Mapped[dict | None] = mapped_column(JSONB, nullable=True, default=None)
 
 
 class TaskAssignee(IdMixin, Base):
