@@ -6,6 +6,7 @@ export interface Branch {
   address: string | null
   phone: string | null
   hours: string | null
+  gis_url?: string | null
   admin_id: number | null
 }
 

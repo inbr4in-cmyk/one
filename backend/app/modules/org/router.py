@@ -20,6 +20,7 @@ class BranchIn(In):
     address: str | None = Field(default=None, max_length=255)
     phone: str | None = Field(default=None, max_length=32)
     hours: str | None = Field(default=None, max_length=255)
+    gis_url: str | None = Field(default=None, max_length=500)  # left out = unchanged
     admin_id: int | None = None
 
 
@@ -29,6 +30,7 @@ class BranchOut(ORM):
     address: str | None
     phone: str | None
     hours: str | None
+    gis_url: str | None = None
     admin_id: int | None
     archived_at: datetime | None
 
@@ -84,6 +86,14 @@ class LevelOut(ORM):
     plan_rows: int = 0  # lessons in the level's plan
 
 
+def _gis(body: BranchIn) -> None:
+    from app.services.gis_reviews import firm_id
+
+    body.gis_url = (body.gis_url or "").strip() or None
+    if body.gis_url and not firm_id(body.gis_url):
+        raise bad_request("Ссылка 2ГИС должна быть вида https://2gis.kz/…/firm/номер")
+
+
 @router.get("/branches", response_model=list[BranchOut])
 async def branches(db: DB, actor: CurrentActor) -> list[BranchOut]:
     # Any signed-in staff sees the branch list (names are needed everywhere); students/parents don't need it.
@@ -95,6 +105,7 @@ async def branches(db: DB, actor: CurrentActor) -> list[BranchOut]:
 async def create_branch(body: BranchIn, db: DB, actor: Actor = require("branches", "create")) -> BranchOut:
     if actor.scope("branches", "create") != NETWORK:
         raise forbidden("Новый филиал создаёт только руководитель сети")
+    _gis(body)
     b = Branch(**body.model_dump())
     db.add(b)
     await db.flush()
@@ -111,7 +122,10 @@ async def update_branch(branch_id: int, body: BranchIn, db: DB, actor: Actor = r
         raise not_found("Филиал")
     actor.ensure_branch("branches", "edit", b.id)
     before = snapshot(b)
+    _gis(body)
     data = body.model_dump()
+    if "gis_url" not in body.model_fields_set:
+        data.pop("gis_url")
     if actor.scope("branches", "edit") != NETWORK:
         data.pop("admin_id")  # who runs the branch is decided by the network owner
     for k, v in data.items():

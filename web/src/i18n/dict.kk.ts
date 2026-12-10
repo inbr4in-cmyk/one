@@ -42,6 +42,7 @@ export default {
     phone: 'Телефон',
     hours: 'Жұмыс уақыты',
     hoursPh: 'Дс–Сб 9:00–21:00',
+    gisUrl: '2ГИС сілтемесі',
     noAddress: 'Мекенжай көрсетілмеген',
     addRoom: 'Кабинет қосу',
     editRoom: 'Кабинет',

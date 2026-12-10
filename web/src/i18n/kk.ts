@@ -77,6 +77,7 @@ const kk: Messages = {
     books: 'Кітаптар',
     payroll: 'Жалақы',
     complaints: 'Шағымдар',
+    reviews: 'Пікірлер',
     training: 'Қызметкерлерді оқыту',
     tests: 'Тесттер',
     roadmap: 'Жол картасы',

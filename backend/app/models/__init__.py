@@ -2,6 +2,7 @@ from app.models.assessment import Attempt, Course, Form, FormResponse, Material,
 from app.models.audit import AuditLog
 from app.models.chat import Chat, ChatBlock, ChatMember, ChatMessage
 from app.models.compliance import (
+    GisReview,
     Complaint,
     Consent,
     DocumentVersion,

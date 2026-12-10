@@ -59,6 +59,7 @@ export const NAV: NavItem[] = [
   { key: 'about', path: '/about', icon: 'globe', group: 'main', page: () => import('@/pages/AboutPage.vue') },
   { key: 'tasks', path: '/tasks', icon: 'task', perm: 'tasks.view', group: 'main', counter: 'tasks', soft: true, page: () => import('@/pages/tasks/TasksPage.vue') },
   { key: 'complaints', path: '/complaints', icon: 'flag', perm: 'complaints.view', group: 'main', under: 'tasks', route: '/complaints/:id(\\d+)?', page: () => import('@/pages/complaints/ComplaintsPage.vue') },
+  { key: 'reviews', path: '/reviews', icon: 'flag', perm: 'complaints.view', group: 'main', under: 'tasks', route: '/reviews/:id(\\d+)?', page: () => import('@/pages/complaints/ReviewsPage.vue') },
   { key: 'training', path: '/training', icon: 'learning-base', perm: 'training.view', group: 'main', page: () => import('@/pages/training/TrainingPage.vue') },
   { key: 'tests', path: '/tests', icon: 'tests', perm: 'tests.view', group: 'main', page: () => import('@/pages/tests/TestsPage.vue') },
   { key: 'quiz', path: '/quiz', icon: 'trophy', group: 'main', page: () => import('@/pages/quiz/QuizPage.vue') },

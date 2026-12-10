@@ -97,3 +97,26 @@ export const userDocsApi = {
   accept: (doc_ids: number[]) => http.post<void>('/user-docs/accept', { doc_ids }),
   journal: () => http.get<UserDocAccept[]>('/user-docs/journal'),
 }
+
+export type ReviewStatus = 'new' | 'in_work' | 'closed'
+export interface GisReview {
+  id: number
+  branch_id: number
+  author: string
+  body: string
+  rating: number
+  posted_at: string
+  edited_at: string | null
+  reply: string | null
+  status: ReviewStatus
+  note: string | null
+}
+export interface GisSync {
+  added: number
+  branches: { id: number; name: string; total: number; added: number; changed: number; error: string | null }[]
+}
+export const reviewsApi = {
+  list: () => http.get<{ items: GisReview[]; ready: boolean; can_load: boolean }>('/gis-reviews'),
+  sync: () => http.post<GisSync>('/gis-reviews/sync', {}, { silent: true }),
+  act: (id: number, status: ReviewStatus, note: string | null) => http.post<GisReview>(`/gis-reviews/${id}`, { status, note }),
+}

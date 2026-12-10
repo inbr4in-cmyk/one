@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     ads_access_token: str = ""
     ads_account_id: str = ""
     # Binotel telephony (REST API 4.0): incoming calls are read every minute and become leads.
+    # 2GIS reviews: the key 2GIS gave the school for its reviews API (never the key of the 2gis.kz site itself)
+    gis_reviews_key: str = ""
     binotel_key: str = ""
     binotel_secret: str = ""
     # Approved WhatsApp Authentication template for login codes (Meta name). Empty = plain text (24 h window only).

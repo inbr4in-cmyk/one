@@ -12,6 +12,8 @@ class Branch(IdMixin, TimestampMixin, ArchiveMixin, Base):
     address: Mapped[StrN]
     phone: Mapped[StrN]
     hours: Mapped[StrN]
+    # the branch's card in 2GIS: its reviews are loaded by the button (owner, 10.12.2026)
+    gis_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     admin_id: Mapped[int | None] = fk("users.id", nullable=True, use_alter=True)
 
 

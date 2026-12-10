@@ -150,3 +150,24 @@ class Setting(IdMixin, TimestampMixin, Base):
     key: Mapped[str] = mapped_column(String(64), unique=True)
     value: Mapped[Json]
     updated_by: Mapped[IntN]
+
+
+class GisReview(IdMixin, TimestampMixin, Base):
+    """A review of a branch in 2GIS, loaded by the button (owner, 10.12.2026). One row per 2GIS review id: a second
+    loading adds only new ones, an edited review is updated in place."""
+
+    __tablename__ = "gis_reviews"
+
+    branch_id: Mapped[int] = fk("branches.id")
+    ext_id: Mapped[str] = mapped_column(String(64), unique=True)
+    author: Mapped[str] = mapped_column(String(255), default="")
+    body: Mapped[str] = mapped_column(String(20_000), default="")
+    rating: Mapped[Int]
+    posted_at: Mapped[DT]
+    edited_at: Mapped[DTN]
+    reply: Mapped[TextN]  # the school's answer as shown in 2GIS
+    # new | in_work | closed
+    status: Mapped[str] = mapped_column(String(16), default="new")
+    note: Mapped[TextN]
+    handled_by: Mapped[IntN]
+    handled_at: Mapped[DTN]

@@ -42,6 +42,7 @@ export default {
     phone: 'Телефон',
     hours: 'Часы работы',
     hoursPh: 'Пн–Сб 9:00–21:00',
+    gisUrl: 'Ссылка 2ГИС',
     noAddress: 'Адрес не указан',
     addRoom: 'Добавить кабинет',
     editRoom: 'Кабинет',

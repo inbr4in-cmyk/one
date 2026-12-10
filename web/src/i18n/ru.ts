@@ -76,6 +76,7 @@ const ru = {
     books: 'Книги',
     payroll: 'Зарплата',
     complaints: 'Жалобы',
+    reviews: 'Отзывы',
     training: 'Обучение сотрудников',
     tests: 'Тесты',
     roadmap: 'Дорожная карта',

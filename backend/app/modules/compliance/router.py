@@ -13,12 +13,12 @@ from app.core.ratelimit import hit
 from app.core.errors import bad_request, conflict, forbidden, not_found
 from app.core.schemas import In
 from app.models import (
-    Complaint, Consent, DocumentVersion, Role, Student, StudentGuardian, User, UserBranch, UserDoc, UserDocAccept, UserRole,
+    Complaint, Consent, DocumentVersion, GisReview, Role, Student, StudentGuardian, User, UserBranch, UserDoc, UserDocAccept, UserRole,
 )
 from app.models.identity import UserKind
 from app.modules.crm.service import crm_people
 from app.services.clock import local, now
-from app.services import files
+from app.services import files, gis_reviews
 from app.services.crm import alert
 from app.services.messaging import notify_user
 
@@ -409,3 +409,54 @@ async def act(complaint_id: int, body: ComplaintAction, db: DB, actor: CurrentAc
                       branch_id=c.branch_id, ip=actor.ip)
     await db.commit()
     return _view(c, c.author_id == actor.id)
+
+
+# ---------- reviews from 2GIS (owner, 10.12.2026) ----------
+def _review(r: GisReview) -> dict:
+    return {"id": r.id, "branch_id": r.branch_id, "author": r.author, "body": r.body, "rating": r.rating,
+            "posted_at": r.posted_at, "edited_at": r.edited_at, "reply": r.reply, "status": r.status, "note": r.note,
+            "handled_by": r.handled_by, "handled_at": r.handled_at}
+
+
+@router.get("/gis-reviews")
+async def gis_reviews_list(db: DB, actor: Actor = require("complaints", "view")) -> dict:
+    allowed = actor.branches_for("complaints", "view")
+    q = select(GisReview)
+    if allowed is not None:
+        q = q.where(GisReview.branch_id.in_(allowed))
+    rows = await db.scalars(q.order_by(GisReview.posted_at.desc(), GisReview.id.desc()).limit(3000))
+    return {"items": [_review(r) for r in rows], "ready": gis_reviews.ready(),
+            "can_load": actor.can("students", "archive")}
+
+
+@router.post("/gis-reviews/sync")
+async def gis_reviews_sync(db: DB, actor: Actor = require("students", "archive")) -> dict:
+    ensure_staff_mfa(actor)
+    await hit(f"gis-sync:{actor.id}", 6, 600)
+    try:
+        out = await gis_reviews.sync(db, actor.branches_for("students", "archive"))
+    except gis_reviews.GisError as e:
+        raise bad_request(str(e)) from e
+    await write_audit(db, actor_id=actor.id, action="gis_reviews.sync", entity="gis_review", entity_id=None, ip=actor.ip,
+                      after={"added": out["added"]})
+    await db.commit()
+    return out
+
+
+class ReviewAction(In):
+    status: str = Field(pattern="^(new|in_work|closed)$")
+    note: str | None = Field(default=None, max_length=8000)
+
+
+@router.post("/gis-reviews/{review_id}")
+async def gis_review_act(review_id: int, body: ReviewAction, db: DB, actor: Actor = require("complaints", "answer")) -> dict:
+    r = await db.get(GisReview, review_id)
+    allowed = actor.branches_for("complaints", "view")
+    if r is None or (allowed is not None and r.branch_id not in allowed):
+        raise not_found("Отзыв")
+    r.status, r.note = body.status, (body.note or "").strip() or None
+    r.handled_by, r.handled_at = actor.id, now()
+    await write_audit(db, actor_id=actor.id, action=f"gis_review.{body.status}", entity="gis_review", entity_id=r.id,
+                      branch_id=r.branch_id, ip=actor.ip)
+    await db.commit()
+    return _review(r)
