@@ -329,6 +329,25 @@ async def create_student(body: StudentIn, db: DB, actor: Actor = require("studen
     return await card(db, s, actor)
 
 
+@router.post("/{student_id}/account", response_model=StudentOut)
+async def give_account(student_id: int, db: DB, actor: Actor = require("students", "edit")) -> StudentOut:
+    """A card made without the cabinet account gets one: the student's phone becomes the portal login."""
+    s = await get_student_scoped(db, actor, student_id, "students", "edit")
+    if s.archived_at is not None:
+        raise bad_request("Ученик в архиве")
+    if s.user_id is None:
+        if not s.phone:
+            raise bad_request("Сначала укажите телефон ученика")
+        u = await upsert_portal_user(db, s.phone, s.full_name, UserKind.STUDENT)
+        if await db.scalar(select(Student.id).where(Student.user_id == u.id, Student.id != s.id)):
+            raise conflict("Этот телефон уже используется другим аккаунтом")
+        s.user_id = u.id
+        await write_audit(db, actor_id=actor.id, action="student.account", entity="student", entity_id=s.id,
+                          branch_id=s.branch_id, ip=actor.ip)
+        await db.commit()
+    return await card(db, s, actor)
+
+
 @router.get("/{student_id}", response_model=StudentOut)
 async def get_student(student_id: int, db: DB, actor: Actor = require("students", "view")) -> StudentOut:
     return await card(db, await get_student_scoped(db, actor, student_id), actor)

@@ -711,6 +711,8 @@ if __name__ == "__main__":
                                  "group-bonus-fix": lambda db: (lambda gb: gb.run(db, gb.prev_period(), True))(__import__("app.services.group_bonus", fromlist=["run"])),
                                  "group-restore-preview": lambda db: __import__("app.services.group_restore", fromlist=["by_name"]).by_name(db, sys.argv[2], False),
                                  "group-restore-fix": lambda db: __import__("app.services.group_restore", fromlist=["by_name"]).by_name(db, sys.argv[2], True),
+                                 "student-accounts-preview": lambda db: __import__("app.services.portal_accounts", fromlist=["grant"]).grant(db, False),
+                                 "student-accounts-fix": lambda db: __import__("app.services.portal_accounts", fromlist=["grant"]).grant(db, True),
                                  "norm-pay-preview": lambda db: __import__("app.services.payroll", fromlist=["recalc_norm"]).recalc_norm(db, False),
                                  "norm-pay-fix": lambda db: __import__("app.services.payroll", fromlist=["recalc_norm"]).recalc_norm(db, True),
                                  "absent-pay-preview": lambda db: __import__("app.services.payroll", fromlist=["recalc_absent"]).recalc_absent(db, False),

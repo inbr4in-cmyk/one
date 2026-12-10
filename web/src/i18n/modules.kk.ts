@@ -26,6 +26,8 @@ const modules: typeof ru = {
     since: '{date} бастап',
     groupN: '{name} тобы',
     message: 'Жазу',
+    account: 'Кабинетке кіруге рұқсат беру',
+    accountDone: 'Рұқсат берілді: {phone} нөмірімен кіреді',
     noLevel: 'Анықталмаған',
     lessonsLeft: 'Қалған сабақ: {n}',
     nLessons: 'Сабақ: {n}',

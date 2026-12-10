@@ -25,6 +25,8 @@ const modules = {
     since: 'с {date}',
     groupN: 'Группа {name}',
     message: 'Написать',
+    account: 'Дать доступ в кабинет',
+    accountDone: 'Доступ выдан: вход по номеру {phone}',
     noLevel: 'Не определён',
     lessonsLeft: 'Осталось уроков: {n}',
     nLessons: 'Уроков: {n}',
