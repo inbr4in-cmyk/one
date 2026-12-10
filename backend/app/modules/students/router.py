@@ -348,6 +348,22 @@ async def give_account(student_id: int, db: DB, actor: Actor = require("students
     return await card(db, s, actor)
 
 
+@router.post("/{student_id}/password-reset", status_code=204)
+async def reset_password(student_id: int, db: DB, actor: Actor = require("students", "edit")) -> None:
+    """The student's own password is forgotten: he signs in with the birth date again and every open session ends."""
+    from app.modules.auth import service as auth_service
+
+    s = await get_student_scoped(db, actor, student_id, "students", "edit")
+    u = await db.get(User, s.user_id) if s.user_id else None
+    if u is None or u.kind != UserKind.STUDENT:
+        raise bad_request("У ученика нет доступа в кабинет")
+    u.password_hash = None
+    await auth_service.revoke_all(db, u.id, "password_reset")
+    await write_audit(db, actor_id=actor.id, action="student.password_reset", entity="student", entity_id=s.id,
+                      branch_id=s.branch_id, ip=actor.ip)
+    await db.commit()
+
+
 @router.get("/{student_id}", response_model=StudentOut)
 async def get_student(student_id: int, db: DB, actor: Actor = require("students", "view")) -> StudentOut:
     return await card(db, await get_student_scoped(db, actor, student_id), actor)

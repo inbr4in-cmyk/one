@@ -218,6 +218,81 @@ async def otp_verify(body: OtpVerifyIn, request: Request, response: Response, db
     return _issue(response, request, access, refresh, user, True)
 
 
+def _birthday(d) -> str:
+    return f"{d:%d%m%Y}"
+
+
+async def portal_birthdays(db, user: User) -> list[str]:
+    """The birth dates that open this cabinet: the student's own, for a parent the children's (owner, 10.12.2026)."""
+    from app.models import Student, StudentGuardian
+
+    if user.kind == UserKind.STUDENT:
+        q = select(Student.birth_date).where(Student.user_id == user.id)
+    else:
+        q = select(Student.birth_date).join(StudentGuardian, StudentGuardian.student_id == Student.id).where(StudentGuardian.user_id == user.id)
+    return [_birthday(d) for d in (await db.scalars(q.where(Student.archived_at.is_(None), Student.birth_date.is_not(None)))).all()]
+
+
+async def _first_account(db, phone: str, digits: str) -> User | None:
+    """A student card with this phone and birth date but without a cabinet account gets the account at the first sign-in."""
+    from app.models import Student
+    from app.modules.students.router import ensure_role
+
+    for st in (await db.scalars(select(Student).where(Student.phone == phone, Student.user_id.is_(None), Student.archived_at.is_(None),
+                                                      Student.birth_date.is_not(None)).order_by(Student.id))).all():
+        if hmac.compare_digest(_birthday(st.birth_date), digits):
+            u = User(kind=UserKind.STUDENT, full_name=st.full_name, phone=phone, locale="ru")
+            db.add(u)
+            await db.flush()
+            await ensure_role(db, u, UserKind.STUDENT)
+            st.user_id = u.id
+            return u
+    return None
+
+
+@router.post("/portal/login", response_model=TokenOut)
+async def portal_login(body: LoginIn, request: Request, response: Response, db: DB) -> TokenOut:
+    """Students and parents (owner, 10.12.2026): the phone and the birth date as ДДММГГГГ, no code is sent. Who made an own
+    password signs in with it. Wrong tries slow down the phone and the IP exactly like the staff sign-in."""
+    ip = client_ip(request)
+    s = get_settings()
+    await hit(f"login:ip-hard:{ip}", s.login_rate_per_minute * 6, 60)
+    phone = normalize_phone(body.phone)
+    fail = HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверный номер или дата рождения")
+    try:
+        await hit(f"login:ip:{ip}", s.login_rate_per_minute, 60)
+        await hit(f"login:phone:{phone}", s.login_rate_per_minute, 60)
+        if wait := await service.wait_left(phone, ip):
+            raise service.too_many(wait)
+    except HTTPException:
+        await service.record_burst(db, phone, ip, None)
+        raise
+    # Birth dates are few: five wrong tries close this phone for 15 minutes, from any address.
+    if int(await get_kv().get(f"portal:fails:{phone}") or 0) >= 5:
+        raise service.too_many(900)
+    user = await db.scalar(select(User).where(User.phone == phone))
+    digits = "".join(c for c in body.password if c.isdigit())
+    ok = False
+    if user is None:
+        user = await _first_account(db, phone, digits) if len(digits) == 8 else None
+        ok = user is not None
+    elif user.kind != UserKind.STAFF and user.is_active and user.archived_at is None:
+        if user.password_hash:
+            ok = verify_password(body.password, user.password_hash)
+        else:
+            ok = len(digits) == 8 and any(hmac.compare_digest(b, digits) for b in await portal_birthdays(db, user))
+    if not ok:
+        await service.record_failure(db, phone, ip, user if user is not None and user.kind != UserKind.STAFF else None)
+        await get_kv().incr(f"portal:fails:{phone}", 900)
+        await db.commit()
+        raise fail
+    await service.clear_failures(phone, ip)
+    await get_kv().delete(f"portal:fails:{phone}")
+    access, refresh, _ = await service.open_session(db, user, True, ip, request.headers.get("user-agent"))
+    await db.commit()
+    return _issue(response, request, access, refresh, user, True)
+
+
 @router.post("/refresh", response_model=TokenOut)
 async def refresh(
     request: Request,
@@ -297,6 +372,7 @@ class MeOut(BaseModel):
     mfa_setup_required: bool = False
     all_roles: list[dict] = []
     active_role: str | None = None
+    own_password: bool = True  # False: a student / parent still signs in with the birth date
 
 
 @router.get("/me", response_model=MeOut)
@@ -307,7 +383,7 @@ async def me(actor: CurrentActor) -> MeOut:
         position=u.position, totp_enabled=u.totp_enabled, mfa=actor.mfa, roles=sorted(actor.role_codes),
         branch_ids=sorted(actor.branch_ids),
         permissions={f"{m}.{a}": s for (m, a), s in actor.grants.scopes.items()},
-        rules_accepted_version=u.rules_accepted_version,
+        rules_accepted_version=u.rules_accepted_version, own_password=bool(u.password_hash) or actor.is_staff,
         mfa_setup_required=actor.is_staff and get_settings().require_staff_2fa and not u.totp_enabled,
         all_roles=[{"code": c, "name": n} for c, n in sorted(actor.all_roles.items(), key=lambda x: x[1])],
         active_role=u.active_role if u.active_role in actor.all_roles and len(actor.all_roles) > 1 else None,
@@ -378,16 +454,33 @@ async def totp_enable(body: CodeIn, actor: CurrentActor, db: DB, request: Reques
 
 class PasswordIn(In):
     old_password: str = Field(max_length=256)
-    new_password: str = Field(min_length=10, max_length=256)
+    new_password: str = Field(min_length=6, max_length=256)
 
 
 @router.post("/password", status_code=204)
 async def change_password(body: PasswordIn, actor: CurrentActor, db: DB) -> None:
     u = actor.user
-    if not verify_password(body.old_password, u.password_hash):
-        raise bad_request("Текущий пароль неверный")
-    if err := validate_password_strength(body.new_password):
-        raise bad_request(err)
+    if actor.is_staff:
+        if not verify_password(body.old_password, u.password_hash):
+            raise bad_request("Текущий пароль неверный")
+        if len(body.new_password) < 10:
+            raise bad_request("Пароль должен быть не короче 10 символов")
+        if err := validate_password_strength(body.new_password):
+            raise bad_request(err)
+    else:
+        # A student or a parent: the first «current password» is the birth date they sign in with.
+        days = await portal_birthdays(db, u)
+        old = "".join(c for c in body.old_password if c.isdigit())
+        if u.password_hash:
+            if not verify_password(body.old_password, u.password_hash):
+                raise bad_request("Текущий пароль неверный")
+        elif not any(hmac.compare_digest(b, old) for b in days):
+            raise bad_request("Текущий пароль неверный")
+        new = body.new_password
+        if "".join(c for c in new if c.isdigit()) in days and not any(c.isalpha() for c in new):
+            raise bad_request("Пароль не должен быть датой рождения")
+        if len(set(new)) < 3:
+            raise bad_request("Этот пароль слишком простой, придумайте другой")
     u.password_hash = hash_password(body.new_password)
     await service.revoke_all(db, u.id, "password_changed", except_id=actor.session_id)
     await write_audit(db, actor_id=u.id, action="auth.password_changed", entity="user", entity_id=u.id, ip=actor.ip)

@@ -32,6 +32,8 @@ export interface Me {
   /** every role the person holds; `roles` holds only the one picked in «Работать как» */
   all_roles?: { code: string; name: string }[]
   active_role?: string | null
+  /** false: a student / parent still signs in with the birth date */
+  own_password?: boolean
 }
 
 export interface SessionOut {
@@ -54,6 +56,7 @@ const anon = { auth: false } as const
 export const authApi = {
   login: (phone: string, password: string) => http.post<TokenOut>('/auth/login', { phone, password }, anon),
   mfa: (mfa_token: string, code: string) => http.post<TokenOut>('/auth/mfa', { mfa_token, code }, anon),
+  portalLogin: (phone: string, password: string) => http.post<TokenOut>('/auth/portal/login', { phone, password }, anon),
   otpRequest: (phone: string) => http.post<null>('/auth/otp/request', { phone }, anon),
   otpVerify: (phone: string, code: string) => http.post<TokenOut>('/auth/otp/verify', { phone, code }, anon),
   me: () => http.get<Me>('/auth/me', { silent: true }),

@@ -90,6 +90,10 @@ export const useAuthStore = defineStore('auth', () => {
     return acceptTokens(await authApi.mfa(mfaToken, code))
   }
 
+  async function loginPortal(phone: string, password: string): Promise<LoginStep> {
+    return acceptTokens(await authApi.portalLogin(phone, password))
+  }
+
   async function verifyOtp(phone: string, code: string): Promise<LoginStep> {
     return acceptTokens(await authApi.otpVerify(phone, code))
   }
@@ -122,7 +126,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   return {
     user, ready, isAuthenticated, isStaff, mfaSetupRequired, hasNetworkScope,
-    can, canAny, init, fetchMe, login, verifyMfa, verifyOtp, enableTotp, logout, clear,
+    can, canAny, init, fetchMe, login, loginPortal, verifyMfa, verifyOtp, enableTotp, logout, clear,
   }
 })
 

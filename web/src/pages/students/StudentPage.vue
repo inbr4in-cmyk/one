@@ -186,6 +186,11 @@ async function giveAccount() {
   }
 }
 
+async function resetPassword() {
+  if (!s.value || !window.confirm(t('nv.pp.resetAsk'))) return
+  await studentsApi.passwordReset(s.value.id).then(() => toast.ok(t('nv.pp.resetDone'))).catch(() => undefined)
+}
+
 async function unfreeze() {
   if (!s.value) return
   busy.value = true
@@ -268,6 +273,7 @@ const canRefund = (p: Payment) => auth.can('payments.refund') && p.refunded < p.
           <UiButton v-if="auth.can('students.edit')" icon="edit" @click="modal = 'edit'">{{ t('students.edit.action') }}</UiButton>
           <UiButton v-if="auth.can('chats.use') && s.user_id" icon="chat" @click="message">{{ t('students.message') }}</UiButton>
           <UiButton v-if="auth.can('students.edit') && !s.user_id && s.phone && !s.archived_at" icon="key" @click="giveAccount">{{ t('students.account') }}</UiButton>
+          <UiButton v-if="auth.can('students.edit') && s.user_id && !s.archived_at" icon="key" @click="resetPassword">{{ t('nv.pp.reset') }}</UiButton>
           <UiButton v-if="auth.can('students.transfer') && s.status !== 'frozen'" icon="arrow" @click="modal = 'transfer'">{{ t('students.transfer.action') }}</UiButton>
           <UiButton v-if="auth.can('students.transfer') && ['active', 'waiting', 'lead', 'trial'].includes(s.status)" icon="clock" @click="modal = 'freeze'">{{ t('students.freeze.action') }}</UiButton>
           <UiButton v-if="auth.can('students.transfer') && s.status === 'frozen'" icon="play" @click="modal = 'unfreeze'">{{ t('students.unfreeze') }}</UiButton>

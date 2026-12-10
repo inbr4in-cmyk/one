@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { UiAvatar, UiButton, UiCard, UiIcon, UiSegmented } from '@/components/ui'
 import ThemePicker from '@/components/layout/ThemePicker.vue'
+import PortalPasswordCard from '@/components/portal/PortalPasswordCard.vue'
 import { useAuthStore } from '@/stores/auth'
 import { usePortalStore } from '@/stores/portal'
 import { useUiStore } from '@/stores/ui'
@@ -59,5 +60,6 @@ const links = computed(() => [
     <ThemePicker style="padding: 4px 0 12px" />
     <div class="set-row"><div class="grow"><b>{{ t('user.language') }}</b></div><UiSegmented v-model="ui.locale" :options="langs" :label="t('user.language')" size="sm" /></div>
   </UiCard>
+  <PortalPasswordCard style="margin-top: 14px" />
   <div style="margin-top: 16px"><UiButton icon="logout" block @click="logout">{{ t('user.logout') }}</UiButton></div>
 </template>

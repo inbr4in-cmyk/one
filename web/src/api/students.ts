@@ -188,6 +188,7 @@ export const studentsApi = {
   unfreeze: (id: number) => http.post<Student>(`/students/${id}/unfreeze`),
   archive: (id: number) => http.post<null>(`/students/${id}/archive`),
   account: (id: number) => http.post<Student>(`/students/${id}/account`),
+  passwordReset: (id: number) => http.post<null>(`/students/${id}/password-reset`),
   restore: (id: number) => http.post<null>(`/students/${id}/restore`, {}, { silent: true }),
   tests: (id: number) => http.get<Attempt[]>(`/students/${id}/tests`, { silent: true }),
   addOldTest: (id: number, body: { level_id: number; kind: 'progress' | 'final'; number: number; score: number; max_score: number; taken_on: string | null }) =>
