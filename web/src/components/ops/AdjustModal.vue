@@ -20,7 +20,7 @@ const auth = useAuthStore()
 const branch = useBranchStore()
 const refs = useRefsStore()
 const toast = useToastStore()
-const form = reactive({ branch_id: 0, user_id: 0, kind: 'bonus' as 'bonus' | 'deduction' | 'salary', amount: '', description: '' })
+const form = reactive({ branch_id: 0, user_id: 0, kind: 'bonus' as 'bonus' | 'deduction' | 'tax' | 'salary', amount: '', description: '' })
 const error = ref<string | null>(null)
 const busy = ref(false)
 
@@ -28,7 +28,7 @@ const branchOptions = computed(() => branch.options.filter((o) => o.id !== null)
 const people = computed(() => [{ value: 0, label: t('payroll.pickPerson') }, ...refs.staff
   .filter((s) => s.branch_ids.includes(form.branch_id) && (s.id !== auth.user?.id || auth.user?.roles.includes('owner')))
   .map((s) => ({ value: s.id, label: s.position ? `${s.full_name} · ${s.position}` : s.full_name }))])
-const kinds = computed(() => (['bonus', 'deduction', 'salary'] as const).map((k) => ({ value: k, label: t(`payroll.kind.${k}`) })))
+const kinds = computed(() => (['bonus', 'deduction', 'tax', 'salary'] as const).map((k) => ({ value: k, label: t(`payroll.kind.${k}`) })))
 
 watch(open, (v) => {
   if (!v) return
@@ -43,6 +43,7 @@ watch(open, (v) => {
 
 async function submit() {
   const amount = Math.round(Number(form.amount))
+  if (form.kind === 'tax' && !form.description.trim()) form.description = t('payroll.kind.tax')
   error.value = !form.user_id ? t('payroll.pickPerson') : !(amount > 0) ? t('fin.amountInvalid') : form.description.trim().length < 3 ? t('payroll.descRequired') : null
   if (error.value) return
   busy.value = true
@@ -71,7 +72,7 @@ async function submit() {
     </form>
     <template #footer="{ close }">
       <UiButton @click="close">{{ t('common.cancel') }}</UiButton>
-      <UiButton :variant="form.kind === 'deduction' ? 'primary' : 'navy'" type="submit" form="adj-form" :loading="busy">{{ t(`payroll.add.${form.kind}`) }}</UiButton>
+      <UiButton :variant="form.kind === 'deduction' || form.kind === 'tax' ? 'primary' : 'navy'" type="submit" form="adj-form" :loading="busy">{{ t(`payroll.add.${form.kind}`) }}</UiButton>
     </template>
   </UiModal>
 </template>

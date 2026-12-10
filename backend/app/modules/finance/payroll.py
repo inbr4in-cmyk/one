@@ -24,7 +24,7 @@ router = APIRouter(tags=["payroll"])
 KIND_NAMES = {
     "lesson": "Уроки", "trial_retention": "Удержание после пробного", "final_test": "Финальный тест",
     "trial_visit": "Пришёл на пробный", "return": "Возврат ученика", "sale": "Продажа курса", "salary": "Оклад",
-    "bonus": "Премия", "group_keep": "Бонус за сохранение группы", "deduction": "Удержание", "left_fine": "Штраф: ученик ушёл", "late_fine": "Штраф: пришёл перед самым уроком", "reversal": "Сторно", "correction": "Исправление",
+    "bonus": "Премия", "group_keep": "Бонус за сохранение группы", "deduction": "Удержание", "tax": "Налог", "left_fine": "Штраф: ученик ушёл", "late_fine": "Штраф: пришёл перед самым уроком", "reversal": "Сторно", "correction": "Исправление",
 }
 
 
@@ -274,7 +274,7 @@ async def accruals(db: DB, actor: Actor = require("payroll", "view"), period: st
 # ---------- «Рассчитаться»: payouts ----------
 PAYOUTS_FROM = "2026-11"  # earlier months were settled outside the program: nothing is carried over from them
 PARTS = (("salary", "Оклад"), ("rate", "Ставка за уроки"), ("kpi", "KPI"), ("bonus", "Премия"),
-         ("deduction", "Штраф"), ("carry", "Остаток с прошлых месяцев"))
+         ("deduction", "Штраф"), ("tax", "Налог"), ("carry", "Остаток с прошлых месяцев"))
 KPI_KINDS = ("trial_retention", "final_test", "trial_visit", "return", "sale")
 
 
@@ -287,7 +287,7 @@ async def settlement(db: DB, user: User, period: str) -> dict:
     accrued["kpi"] = bd["kpi"]["amount"]
     for o in bd["other"]:
         k = o["key"]
-        accrued[k if k in ("salary", "bonus", "deduction") else "deduction" if k in ("left_fine", "late_fine") else "bonus" if k == "group_keep" else "kpi" if k in KPI_KINDS else "rate"] += o["amount"]
+        accrued[k if k in ("salary", "bonus", "deduction", "tax") else "deduction" if k in ("left_fine", "late_fine") else "bonus" if k == "group_keep" else "kpi" if k in KPI_KINDS else "rate"] += o["amount"]
     paid = {k: int(v) for k, v in (await db.execute(
         select(StaffPayout.part, func.sum(StaffPayout.amount)).where(
             StaffPayout.user_id == user.id, StaffPayout.period == period, StaffPayout.cancelled_at.is_(None))
@@ -350,7 +350,7 @@ async def get_settlement(user_id: int, branch_id: int, db: DB, actor: Actor = re
 
 
 class PayLineIn(In):
-    part: str = Field(pattern="^(salary|rate|kpi|bonus|deduction|carry)$")
+    part: str = Field(pattern="^(salary|rate|kpi|bonus|deduction|tax|carry)$")
     amount: int = Field(ge=-10_000_000, le=10_000_000)
 
 
@@ -359,15 +359,22 @@ class ExtraIn(In):
     note: str = Field(min_length=3, max_length=255)
 
 
+class TaxIn(In):
+    amount: int = Field(gt=0, le=10_000_000)
+    note: str | None = Field(default=None, max_length=255)
+
+
 class PayoutIn(In):
     user_id: int
     branch_id: int
     period: str | None = Field(default=None, max_length=7)
     paid_on: date | None = None
-    lines: list[PayLineIn] = Field(default_factory=list, max_length=6)
+    lines: list[PayLineIn] = Field(default_factory=list, max_length=7)
     # a new bonus or fine written and settled in the same payment
     bonus: ExtraIn | None = None
     fine: ExtraIn | None = None
+    # the tax taken from the pay (owner, 10.12.2026): typed at the settlement, taken off like a fine
+    tax: TaxIn | None = None
     note: str | None = Field(default=None, max_length=255)
 
 
@@ -389,23 +396,24 @@ async def pay_out(body: PayoutIn, db: DB, actor: Actor = require("payroll", "adj
             continue
         if ln.part in lines:
             raise bad_request("Часть выплаты указана дважды")
-        if ln.amount < 0 and ln.part not in ("deduction", "carry"):
+        if ln.amount < 0 and ln.part not in ("deduction", "tax", "carry"):
             raise bad_request("Сумма выплаты не может быть меньше нуля")
-        if ln.amount > 0 and ln.part == "deduction":
-            raise bad_request("Штраф уменьшает выплату")
+        if ln.amount > 0 and ln.part in ("deduction", "tax"):
+            raise bad_request("Штраф и налог уменьшают выплату")
         lines[ln.part] = ln.amount
-    for extra, kind, sign in ((body.bonus, "bonus", 1), (body.fine, "deduction", -1)):
+    for extra, kind, sign in ((body.bonus, "bonus", 1), (body.fine, "deduction", -1), (body.tax, "tax", -1)):
         if extra is None:
             continue
+        note = (extra.note or "").strip() or "Налог"
         if await period_locked(db, period, body.branch_id):
-            raise conflict("Ведомость за этот месяц уже утверждена: премию и штраф поставьте в текущем месяце")
+            raise conflict("Ведомость за этот месяц уже утверждена: премию, штраф и налог поставьте в текущем месяце")
         a = Accrual(user_id=target.id, branch_id=body.branch_id, period=period, kind=kind, amount=sign * extra.amount,
-                    ref_type="manual", ref_id=None, description=extra.note, created_by=actor.id)
+                    ref_type="manual", ref_id=None, description=note, created_by=actor.id)
         db.add(a)
         await db.flush()
         await write_audit(db, actor_id=actor.id, action=f"payroll.{kind}", entity="accrual", entity_id=a.id,
                           branch_id=body.branch_id, ip=actor.ip,
-                          after={"user_id": target.id, "amount": a.amount, "description": extra.note})
+                          after={"user_id": target.id, "amount": a.amount, "description": note})
         lines[kind] = lines.get(kind, 0) + sign * extra.amount
     if not lines:
         raise bad_request("Укажите, что выплачиваете")
@@ -486,7 +494,7 @@ async def my_pay(db: DB, actor: Actor = require("payroll", "view"), period: str 
 class AdjustIn(In):
     user_id: int
     branch_id: int
-    kind: str = Field(pattern="^(bonus|deduction|salary)$")
+    kind: str = Field(pattern="^(bonus|deduction|tax|salary)$")
     amount: int = Field(gt=0, le=10_000_000)
     description: str = Field(min_length=3, max_length=255)
     period: str | None = Field(default=None, max_length=255)
@@ -506,7 +514,7 @@ async def adjust(body: AdjustIn, db: DB, actor: Actor = require("payroll", "adju
     if await period_locked(db, period, body.branch_id):
         raise conflict("Ведомость за этот месяц уже утверждена")
     a = Accrual(user_id=body.user_id, branch_id=body.branch_id, period=period, kind=body.kind,
-                amount=-body.amount if body.kind == "deduction" else body.amount, ref_type="manual", ref_id=None,
+                amount=-body.amount if body.kind in ("deduction", "tax") else body.amount, ref_type="manual", ref_id=None,
                 description=body.description, created_by=actor.id)
     db.add(a)
     await db.flush()

@@ -41,7 +41,7 @@ SECTIONS = {
     "reports", "roles", "search", "shop", "staff", "staff-directory", "students", "tasks", "test-sessions", "training",
 }
 # Never: files and pictures, Excel, QR codes, videos of answers, and anything that is not plain data.
-DENIED = re.compile(r"(\.xlsx$|/export|/qr$|/video|/content$|/template|/files?(/|$)|/stage-access$|/trial-slots$|/move-options$)")
+DENIED = re.compile(r"(\.xlsx$|/export|/qr$|/video|/content$|/template|/files?(/|$)|/stage-access$|/trial-slots$|/move-options$|^/training/tests/[^/]+$|/review$)")  # the key of a staff test stays closed too
 SAFE_PATH = re.compile(r"^/[A-Za-z0-9_\-/.]{1,200}$")
 
 INSTRUCTIONS = (

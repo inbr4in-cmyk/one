@@ -102,12 +102,31 @@ async def accrue_once(
         return False
     stmt = (
         insert(Accrual)
-        .values(user_id=user_id, kind=kind, amount=amount, ref_type=ref[0], ref_id=ref[1], period=period_of(on),
+        .values(user_id=user_id, kind=kind, amount=amount, ref_type=ref[0], ref_id=ref[1], period=period_of(on), day=on,
                 branch_id=branch_id, description=description, created_by=created_by)
         .on_conflict_do_nothing(constraint="accruals_user_id_kind_ref_type_ref_id_key")
         .returning(Accrual.id)
     )
     return (await db.execute(stmt)).scalar() is not None
+
+
+# Owner, 10.12.2026: three a day are the norm that the salary covers. The sales person's bonus for a trial visit and
+# the bonus for a sale after a trial are paid only from the fourth of the day (the day of the trial lesson, the day of
+# the payment), for each person apart. The first three are written with 0 so that the day's count is kept.
+DAILY_NORM = 3
+NORM_FROM = date(2026, 12, 11)
+NORM_KINDS = ("trial_visit", "sale")
+NORM_TEXT = "в норме, 3 в день"
+
+
+async def in_daily_norm(db: AsyncSession, user_id: int, kind: str, on: date, ref: tuple[str, int]) -> bool:
+    """True while the person has had fewer than three such facts on the day: no bonus for this one."""
+    if on < NORM_FROM or kind not in NORM_KINDS:
+        return False
+    had = await db.scalar(select(func.count()).select_from(Accrual).where(
+        Accrual.user_id == user_id, Accrual.kind == kind, Accrual.day == on,
+        ~((Accrual.ref_type == ref[0]) & (Accrual.ref_id == ref[1]))))
+    return had < DAILY_NORM
 
 
 def teacher_lesson_pay(n: int, base: int, extra: int, threshold: int) -> int:

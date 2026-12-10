@@ -24,7 +24,7 @@ const branch = useBranchStore()
 const refs = useRefsStore()
 const toast = useToastStore()
 
-const form = reactive({ branch_id: 0, user_id: 0, paid_on: '', bonus: '', bonusNote: '', fine: '', fineNote: '' })
+const form = reactive({ branch_id: 0, user_id: 0, paid_on: '', bonus: '', bonusNote: '', fine: '', fineNote: '', tax: '', taxNote: '' })
 const data = ref<Settlement | null>(null)
 const loading = ref(false)
 const pick = reactive<Record<string, { on: boolean; amount: string }>>({})
@@ -45,7 +45,7 @@ watch(open, (v) => {
   const mine = refs.staffById.get(props.userId ?? -1)?.branch_ids
   Object.assign(form, {
     branch_id: branch.filterId ?? (mine?.find((b) => branchOptions.value.some((o) => o.value === b)) ?? branchOptions.value[0]?.value ?? 0),
-    user_id: props.userId ?? 0, paid_on: todayIso(), bonus: '', bonusNote: '', fine: '', fineNote: '',
+    user_id: props.userId ?? 0, paid_on: todayIso(), bonus: '', bonusNote: '', fine: '', fineNote: '', tax: '', taxNote: '',
   })
   load()
 })
@@ -77,7 +77,8 @@ const num = (v: string) => Math.round(Number(v) || 0)
 const lines = computed(() => rows.value.filter((p) => pick[p.part]?.on && num(pick[p.part]!.amount) !== 0).map((p) => ({ part: p.part, amount: num(pick[p.part]!.amount) })))
 const bonus = computed(() => Math.max(0, num(form.bonus)))
 const fine = computed(() => Math.max(0, num(form.fine)))
-const total = computed(() => lines.value.reduce((s, l) => s + l.amount, 0) + bonus.value - fine.value)
+const tax = computed(() => Math.max(0, num(form.tax)))
+const total = computed(() => lines.value.reduce((s, l) => s + l.amount, 0) + bonus.value - fine.value - tax.value)
 /** What is still owed after this payment; below zero = the person's debt. */
 const after = computed(() => (data.value?.balance ?? 0) - lines.value.reduce((s, l) => s + l.amount, 0))
 
@@ -85,7 +86,7 @@ async function submit() {
   error.value = !form.user_id ? t('payroll.pickPerson')
     : bonus.value && form.bonusNote.trim().length < 3 ? t('nv.settle.bonusNote')
       : fine.value && form.fineNote.trim().length < 3 ? t('nv.settle.fineNote')
-        : !lines.value.length && !bonus.value && !fine.value ? t('nv.settle.nothing')
+        : !lines.value.length && !bonus.value && !fine.value && !tax.value ? t('nv.settle.nothing')
           : total.value < 0 ? t('nv.settle.negative') : null
   if (error.value) return
   busy.value = true
@@ -94,8 +95,9 @@ async function submit() {
       user_id: form.user_id, branch_id: form.branch_id, period: props.period, paid_on: form.paid_on || null, lines: lines.value,
       bonus: bonus.value ? { amount: bonus.value, note: form.bonusNote.trim() } : null,
       fine: fine.value ? { amount: fine.value, note: form.fineNote.trim() } : null,
+      tax: tax.value ? { amount: tax.value, note: form.taxNote.trim() || null } : null,
     }))
-    Object.assign(form, { bonus: '', bonusNote: '', fine: '', fineNote: '' })
+    Object.assign(form, { bonus: '', bonusNote: '', fine: '', fineNote: '', tax: '', taxNote: '' })
     toast.ok(t('nv.settle.done'))
     emit('saved')
   } catch (e) {
@@ -143,6 +145,10 @@ async function cancel(id: number) {
         <div class="form-2">
           <UiInput v-model="form.fine" type="number" inputmode="numeric" :min="0" :label="t('nv.settle.fine')" />
           <UiInput v-model="form.fineNote" :label="t('nv.settle.forWhat')" :maxlength="255" />
+        </div>
+        <div class="form-2">
+          <UiInput v-model="form.tax" type="number" inputmode="numeric" :min="0" :label="t('nv.settle.tax')" />
+          <UiInput v-model="form.taxNote" :label="t('nv.settle.taxNote')" :maxlength="255" />
         </div>
         <UiInput v-model="form.paid_on" type="date" :min="minDay" :max="todayIso()" :label="t('nv.settle.date')" />
         <div class="st-total">

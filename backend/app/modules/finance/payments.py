@@ -23,7 +23,7 @@ from app.services import balance as bal
 from app.services import crm
 from app.services.clock import at_local, local, local_range, now, parse_day, today
 from app.services.messaging import notify_guardians
-from app.services.payroll import accrue_once
+from app.services.payroll import NORM_TEXT, accrue_once, in_daily_norm
 from app.services.values import rate
 
 router = APIRouter(tags=["payments"])
@@ -286,8 +286,11 @@ async def _sale_facts(db: DB, s: Student, p: Payment, actor: Actor, was_left: bo
         .order_by(Lesson.starts_at.desc(), Lesson.id.desc()).limit(1))
     if trial is None:
         return
-    await accrue_once(db, user_id=p.seller_id or actor.id, kind="sale", amount=await rate(db, "office_sale", d), ref=("payment", p.id), on=d,
-                      branch_id=s.branch_id, description=f"Продажа после пробного: {s.full_name}", created_by=actor.id)
+    seller = p.seller_id or actor.id
+    norm = await in_daily_norm(db, seller, "sale", d, ("payment", p.id))
+    await accrue_once(db, user_id=seller, kind="sale", amount=0 if norm else await rate(db, "office_sale", d), ref=("payment", p.id), on=d,
+                      branch_id=s.branch_id, description=f"Продажа после пробного: {s.full_name}" + (f" ({NORM_TEXT})" if norm else ""),
+                      created_by=actor.id)
     await accrue_once(db, user_id=trial.actual_teacher_id or trial.teacher_id, kind="trial_retention",
                       amount=await rate(db, "teacher_trial_retention", d), ref=("lead", lead.id), on=d,
                       branch_id=s.branch_id, description=f"Удержание после пробного: {s.full_name}", created_by=actor.id)

@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import Conversation, ExternalContact, Lead, LeadEvent, LeadStage, Lesson, Pipeline, User
 from app.services.clock import local, now
 from app.services.messaging import notify_user
-from app.services.payroll import accrue_once
+from app.services.payroll import NORM_TEXT, accrue_once, in_daily_norm
 from app.services.values import rate
 
 
@@ -160,10 +160,11 @@ async def on_trial_attended(db: AsyncSession, lead: Lead, lesson: Lesson, actor_
 
     if lead.owner_id and not await retention.no_trial_bonus(db, lead.owner_id):
         d = local(lesson.starts_at).date()
-        created = await accrue_once(db, user_id=lead.owner_id, kind="trial_visit", amount=await rate(db, "sales_trial_visit", d),
+        norm = await in_daily_norm(db, lead.owner_id, "trial_visit", d, ("lead", lead.id))
+        created = await accrue_once(db, user_id=lead.owner_id, kind="trial_visit", amount=0 if norm else await rate(db, "sales_trial_visit", d),
                                     ref=("lead", lead.id), on=d, branch_id=lead.branch_id,
-                                    description=f"Пробный урок: {lead.full_name}", created_by=actor_id)
-        if created:
+                                    description=f"Пробный урок: {lead.full_name}" + (f" ({NORM_TEXT})" if norm else ""), created_by=actor_id)
+        if created and not norm:
             await notify_user(db, lead.owner_id, "kpi", f"{lead.full_name} пришёл на пробный — бонус начислен",
                               link=f"/crm/leads/{lead.id}")
     if lead.assignee_id:

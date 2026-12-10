@@ -32,6 +32,16 @@ def migrated_db():
     yield
 
 
+@pytest.fixture(autouse=True)
+def no_daily_norm(monkeypatch):
+    """The «3 в день» norm of the bonuses starts on a calendar date: off in the tests unless a test turns it on."""
+    from datetime import date
+
+    from app.services import payroll
+
+    monkeypatch.setattr(payroll, "NORM_FROM", date(2999, 1, 1))
+
+
 @pytest.fixture
 async def db() -> AsyncIterator[AsyncSession]:
     """Each test runs inside a transaction that is rolled back, so append-only tables stay usable."""

@@ -44,13 +44,13 @@ export interface PayBreakdown { lessons: PayLine[]; lessons_total: number; lesso
 export interface AdjustIn {
   user_id: number
   branch_id: number
-  kind: 'bonus' | 'deduction' | 'salary'
+  kind: 'bonus' | 'deduction' | 'tax' | 'salary'
   amount: number
   description: string
   period?: string
 }
 
-export interface SettlePart { part: 'salary' | 'rate' | 'kpi' | 'bonus' | 'deduction' | 'carry'; title: string; accrued: number; paid: number; left: number; note: string | null }
+export interface SettlePart { part: 'salary' | 'rate' | 'kpi' | 'bonus' | 'deduction' | 'tax' | 'carry'; title: string; accrued: number; paid: number; left: number; note: string | null }
 export interface PayoutBatch { id: number; period: string; paid_on: string; note: string | null; total: number; lines: { part: string; title: string; amount: number }[] }
 export interface Settlement { user_id: number; full_name: string; position: string | null; period: string; parts: SettlePart[]; balance: number; payouts: PayoutBatch[] }
 export interface PayoutIn {
@@ -61,6 +61,7 @@ export interface PayoutIn {
   lines: { part: string; amount: number }[]
   bonus?: { amount: number; note: string } | null
   fine?: { amount: number; note: string } | null
+  tax?: { amount: number; note: string | null } | null
 }
 
 export type DayStatus = 'work' | 'off' | 'sick' | 'vacation' | 'absent'

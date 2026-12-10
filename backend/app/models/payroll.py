@@ -2,7 +2,7 @@ from sqlalchemy import BigInteger, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, IdMixin, TimestampMixin
-from app.models._types import DT, DTN, D, IntN, Money, StrN, fk
+from app.models._types import DateN, DT, DTN, D, IntN, Money, StrN, fk
 
 
 class RateSetting(IdMixin, TimestampMixin, Base):
@@ -32,6 +32,7 @@ class Accrual(IdMixin, TimestampMixin, Base):
     ref_id: Mapped[IntN]
     description: Mapped[str] = mapped_column(String(255))
     created_by: Mapped[IntN]
+    day: Mapped[DateN]  # the school day of the fact (the trial lesson, the payment): for the «3 в день» norm
     # a lesson's pay set by an administrator by hand: the automatic count no longer touches it (owner, 30.11.2026)
     fixed_by: Mapped[IntN]
     fixed_at: Mapped[DTN]

@@ -145,6 +145,43 @@ class MaterialProgress(IdMixin, Base):
     score: Mapped[IntN]
 
 
+class StaffTest(IdMixin, TimestampMixin, ArchiveMixin, Base):
+    """A test for the staff in «Обучение» (owner, 10.12.2026): the admin picks the roles that see and take it. It may
+    have several variants (А, В, С): a person gets one of them."""
+    __tablename__ = "staff_tests"
+
+    title: Mapped[str] = mapped_column(String(255))
+    description: Mapped[TextN]  # shown before the start
+    scale: Mapped[TextN]  # how the points are read: «45–50 — отлично; …», shown with the result
+    role_codes: Mapped[Json]  # ["sales", "office_manager"]; empty = every staff member
+    minutes: Mapped[IntN]
+    is_published: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # [{"name": "А", "questions": [{"id", "kind": single|text, "text", "options": [..], "correct": index, "points",
+    #   "rubric": text for the checker}]}]; `correct` and `rubric` never go to the one who takes the test
+    variants: Mapped[list] = mapped_column(JSONB, default=list)
+    created_by: Mapped[int | None] = fk("users.id", nullable=True, index=False)
+
+
+class StaffTestAttempt(IdMixin, TimestampMixin, Base):
+    __tablename__ = "staff_test_attempts"
+
+    test_id: Mapped[int] = fk("staff_tests.id")
+    user_id: Mapped[int] = fk("users.id")
+    variant: Mapped[int] = mapped_column(Integer, default=0)
+    answers: Mapped[dict] = mapped_column(JSONB, default=dict)  # {question id: option index | text}
+    marks: Mapped[dict] = mapped_column(JSONB, default=dict)  # hand points of the written tasks: {question id: points}
+    auto_score: Mapped[Int]
+    score: Mapped[IntN]  # the total; empty until the written tasks are checked
+    max_score: Mapped[Int]
+    status: Mapped[str] = mapped_column(String(16), default="in_progress")  # in_progress | needs_review | done
+    started_at: Mapped[DT]
+    deadline: Mapped[DTN]
+    finished_at: Mapped[DTN]
+    reviewed_by: Mapped[int | None] = fk("users.id", nullable=True, index=False)
+    comment: Mapped[TextN]
+    retake: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # the admin allowed one more try
+
+
 class Form(IdMixin, TimestampMixin, ArchiveMixin, Base):
     """An «анкета» (owner, 25.11.2026): sections of questions with branching, filled by a link. Open: anyone with the
     link, no account. Closed: signed-in users only. The answers are kept like applications and seen by admins only."""

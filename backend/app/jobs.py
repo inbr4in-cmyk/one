@@ -684,6 +684,8 @@ if __name__ == "__main__":
                                  "about-add": lambda db: about_add(db, sys.argv[2]),
                                  "tests-import-preview": lambda db: __import__("app.services.test_import", fromlist=["run"]).run(db, sys.argv[2], False),
                                  "tests-import-fix": lambda db: __import__("app.services.test_import", fromlist=["run"]).run(db, sys.argv[2], True),
+                                 "training-tests-import-preview": lambda db: __import__("app.services.staff_test_import", fromlist=["run"]).run(db, sys.argv[2], False),
+                                 "training-tests-import-fix": lambda db: __import__("app.services.staff_test_import", fromlist=["run"]).run(db, sys.argv[2], True),
                                  "plan-seed": lambda db: __import__("app.services.plan", fromlist=["seed"]).seed(db),
                                  "lesson-duplicates-preview-old": lambda db: _dupes(db, "old", False),
                                  "lesson-duplicates-preview-new": lambda db: _dupes(db, "new", False),

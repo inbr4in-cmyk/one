@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
-import { UiButton, UiCard, UiChip, UiEmptyState, UiIcon, UiInput, UiModal, UiSegmented, UiSkeleton, UiTextarea } from '@/components/ui'
+import { useRoute, useRouter } from 'vue-router'
+import { UiButton, UiCard, UiChip, UiEmptyState, UiIcon, UiInput, UiModal, UiPrompt, UiSegmented, UiSkeleton, UiTextarea } from '@/components/ui'
 import DocBody from '@/components/compliance/DocBody.vue'
+import { staffTestsApi } from '@/api/stafftests'
 import { workApi, type CourseDetail, type Material } from '@/api/staffwork'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
@@ -14,6 +15,18 @@ import type { Locale } from '@/i18n'
 
 const { t, locale } = useI18n()
 const route = useRoute()
+const router = useRouter()
+const removing = ref(false)
+async function removeCourse() {
+  busy.value = true
+  try {
+    await staffTestsApi.removeCourse(id.value)
+    toast.ok(t('training.courseRemoved'))
+    router.replace('/training')
+  } finally {
+    busy.value = false
+  }
+}
 const auth = useAuthStore()
 const toast = useToastStore()
 const loc = computed(() => locale.value as Locale)
@@ -84,6 +97,7 @@ async function add() {
       <div><h1>{{ course.title }}</h1><p>{{ t('training.doneOf', { done, total: course.materials.length }) }}</p></div>
       <span class="sp" />
       <UiButton v-if="auth.can('training.edit')" icon="plus" @click="openAdd">{{ t('training.addMaterial') }}</UiButton>
+      <UiButton v-if="auth.can('training.edit')" variant="ghost" danger icon="delete" @click="removing = true">{{ t('training.removeCourse') }}</UiButton>
     </div>
     <p v-if="course.description" class="muted pre" style="margin-top: 0">{{ course.description }}</p>
     <UiCard>
@@ -104,6 +118,8 @@ async function add() {
       </div>
     </UiCard>
   </template>
+
+  <UiPrompt v-model:open="removing" :title="t('training.removeCourse')" :text="t('training.removeCourseText')" :confirm-label="t('nv.lib.del')" danger :busy="busy" @confirm="removeCourse" />
 
   <UiModal v-model:open="adding" :title="t('training.addMaterial')">
     <form id="mat-form" class="stack" @submit.prevent="add">

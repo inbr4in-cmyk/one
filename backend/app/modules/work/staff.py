@@ -148,6 +148,19 @@ async def create_course(body: CourseIn, db: DB, actor: Actor = require("training
     return {"id": c.id}
 
 
+@router.delete("/training/courses/{course_id}", status_code=204)
+async def remove_course(course_id: int, db: DB, actor: Actor = require("training", "edit")) -> None:
+    """Owner, 10.12.2026: the course goes to the archive with its materials; what the staff has passed stays."""
+    c = await db.get(Course, course_id)
+    if c is None or c.archived_at:
+        raise not_found("Курс")
+    c.archived_at = now()
+    for m in await db.scalars(select(Material).where(Material.course_id == c.id, Material.archived_at.is_(None))):
+        m.archived_at = c.archived_at
+    await write_audit(db, actor_id=actor.id, action="training.course_remove", entity="course", entity_id=c.id, ip=actor.ip, note=c.title)
+    await db.commit()
+
+
 @router.get("/training/courses/{course_id}")
 async def course(course_id: int, db: DB, actor: Actor = require("training", "view")) -> dict:
     c = await db.get(Course, course_id)

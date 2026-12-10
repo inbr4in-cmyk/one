@@ -1,4 +1,4 @@
-from app.models.assessment import Attempt, Course, Form, FormResponse, Material, MaterialProgress, OldTestScore, Question, Test, TestSession
+from app.models.assessment import Attempt, Course, Form, FormResponse, Material, MaterialProgress, OldTestScore, Question, StaffTest, StaffTestAttempt, Test, TestSession
 from app.models.audit import AuditLog
 from app.models.chat import Chat, ChatBlock, ChatMember, ChatMessage
 from app.models.compliance import (
