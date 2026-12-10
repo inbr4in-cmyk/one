@@ -196,6 +196,7 @@ export const sessionsApi = {
   start: (id: number, time_limit_min: number) => http.post<SessionBoard>(`/test-sessions/${id}/start`, { time_limit_min }),
   finish: (id: number) => http.post<SessionBoard>(`/test-sessions/${id}/finish`),
   restore: (id: number, student_id: number) => http.post<SessionBoard>(`/test-sessions/${id}/restore`, { student_id }),
+  count: (id: number, student_id: number) => http.post<SessionBoard>(`/test-sessions/${id}/count`, { student_id }),
 }
 
 /** A stage of a staged test as the taker sees it: one page with its own time */

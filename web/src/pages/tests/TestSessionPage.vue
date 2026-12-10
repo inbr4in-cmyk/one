@@ -73,6 +73,7 @@ function start() {
 }
 const finish = () => window.confirm(t('nv.gt.finishAsk')) && act(() => sessionsApi.finish(id.value))
 const restore = (r: SessionRow) => act(() => sessionsApi.restore(id.value, r.student_id), t('nv.gt.restored'))
+const count = (r: SessionRow) => window.confirm(t('nv.gt.countAsk', { name: r.full_name })) && act(() => sessionsApi.count(id.value, r.student_id), t('nv.gt.counted'))
 async function cancel() {
   if (!window.confirm(t('nv.gt.cancelAsk'))) return
   await sessionsApi.remove(id.value).then(() => router.replace('/tests')).catch(() => undefined)
@@ -133,7 +134,8 @@ async function copy() {
               <td class="num"><b v-if="r.score != null && r.status === 'done' && b.threshold" class="gs-zone" :class="r.low ? 'low' : 'ok'">{{ r.score }} / {{ b.max_score }}</b><template v-else>{{ r.score == null ? '—' : `${r.score} / ${b.max_score}` }}</template></td>
               <td class="num">{{ dur(r) }}</td>
               <td><UiButton v-if="r.attempt_id && b.can_run && (r.status === 'needs_review' || r.status === 'done')" size="sm" :variant="r.status === 'needs_review' ? 'primary' : 'ghost'" :to="`/tests/attempts/${r.attempt_id}`">{{ t('nv.gt.check') }}</UiButton>
-                <UiButton v-if="(r.status === 'void' || (r.status === 'in_progress' && b.token)) && b.status === 'running' && b.can_run" size="sm" :variant="r.status === 'void' ? 'primary' : 'ghost'" :disabled="busy" @click="restore(r)">{{ t(r.status === 'void' ? 'nv.gt.restore' : 'nv.gt.reenter') }}</UiButton></td>
+                <UiButton v-if="(r.status === 'void' || (r.status === 'in_progress' && b.token)) && b.status === 'running' && b.can_run" size="sm" :variant="r.status === 'void' ? 'primary' : 'ghost'" :disabled="busy" @click="restore(r)">{{ t(r.status === 'void' ? 'nv.gt.restore' : 'nv.gt.reenter') }}</UiButton>
+                <UiButton v-if="r.status === 'void' && b.status === 'finished' && b.can_run" size="sm" :disabled="busy" @click="count(r)">{{ t('nv.gt.count') }}</UiButton></td>
             </tr>
           </tbody>
         </table>

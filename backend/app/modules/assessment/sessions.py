@@ -289,6 +289,24 @@ async def restore(session_id: int, body: RestoreIn, db: DB, actor: Actor = requi
     return await session(session_id, db, actor)
 
 
+@router.post("/test-sessions/{session_id}/count")
+async def count_void(session_id: int, body: RestoreIn, db: DB, actor: Actor = require("tests", "review")) -> dict:
+    """«Засчитать» (owner, 10.12.2026): after the test an annulled attempt is taken as it was saved and goes on to checking."""
+    ts = await _get(db, actor, session_id, lock=True)
+    if ts.status != "finished":
+        raise conflict("Тест ещё идёт: нажмите «Восстановить»")
+    a = await db.scalar(select(Attempt).where(Attempt.session_id == ts.id, Attempt.student_id == body.student_id).with_for_update())
+    if a is None or a.status != "void":
+        raise bad_request("Эта попытка не аннулирована")
+    t = await db.get(Test, ts.test_id)
+    a.status = "in_progress"
+    await engine.close(db, a, t, await _questions(db, t.id), a.finished_at or ts.finished_at or now())
+    await write_audit(db, actor_id=actor.id, action="test.accept_void", entity="attempt", entity_id=a.id, branch_id=ts.branch_id,
+                      ip=actor.ip, after={"student_id": a.student_id, "status": a.status})
+    await db.commit()
+    return await session(session_id, db, actor)
+
+
 # ---------- the student takes it ----------
 async def _mine(db: DB, actor: Actor, session_id: int, student_id: int, lock: bool = False) -> tuple[TestSession, Student]:
     s = await portal_student(db, actor, student_id, allow_blocked=True)

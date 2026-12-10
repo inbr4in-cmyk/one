@@ -59,7 +59,7 @@ ACTIONS = {
     "auth.active_role": "Смена активной роли", "auth.refresh_reuse": "Повторное использование ключа входа", "auth.test_code": "Вход по тестовому коду",
     "training.course_create": "Создан курс обучения", "training.material_add": "Добавлен материал обучения", "lesson_survey.open": "Открыта оценка урока",
     "lesson_survey.questions": "Изменены вопросы оценки урока",
-    "whatsapp.unlink": "WhatsApp отключён", "test.restore": "Тест возвращён", "user_doc.remove": "Документ сотрудника удалён",
+    "whatsapp.unlink": "WhatsApp отключён", "test.restore": "Тест возвращён", "test.accept_void": "Аннулированный тест засчитан", "user_doc.remove": "Документ сотрудника удалён",
 }
 # what an owner wants to see at once: something was closed, deleted, cancelled, given back or corrected after the fact
 IMPORTANT = {

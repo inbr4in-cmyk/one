@@ -168,6 +168,14 @@ async def test_group_test_is_planned_taken_online_annulled_restored_and_ranked(c
     assert len(list(await db.scalars(select(Notification).where(Notification.link == f"/tests/sessions/{sid}")))) == len(notes)
     hist = (await client.get(f"/api/students/{sids[1]}/tests", headers=owner_h)).json()
     assert hist[0]["score"] == 3 and hist[0]["duration_sec"] is not None and hist[0]["test_title"] == "Progress Test 1"
+    # Owner, 10.12.2026: after the test an annulled attempt is counted with «Засчитать»
+    from app.models import Attempt
+    assert (await client.post(f"/api/test-sessions/{sid}/count", headers=owner_h, json={"student_id": sids[1]})).status_code == 400
+    a = await db.scalar(select(Attempt).where(Attempt.session_id == sid, Attempt.student_id == sids[1]))
+    a.status, a.voided_at = "void", __import__("app.services.clock", fromlist=["now"]).now()
+    await db.commit()
+    board = (await client.post(f"/api/test-sessions/{sid}/count", headers=owner_h, json={"student_id": sids[1]})).json()
+    assert {x["student_id"]: x["status"] for x in board["rows"]}[sids[1]] == "done"
     orders = [a.q_order for a in await db.scalars(select(Attempt).where(Attempt.session_id == sid))]
     assert all(sorted(o) == sorted(orders[0]) for o in orders)
 
