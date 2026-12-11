@@ -613,21 +613,21 @@ async def test_refusal_needs_a_reason_of_the_list_and_a_description(client, db, 
     lost = await crm_svc.stage_by_code(db, "main", "lost")
     url = f"/api/crm/leads/{lid}/stage"
     assert (await client.post(url, headers=owner_h, json={"stage_id": lost.id, "lost_reason": "Дорого"})).status_code == 400
-    assert (await client.post(url, headers=owner_h, json={"stage_id": lost.id, "lost_kind": "online"})).status_code == 400
+    assert (await client.post(url, headers=owner_h, json={"stage_id": lost.id, "lost_kind": "other", "lost_reason": "Просто так"})).status_code == 400
     assert (await client.post(f"/api/crm/leads/{lid}/lost-reason", headers=owner_h,
                               json={"lost_kind": "far", "lost_reason": "Далеко"})).status_code == 400  # not on «Отказ» yet
-    r = await client.post(url, headers=owner_h, json={"stage_id": lost.id, "lost_kind": "other", "lost_reason": "Дорого"})
-    assert r.status_code == 200 and r.json()["lost_kind"] == "other" and r.json()["lost_reason"] == "Дорого"
+    r = await client.post(url, headers=owner_h, json={"stage_id": lost.id, "lost_kind": "expensive", "lost_reason": "Дорого"})
+    assert r.status_code == 200 and r.json()["lost_kind"] == "expensive" and r.json()["lost_reason"] == "Дорого"
     span = f"date_from={today()}&date_to={today()}"
     kinds = {k["code"]: k["count"] for k in (await client.get(f"/api/crm/analytics?{span}", headers=owner_h)).json()["lost_kinds"]}
     r = await client.post(f"/api/crm/leads/{lid}/lost-reason", headers=owner_h, json={"lost_kind": "far", "lost_reason": "Живёт в Сайраме"})
     assert r.status_code == 200 and r.json()["lost_kind"] == "far" and r.json()["lost_reason"] == "Живёт в Сайраме"
     a = (await client.get(f"/api/crm/analytics?{span}&source=walk_in", headers=owner_h)).json()
     after = {k["code"]: k["count"] for k in a["lost_kinds"]}
-    assert after["far"] == kinds["far"] + 1 and after["other"] == kinds["other"] - 1
+    assert after["far"] == kinds["far"] + 1 and after["expensive"] == kinds["expensive"] - 1
     assert (await client.get(f"/api/crm/analytics?{span}&source=no_such", headers=owner_h)).json()["total"]["new"] == 0
     card = (await client.get(f"/api/crm/leads/{lid}", headers=owner_h)).json()
-    assert any("Причина отказа: Живёт в нашем городе, но далеко от нас. Живёт в Сайраме" in (e["text"] or "") for e in card["events"])
+    assert any("Причина отказа: Далеко. Живёт в Сайраме" in (e["text"] or "") for e in card["events"])
 
 
 async def test_dashboard_crm_funnel_and_conversion_without_unqualified(client, db, owner_h):
@@ -648,7 +648,7 @@ async def test_dashboard_crm_funnel_and_conversion_without_unqualified(client, d
                                                                    "source": "walk_in", "branch_id": bid})
         ids.append(r.json()["id"])
     lost = await crm_svc.stage_by_code(db, "main", "lost")
-    for lid, kind in ((ids[0], "far"), (ids[1], "other")):
+    for lid, kind in ((ids[0], "far"), (ids[1], "expensive")):
         r = await client.post(f"/api/crm/leads/{lid}/stage", headers=owner_h, json={"stage_id": lost.id, "lost_kind": kind, "lost_reason": "Причина"})
         assert r.status_code == 200
     stuck = await db.get(Lead, ids[2])
@@ -662,7 +662,7 @@ async def test_dashboard_crm_funnel_and_conversion_without_unqualified(client, d
     assert c1["unqualified"]["count"] == c0["unqualified"]["count"] + 1
     assert c1["base"] == c0["base"] + 1  # «Другое» stays in the base, «далеко» leaves it, the stuck one is yesterday's
     far = next(x for x in c1["unqualified"]["items"] if x["id"] == ids[0])
-    assert far["lost_kind"] == "far" and any(x["id"] == ids[1] and x["lost_kind"] == "other" for x in c1["qualified"]["items"])
+    assert far["lost_kind"] == "far" and any(x["id"] == ids[1] and x["lost_kind"] == "expensive" for x in c1["qualified"]["items"])
     assert c1["percent"] == round(100 * c1["paid"] / c1["base"], 1)
 
 

@@ -103,3 +103,74 @@ async def test_crm_strip_and_stage_hint(client, db, owner_h):
     assert (await client.patch(f"/api/crm/stages/{st.id}", headers=owner_h, json=body)).json()["hint"] == "Позвони в течение 10 минут"
     board = (await client.get("/api/crm/board?pipeline=main", headers=ah)).json()
     assert next(c for c in board["columns"] if c["stage"]["code"] == "new")["stage"]["hint"] == "Позвони в течение 10 минут"
+
+
+async def test_refusal_reason_from_the_list_and_no_lead_without_a_manager(client, db, owner_h):
+    from app.models import LeadStage
+    from app.modules.crm.service import create_lead
+
+    bid = await branch_id(db, YANGI)
+    a = await make_staff(db, "sales", [YANGI], "+77081100031", "Очередь А")
+    b = await make_staff(db, "sales", [YANGI], "+77081100032", "Очередь Б")
+    got = []
+    for i in range(4):  # leads from Instagram come with nobody: managers take them in turn
+        lead = await create_lead(db, full_name=f"Инста {i}", phone=None, branch_id=bid if i % 2 else None, source="instagram", owner_id=None, notify=False)
+        got.append(lead.assignee_id)
+    assert all(got) and {a.id, b.id} <= set(got)
+    await db.commit()
+    lid = (await client.post("/api/crm/leads", headers=owner_h, json={"full_name": "Отказник", "phone": "+77017110031", "branch_id": bid})).json()["id"]
+    r = await client.patch(f"/api/crm/leads/{lid}", headers=owner_h, json={"assignee_id": None})
+    assert r.status_code == 400
+    assert (await client.patch(f"/api/crm/leads/{lid}", headers=owner_h, json={"assignee_id": a.id})).json()["assignee_id"] == a.id
+    lost = await db.scalar(select(LeadStage).where(LeadStage.is_lost.is_(True)).order_by(LeadStage.id))
+    url = f"/api/crm/leads/{lid}/stage"
+    assert (await client.post(url, headers=owner_h, json={"stage_id": lost.id})).status_code == 400
+    assert (await client.post(url, headers=owner_h, json={"stage_id": lost.id, "lost_kind": "other", "lost_reason": "так"})).status_code == 400
+    r = await client.post(url, headers=owner_h, json={"stage_id": lost.id, "lost_kind": "competitor"})  # the comment is optional
+    assert r.status_code == 200 and r.json()["lost_kind"] == "competitor" and r.json()["lost_reason"] is None
+    # the leads left without a manager are handed out by the job
+    row = await db.get(Lead, (await client.post("/api/crm/leads", headers=owner_h, json={"full_name": "Ничей", "phone": "+77017110032", "branch_id": bid})).json()["id"])
+    row.assignee_id = None
+    await db.flush()
+    pre = await jobs.assign_leads(db, False)
+    assert pre["leads"] >= 1 and row.assignee_id is None
+    await jobs.assign_leads(db, True)
+    await db.refresh(row)
+    assert row.assignee_id in (a.id, b.id)
+    assert (await jobs.assign_leads(db, False))["leads"] == 0
+
+
+async def test_trial_reminder_three_hours_before(client, db, owner_h):
+    bid = await branch_id(db, YANGI)
+    sales = await make_staff(db, "sales", [YANGI], "+77081100041", "Напоминалка")
+    teacher = await make_staff(db, "teacher", [YANGI], "+77081100042", "Учитель Н")
+    sh = await login(client, sales.phone)
+    lv = await level_id(db, "ELE")
+    g = (await client.post("/api/groups", headers=owner_h, json={"name": "EL-R", "branch_id": bid, "level_id": lv, "teacher_id": teacher.id})).json()
+    room = await db.scalar(select(Room).where(Room.branch_id == bid))
+    ids = []
+    for i, hours in enumerate((6, 2)):
+        lead = (await client.post("/api/crm/leads", headers=sh, json={"full_name": f"Напомнить {i}", "phone": f"+7701711004{i}", "branch_id": bid, "age": 20})).json()
+        lesson = Lesson(branch_id=bid, group_id=g["id"], level_id=lv, teacher_id=teacher.id, room_id=room.id,
+                        starts_at=now() + timedelta(hours=hours, days=i), ends_at=now() + timedelta(hours=hours + 1, days=i))
+        db.add(lesson)
+        await db.flush()
+        assert (await client.post(f"/api/crm/leads/{lead['id']}/trial", headers=sh, json={"lesson_id": lesson.id})).status_code == 200
+        ids.append((lead["id"], lesson))
+    assert await jobs.trial_reminders(db, now()) == 0  # one is 6 hours away, the other a day away
+    ids[0][1].starts_at, ids[0][1].ends_at = now() + timedelta(hours=2, minutes=50), now() + timedelta(hours=3, minutes=30)
+    await db.flush()
+    ids[1][1].starts_at, ids[1][1].ends_at = now() + timedelta(hours=2), now() + timedelta(hours=2, minutes=40)
+    row = await db.get(Lead, ids[1][0])
+    await db.flush()
+    await db.refresh(row)
+    # the first was booked long before, the second less than three hours before its lesson
+    for lid, _ in ids[:1]:
+        for e in await db.scalars(select(LeadEvent).where(LeadEvent.lead_id == lid, LeadEvent.kind == "trial")):
+            e.at = now() - timedelta(hours=5)
+        (await db.get(Lead, lid)).stage_changed_at = now() - timedelta(hours=5)
+    await db.flush()
+    assert await jobs.trial_reminders(db, now()) == 1
+    ev = await db.scalar(select(LeadEvent).where(LeadEvent.lead_id == ids[0][0], LeadEvent.meta["remind"].as_boolean()))
+    assert ev is not None and ev.meta["sent"] is None  # the client's WhatsApp text is off until the school switches it on
+    assert await jobs.trial_reminders(db, now()) == 0

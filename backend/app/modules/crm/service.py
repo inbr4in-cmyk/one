@@ -113,12 +113,46 @@ async def set_branch(db: AsyncSession, lead: Lead, branch_id: int, actor_id: int
     db.add(LeadEvent(lead_id=lead.id, at=now(), kind="note", text=f"Филиал: {b.name}", actor_id=actor_id, meta={"branch_id": branch_id}))
 
 
+SALES_ROLE = "sales"
+
+
+async def sales_managers(db: AsyncSession, branch_id: int | None) -> list[int]:
+    """Working sales managers of the branch; the branch is unknown or has none: those of the whole school."""
+    from app.models.identity import Role
+
+    def q(branch: int | None):
+        x = (select(User.id).join(UserRole, UserRole.user_id == User.id).join(Role, Role.id == UserRole.role_id)
+             .where(Role.code == SALES_ROLE, User.is_active.is_(True), User.archived_at.is_(None)))
+        if branch is not None:
+            x = x.where(User.id.in_(select(UserBranch.user_id).where(UserBranch.branch_id == branch)))
+        return x.distinct().order_by(User.id)
+
+    ids = list(await db.scalars(q(branch_id))) if branch_id is not None else []
+    return ids or list(await db.scalars(q(None)))
+
+
+async def next_manager(db: AsyncSession, branch_id: int | None) -> int | None:
+    """Owner, 11.12.2026: no lead without a responsible person. Managers take new leads in turn."""
+    from app.core.kv import get_kv
+
+    ids = await sales_managers(db, branch_id)
+    if not ids:
+        return None
+    kv, key = get_kv(), f"lead:turn:{branch_id or 0}"
+    n = int(await kv.get(key) or 0)
+    await kv.set(key, str((n + 1) % 1_000_000), 400 * 86400)
+    return ids[n % len(ids)]
+
+
 async def create_lead(db: AsyncSession, *, full_name: str, phone: str | None, branch_id: int | None, source: str,
                       owner_id: int | None, assignee_id: int | None = None, pipeline: str = "main", stage: str = "new",
                       notify: bool = True, contacted_on=None, **extra) -> Lead:
     """contacted_on: the day the person really got in touch, when the card is entered later (it becomes the lead's
     date in the funnel and reports; the history keeps who entered it and when)."""
     st = await stage_by_code(db, pipeline, stage)
+    turn = None
+    if not (assignee_id or owner_id) and not (st.is_won or st.is_lost):
+        assignee_id = turn = await next_manager(db, branch_id)
     lead = Lead(full_name=full_name, phone=phone, branch_id=branch_id, pipeline_id=st.pipeline_id, stage_id=st.id,
                 stage_changed_at=now(), source=source, owner_id=owner_id, assignee_id=assignee_id or owner_id,
                 last_activity_at=now(), **extra)
@@ -129,7 +163,11 @@ async def create_lead(db: AsyncSession, *, full_name: str, phone: str | None, br
         lead.created_at = at_local(contacted_on, local(now()).time().replace(microsecond=0))
         note = f" · дата обращения {contacted_on:%d.%m.%Y}"
     db.add(LeadEvent(lead_id=lead.id, at=now(), kind="created", text=f"Источник: {source}{note}", actor_id=owner_id, meta={}))
-    if notify:
+    if turn:
+        who = await db.get(User, turn)
+        db.add(LeadEvent(lead_id=lead.id, at=now(), kind="note", text=f"Ответственный: {who.full_name} (по очереди)", actor_id=None,
+                         meta={"assignee_id": turn, "turn": True}))
+    if notify or turn:
         targets = [assignee_id] if assignee_id else await crm_people(db, branch_id, "crm")
         for uid in targets:
             if uid and uid != owner_id:

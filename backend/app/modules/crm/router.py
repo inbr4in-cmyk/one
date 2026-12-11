@@ -419,6 +419,8 @@ async def patch_lead(lead_id: int, body: LeadPatch, db: DB, actor: Actor = requi
     if branch := data.pop("branch_id", None):
         actor.ensure_branch("crm", "edit", branch)
         await set_branch(db, lead, branch, actor.id)
+    if "assignee_id" in data and not data["assignee_id"]:
+        raise bad_request("Лид не остаётся без ответственного: выберите другого сотрудника")
     if data.get("assignee_id"):
         who = await db.get(User, data["assignee_id"])
         if who is None or who.kind != UserKind.STAFF or not who.is_active or who.archived_at is not None:
@@ -452,13 +454,10 @@ class StageIn(In):
 
 
 def _lost(kind: str | None, note: str | None) -> tuple[str, str | None]:
-    """A refusal: one reason of the list and the manager's description, both a must (owner, 28.11.2026)."""
-    note = (note or "").strip() or None
-    if kind not in crm_svc.LOST_KINDS:
-        raise bad_request("Выберите причину отказа")
-    if not note:
-        raise bad_request("Напишите описание причины отказа")
-    return kind, note
+    """A refusal: one reason of the list is a must, the manager's comment is up to him (owner, 11.12.2026)."""
+    if kind not in crm_svc.LOST_PICK:
+        raise bad_request("Выберите причину отказа из списка")
+    return kind, (note or "").strip() or None
 
 
 @router.post("/leads/{lead_id}/stage", response_model=LeadCard)

@@ -73,8 +73,8 @@ async def test_dashboard_day_follows_that_days_leads_and_month_counts_events(cli
     await db.commit()
     lost = await crm_svc.stage_by_code(db, "main", "lost")
     contacted = await crm_svc.stage_by_code(db, "main", "contacted")
-    for lid, st, extra in ((ids[0], contacted, {}), (ids[1], lost, {"lost_kind": "other", "lost_reason": "Дорого"}),
-                           (ids[2], lost, {"lost_kind": "other", "lost_reason": "Дорого"})):
+    for lid, st, extra in ((ids[0], contacted, {}), (ids[1], lost, {"lost_kind": "expensive", "lost_reason": "Дорого"}),
+                           (ids[2], lost, {"lost_kind": "expensive", "lost_reason": "Дорого"})):
         r = await client.post(f"/api/crm/leads/{lid}/stage", headers=owner_h, json={"stage_id": st.id, **extra})
         assert r.status_code == 200
     d1 = (await client.get(day, headers=owner_h)).json()["leads"]

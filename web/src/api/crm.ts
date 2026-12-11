@@ -154,8 +154,9 @@ export interface StageAccess {
 }
 
 /** Reasons of a refusal (owner, 28.11.2026); the names are in i18n `crm.lostKind`. */
-export const LOST_KINDS = ['online', 'other_city', 'far', 'other'] as const
-export type LostKind = (typeof LOST_KINDS)[number]
+export const LOST_KINDS = ['far', 'other_city', 'online', 'expensive', 'time', 'competitor', 'not_now', 'no_answer', 'not_client'] as const
+/** `other` is only on refusals entered before 11.12.2026: it is shown, never offered. */
+export type LostKind = (typeof LOST_KINDS)[number] | 'other'
 
 export interface Funnel {
   new: number
@@ -215,7 +216,7 @@ export const crmApi = {
     http.patch<Lead>(`/crm/leads/${id}`, body),
   stage: (id: number, stage_id: number, lost?: { kind: LostKind; note: string } | null, silent = false) =>
     http.post<Lead>(`/crm/leads/${id}/stage`, { stage_id, lost_kind: lost?.kind, lost_reason: lost?.note }, { silent }),
-  lostReason: (id: number, lost_kind: LostKind, lost_reason: string) => http.post<Lead>(`/crm/leads/${id}/lost-reason`, { lost_kind, lost_reason }),
+  lostReason: (id: number, lost_kind: LostKind, lost_reason: string | null) => http.post<Lead>(`/crm/leads/${id}/lost-reason`, { lost_kind, lost_reason }),
   event: (id: number, body: { kind: 'call' | 'note' | 'meeting'; text: string; result?: string | null }) =>
     http.post<LeadEvent>(`/crm/leads/${id}/events`, body),
   trialSlots: (teacher_id: number, branch_id: number, day: string, minutes: number) =>

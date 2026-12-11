@@ -101,6 +101,95 @@ def _day_time(t: datetime) -> bool:
     return 9 <= local(t).hour < 21  # nobody is pinged about idle leads at night
 
 
+async def trial_reminders(db: AsyncSession, t: datetime) -> int:
+    """Owner, 11.12.2026: fewer people must miss the trial. N hours before it the responsible manager is reminded on
+    the screen; the client gets the text in WhatsApp when the school switched that on. Booked later than that: nothing."""
+    from app.models import Branch, Group, User
+    from app.services import crm, meta, wa_bridge
+    from app.services.messaging import render, send_whatsapp_text
+
+    hours = int(await setting(db, "trial_remind_hours") or 0)
+    booked = await crm.stage_by_code(db, "main", "trial_booked")
+    if not hours or booked is None:
+        return 0
+    rows = (await db.execute(select(Lead, Lesson).join(Lesson, Lesson.id == Lead.trial_lesson_id).where(
+        Lead.stage_id == booked.id, Lead.archived_at.is_(None), Lesson.status != LessonStatus.CANCELLED,
+        Lesson.starts_at <= t + timedelta(hours=hours), Lesson.starts_at > t + timedelta(hours=1)))).all()
+    n = 0
+    for lead, lesson in rows:
+        if not await once(f"trial-remind:{lead.id}:{lesson.id}", 2 * DAY):
+            continue
+        at = await db.scalar(select(func.max(LeadEvent.at)).where(LeadEvent.lead_id == lead.id, LeadEvent.kind == "trial"))
+        if max(at or lead.stage_changed_at, lead.stage_changed_at) > lesson.starts_at - timedelta(hours=hours):
+            continue  # booked when less than N hours were left
+        when = local(lesson.starts_at).strftime("%H:%M")
+        group = await db.get(Group, lesson.group_id) if lesson.group_id else None
+        teacher = await db.get(User, lesson.teacher_id) if lesson.teacher_id else None
+        about = ", ".join(x for x in (group.name if group else None, teacher.full_name if teacher else None) if x)
+        for uid in [lead.assignee_id] if lead.assignee_id else await crm_people(db, lead.branch_id, "crm"):
+            await crm.alert(db, uid, "lead", f"Пробный в {when}: {lead.full_name}",
+                            body=f"{about + '. ' if about else ''}Напомните клиенту, чтобы он пришёл", link=f"/crm/leads/{lead.id}")
+        phone = lead.phone or lead.parent_phone
+        sent = None
+        if phone and await setting(db, "trial_remind_client"):
+            branch = await db.get(Branch, lesson.branch_id or lead.branch_id) if (lesson.branch_id or lead.branch_id) else None
+            text = render(str(await setting(db, "trial_remind_text")), {
+                "name": lead.full_name, "time": when, "branch": f"филиал {branch.name}" if branch else "",
+                "address": f", {branch.address}" if branch and branch.address else ""})
+            lines = await wa_bridge.linked_lines()
+            line = branch.id if branch and branch.id in lines else 0 if 0 in lines else None
+            if line is not None:
+                sent = (await wa_bridge.send_text(phone, text, line)).ok
+            elif meta.wa_configured():
+                sent = (await send_whatsapp_text(db, phone, text, template_code="trial_remind", ref=("lead", lead.id))).status == "sent"
+            else:
+                sent = False
+        db.add(LeadEvent(lead_id=lead.id, at=t, kind="trial", actor_id=None, meta={"lesson_id": lesson.id, "remind": True, "sent": sent},
+                         text=f"Напоминание о пробном в {when}" + (": клиенту отправлено в WhatsApp" if sent else
+                                                                    ": клиенту не отправлено, WhatsApp не подключён" if sent is False else "")))
+        n += 1
+    return n
+
+
+async def assign_leads(db: AsyncSession, commit: bool) -> dict:
+    """Open leads with nobody responsible (or with a dismissed employee) go to the sales managers in turn."""
+    from app.models import Branch, User
+    from app.modules.crm.service import sales_managers
+    from app.services import crm
+
+    t = now()
+    gone = select(User.id).where(or_(User.is_active.is_(False), User.archived_at.is_not(None)))
+    leads = list(await db.scalars(select(Lead).join(LeadStage, LeadStage.id == Lead.stage_id).where(
+        Lead.archived_at.is_(None), LeadStage.is_won.is_(False), LeadStage.is_lost.is_(False), LeadStage.code != crm.OLD,
+        or_(Lead.assignee_id.is_(None), Lead.assignee_id.in_(gone))).order_by(Lead.id)))
+    turn: dict[int | None, int] = {}
+    got: dict[int, list[Lead]] = {}
+    skipped = 0
+    for lead in leads:
+        ids = await sales_managers(db, lead.branch_id)
+        if not ids:
+            skipped += 1
+            continue
+        i = turn.get(lead.branch_id, 0)
+        turn[lead.branch_id] = i + 1
+        got.setdefault(ids[i % len(ids)], []).append(lead)
+    names = dict((await db.execute(select(User.id, User.full_name).where(User.id.in_(got)))).all()) if got else {}
+    branches = dict((await db.execute(select(Branch.id, Branch.name))).all())
+    out = {"leads": len(leads), "skipped_no_manager": skipped, "commit": commit,
+           "by_manager": {names[u]: len(x) for u, x in got.items()},
+           "by_branch": {branches.get(b, "без филиала"): n for b, n in turn.items()}}
+    if not commit:
+        return out
+    for uid, mine in got.items():
+        for lead in mine:
+            lead.assignee_id, lead.free_since = uid, None
+            db.add(LeadEvent(lead_id=lead.id, at=t, kind="note", actor_id=None, meta={"assignee_id": uid, "turn": True},
+                             text=f"Ответственный: {names[uid]} (распределение лидов без ответственного)"))
+        await crm.alert(db, uid, "lead", f"Вам переданы лиды: {len(mine)}", body="У них не было ответственного", link="/crm")
+    await db.commit()
+    return out
+
+
 async def lead_control(db: AsyncSession) -> dict:
     """Owner's rules 21.11.2026. (1) The client did not come to the trial: the responsible manager is told at once and
     has the stage's hours to get in touch. (2) A deadline missed on any timed stage: the lead becomes free, every
@@ -166,6 +255,7 @@ async def lead_control(db: AsyncSession) -> dict:
         for lead in leads_:
             await crm.alert(db, uid, "lead_stale", f"Лид остался у вас: {lead.full_name}", body="Его никто не взял. Поработайте с лидом",
                             link=f"/crm/leads/{lead.id}")
+    out["trial_remind"] = await trial_reminders(db, t)
     # (4) Paid an hour ago and still in no group: the branch admin is told on the screen, then once a day for a week.
     from app.services import retention
 
@@ -731,6 +821,8 @@ if __name__ == "__main__":
                                  "group-bonus-fix": lambda db: (lambda gb: gb.run(db, gb.prev_period(), True))(__import__("app.services.group_bonus", fromlist=["run"])),
                                  "group-restore-preview": lambda db: __import__("app.services.group_restore", fromlist=["by_name"]).by_name(db, sys.argv[2], False),
                                  "group-restore-fix": lambda db: __import__("app.services.group_restore", fromlist=["by_name"]).by_name(db, sys.argv[2], True),
+                                 "leads-assign-preview": lambda db: assign_leads(db, False),
+                                 "leads-assign-fix": lambda db: assign_leads(db, True),
                                  "student-accounts-preview": lambda db: __import__("app.services.portal_accounts", fromlist=["grant"]).grant(db, False),
                                  "student-accounts-fix": lambda db: __import__("app.services.portal_accounts", fromlist=["grant"]).grant(db, True),
                                  "norm-pay-preview": lambda db: __import__("app.services.payroll", fromlist=["recalc_norm"]).recalc_norm(db, False),

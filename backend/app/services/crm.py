@@ -27,12 +27,15 @@ def quiet(stage) -> bool:
     return bool(stage is not None and stage.code == OLD)
 
 
-LOST_KINDS = {"online": "Хочет онлайн", "other_city": "Живёт в другом городе", "far": "Живёт в нашем городе, но далеко от нас",
-              "other": "Другое"}
+# Owner, 11.12.2026: the list of reasons. «Другое» is only for refusals entered before that day.
+LOST_KINDS = {"far": "Далеко", "other_city": "Другой город", "online": "Нужен онлайн", "expensive": "Дорого",
+              "time": "Не подходит время", "competitor": "Выбрал конкурента", "not_now": "Не сейчас",
+              "no_answer": "Не отвечает", "not_client": "Не клиент", "other": "Другое"}
+LOST_PICK = tuple(k for k in LOST_KINDS if k != "other")
 
 
 # Not our client: such a refusal does not count against the conversion.
-UNQUALIFIED = {"online", "other_city", "far"}
+UNQUALIFIED = {"online", "other_city", "far", "not_client"}
 
 
 def lost_text(kind: str | None, note: str | None) -> str:

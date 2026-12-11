@@ -89,6 +89,11 @@ DEFAULT_SETTINGS = {
     "lead_stale_hours": 1,
     # A lead with no note and no task for this long: its manager is told to work it (0 = off).
     "lead_idle_hours": 3,
+    # Owner, 11.12.2026: the trial is this many hours away: the manager is reminded (0 = off); the client gets the
+    # text in WhatsApp only when the school switched it on.
+    "trial_remind_hours": 3,
+    "trial_remind_client": False,
+    "trial_remind_text": "Здравствуйте, {name}! Напоминаем: сегодня в {time} пробный урок в One English, {branch}{address}. Ждём вас! Если не получается прийти, напишите нам.",
     # Binotel: internal number or the employee's name in the telephony = the name shown on the site (owner, 30.11.2026)
     "phone_names": "901=Сымбат, 902=Ару, 903=Камила, 906=Аружан, Менеджер=Сымбат, Администратор=Ару",
     # An Instagram comment makes a lead only when it has one of these words (comma-separated; empty = every comment).
