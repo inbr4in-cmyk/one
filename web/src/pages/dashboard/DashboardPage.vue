@@ -7,6 +7,7 @@ import SourceTiles from '@/components/dashboard/SourceTiles.vue'
 import { financeApi, type Dashboard, type DayReport } from '@/api/finance'
 import StatTile from '@/components/dashboard/StatTile.vue'
 import NormTable from '@/components/dashboard/NormTable.vue'
+import PlanTiles from '@/components/dashboard/PlanTiles.vue'
 import { crmApi, type Analytics } from '@/api/crm'
 import { useAuthStore } from '@/stores/auth'
 import { useBranchStore } from '@/stores/branch'
@@ -142,6 +143,8 @@ async function exportExcel() {
     <UiSelect v-else v-model="month" :options="monthOptions" :label="t('nv.dd.byMonth')" />
     <UiButton v-if="auth.can('finance.export')" icon="file" :loading="exporting" @click="exportExcel">{{ t('dash.excel') }}</UiButton>
   </div>
+
+  <PlanTiles />
 
   <UiEmptyState v-if="failed && !data" icon="dash" :title="t('errors.generic')"><UiButton icon="history" @click="load">{{ t('common.retry') }}</UiButton></UiEmptyState>
 

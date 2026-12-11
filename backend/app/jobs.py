@@ -423,6 +423,10 @@ async def minutely(db: AsyncSession) -> dict:
            "overdue_tasks": await overdue_tasks(db), "lead_control": await lead_control(db), "complaints": await complaint_deadlines(db),
            "birthdays": await birthdays(db)}
     await db.commit()
+    if await once("debt-control", 1800):  # twice an hour is enough
+        from app.modules.work import debt
+        out["debt"] = await debt.control(db)
+        await db.commit()
     out["wa_retried"] = await retry_failed(db)
     await db.commit()
     out["calls"] = await binotel_sync(db)
@@ -684,6 +688,8 @@ async def nightly(db: AsyncSession) -> dict:
     out["coins"] = await auto_coins(db)
     from app.services.payroll import accrue_salaries
     out["salaries"] = await accrue_salaries(db)
+    from app.modules import plan
+    out["plan_students"] = await plan.snapshot_students(db)
     from app.modules import library
     out["library"] = await library.sweep(db)
     from app.services import group_bonus

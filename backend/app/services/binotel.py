@@ -102,17 +102,30 @@ def _mmss(sec: int) -> str:
 
 
 async def callback(db: AsyncSession, lead: Lead, at: datetime) -> Task | None:
-    """Owner, 28.11.2026: a missed call → one task «Перезвонить» for every manager who works with leads (of the
-    lead's branch when it has one); whoever calls back closes it. One open task per lead: more missed calls add no more."""
-    if await db.scalar(select(Task.id).where(Task.auto_kind == "callback", Task.link_type == "lead", Task.link_id == lead.id,
-                                             Task.status.in_(crm_svc.OPEN_TASKS), Task.archived_at.is_(None))):
+    """Owner, 28.11.2026: a missed call → a task «Перезвонить»; whoever calls back closes it. One open task per lead
+    and per phone number: more missed calls add a line to it. Owner, 11.12.2026: no doubles — the task goes to the
+    lead's own manager alone (before, every manager of the branch got the same task in his list)."""
+    same = [lead.id]
+    if lead.phone:
+        same = list(await db.scalars(select(Lead.id).where(Lead.phone == lead.phone))) or same
+    old = await db.scalar(select(Task).where(Task.auto_kind == "callback", Task.link_type == "lead", Task.link_id.in_(same),
+                                             Task.status.in_(crm_svc.OPEN_TASKS), Task.archived_at.is_(None)).order_by(Task.id).limit(1))
+    if old is not None:
+        line = f"Ещё один пропущенный звонок {local(at):%d.%m в %H:%M}."
+        if line not in (old.description or ""):
+            old.description = f"{old.description or ''}\n{line}".strip()[:2000]
         return None
-    who = sorted(set(await crm_service.crm_people(db, lead.branch_id, "crm")))
     owners = set(await db.scalars(select(User.id).join(UserRole, UserRole.user_id == User.id).join(Role, Role.id == UserRole.role_id)
                                   .where(Role.code == "owner", User.is_active.is_(True), User.archived_at.is_(None)).order_by(User.id)))
+    mine = await db.get(User, lead.assignee_id) if lead.assignee_id else None
+    if mine is not None and mine.is_active and mine.archived_at is None:
+        who = [mine.id]
+    else:
+        turn = await crm_service.next_manager(db, lead.branch_id)
+        who = [turn] if turn else sorted(set(await crm_service.crm_people(db, lead.branch_id, "crm")))
+        # Owner, 04.12.2026: the administrator is not given the managers' «Перезвонить» (only when there is nobody else)
+        who = [u for u in who if u not in owners] or who
     creator = min(owners) if owners else (who[0] if who else None)
-    # Owner, 04.12.2026: the administrator is not given the managers' «Перезвонить» (only when there is nobody else)
-    who = [u for u in who if u not in owners] or who
     if not who or creator is None:
         return None
     t = Task(title=f"Перезвонить: {lead.full_name}"[:255], description=f"Пропущенный звонок {local(at):%d.%m в %H:%M}, номер {lead.phone}.",

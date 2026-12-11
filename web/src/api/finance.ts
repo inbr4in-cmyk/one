@@ -108,7 +108,24 @@ export interface DayReport {
 
 export interface GoneStudent { id: number; full_name: string; branch_id: number; came: string | null; left: string | null; months: number | null; teachers: string[]; reason: string | null; since?: string | null; until: string | null }
 
+export interface CashBlock {
+  branch_id: number | null; branch: string; opening: number; in: number; refunds: number; out: number; closing: number
+  in_by_method: Record<string, number>; in_by_category: Record<string, number>; out_by_category: Record<string, number>
+}
+export interface Cashflow { date_from: string; date_to: string; branches: CashBlock[]; total: Omit<CashBlock, 'branch_id' | 'branch'> }
+export interface TurnRow { name: string; opening: number; debit: number; credit: number; closing: number; student_id?: number; user_id?: number; branch?: string | null; position?: string | null }
+type TurnTotal = Pick<TurnRow, 'opening' | 'debit' | 'credit' | 'closing'>
+export interface Turnover {
+  period: string; money: TurnRow[]; staff: TurnRow[]; students: TurnRow[]; money_total: TurnTotal; staff_total: TurnTotal; students_total: TurnTotal
+  debtors: number; debt_lessons: number
+}
+type SpanQ = BranchQ & { period: string; date_from?: string | null; date_to?: string | null }
+
 export const financeApi = {
+  cashflow: (p: SpanQ) => http.get<Cashflow>(`/finance/cashflow${qs(p)}`),
+  turnover: (p: BranchQ & { period: string }) => http.get<Turnover>(`/finance/turnover${qs(p)}`),
+  exportCashflow: (p: SpanQ) => download(`/finance/export/cashflow.xlsx${qs(p)}`, `cashflow-${p.period}.xlsx`),
+  exportTurnover: (p: BranchQ & { period: string }) => download(`/finance/export/turnover.xlsx${qs(p)}`, `turnover-${p.period}.xlsx`),
   students: (p: { branch_id?: number | null; status: 'left' | 'frozen' | 'waiting'; day?: string; month?: string }) => http.get<GoneStudent[]>(`/dashboard/students${qs(p)}`),
   day: (p: { branch_id?: number | null; day?: string; month?: string }) => http.get<DayReport>(`/dashboard/day${qs(p)}`, { silent: true }),
   norm: (p: { month: string; branch_id?: number | null }) => http.get<NormTable>(`/dashboard/norm${qs(p)}`, { silent: true }),

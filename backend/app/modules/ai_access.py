@@ -36,8 +36,8 @@ PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 # What the assistant may read: the first part of the path after /api.
 SECTIONS = {
     "about", "ads", "audit", "books", "branches", "checkins", "coins", "complaints", "crm", "daily-report",
-    "daily-reports", "dashboard", "expense-categories", "expenses", "finance", "forms", "form-responses", "groups",
-    "homework", "lesson-surveys", "lessons", "levels", "news", "packages", "payments", "payroll", "profiles", "rates",
+    "daily-reports", "dashboard", "debtors", "expense-categories", "expenses", "finance", "forms", "form-responses", "groups",
+    "homework", "lesson-surveys", "lessons", "levels", "news", "packages", "payments", "payroll", "plans", "profiles", "rates",
     "reports", "roles", "search", "shop", "staff", "staff-directory", "students", "tasks", "test-sessions", "training",
 }
 # Never: files and pictures, Excel, QR codes, videos of answers, and anything that is not plain data.

@@ -7,6 +7,7 @@ import SourceTiles from '@/components/dashboard/SourceTiles.vue'
 import StatTile from '@/components/dashboard/StatTile.vue'
 import ExpenseDrawer from '@/components/ops/ExpenseDrawer.vue'
 import { financeApi, type Expense, type ExpenseCategory, type Pnl } from '@/api/finance'
+import FinStatements from '@/components/finance/FinStatements.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useBranchStore } from '@/stores/branch'
 import { useRefsStore } from '@/stores/refs'
@@ -23,7 +24,7 @@ const refs = useRefsStore()
 const toast = useToastStore()
 const loc = computed(() => locale.value as Locale)
 
-type Tab = 'pnl' | 'expenses'
+type Tab = 'pnl' | 'cashflow' | 'turnover' | 'expenses'
 const tab = keptRef<Tab>('finance.tab', () => 'pnl')
 const period = keptRef('finance.period', () => periodOf())
 const pnl = ref<Pnl | null>(null)
@@ -39,7 +40,7 @@ const archiving = ref<Expense | null>(null)
 const busy = ref(false)
 const exporting = ref<'payments' | 'pnl' | null>(null)
 
-const tabs = computed(() => [{ value: 'pnl' as const, label: t('fin.tab.pnl') }, { value: 'expenses' as const, label: t('fin.tab.expenses'), count: total.value || undefined }])
+const tabs = computed(() => [{ value: 'pnl' as const, label: t('fin.tab.pnl') }, { value: 'cashflow' as const, label: t('nv.fs.cashflow') }, { value: 'turnover' as const, label: t('nv.fs.turnover') }, { value: 'expenses' as const, label: t('fin.tab.expenses'), count: total.value || undefined }])
 const catName = (id: number) => categories.value.find((c) => c.id === id)?.name ?? `#${id}`
 const catOptions = computed(() => [{ value: 0, label: t('fin.allCategories') }, ...categories.value.map((c) => ({ value: c.id, label: c.name }))])
 /** Any range of days instead of the month: filled dates win over the month stepper. */
@@ -225,6 +226,8 @@ async function exportFile(kind: 'payments' | 'pnl') {
       <p v-else class="muted m0">{{ t('fin.noExpenses') }}</p>
     </UiCard>
   </template>
+
+  <FinStatements v-else-if="tab === 'cashflow' || tab === 'turnover'" :kind="tab" :period="period" :branch-id="branch.filterId" :date-from="dates.date_from" :date-to="dates.date_to" />
 
   <template v-else>
     <div class="toolbar">

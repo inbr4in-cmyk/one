@@ -91,6 +91,8 @@ DEFAULT_SETTINGS = {
     "lead_idle_hours": 3,
     # Owner, 11.12.2026: the trial is this many hours away: the manager is reminded (0 = off); the client gets the
     # text in WhatsApp only when the school switched it on.
+    # Owner, 11.12.2026: a student in debt for this many days gets a task for the branch admin (-1 = off).
+    "debt_task_days": 3,
     "trial_remind_hours": 3,
     "trial_remind_client": False,
     "trial_remind_text": "Здравствуйте, {name}! Напоминаем: сегодня в {time} пробный урок в One English, {branch}{address}. Ждём вас! Если не получается прийти, напишите нам.",

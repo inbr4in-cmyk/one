@@ -27,6 +27,7 @@ export interface Task {
   kind?: TaskKind
   support?: SupportInfo | null
   trial?: TrialInfo | null
+  debt?: DebtInfo | null
 }
 
 /** A support-lesson request: the teacher asks, the branch admin sets the lesson, the teacher reports */
@@ -53,7 +54,14 @@ export interface TrialInfo {
 }
 
 /** What a task is about: the list is filtered by it */
-export type TaskKind = 'leave' | 'absence' | 'support' | 'trial' | 'other'
+export type TaskKind = 'leave' | 'absence' | 'support' | 'trial' | 'debt' | 'other'
+export type DebtResult = 'promised' | 'no_answer' | 'refused'
+export interface DebtInfo { student_id: number | null; student: string | null; lessons: number; since: string | null; last_payment_at: string | null; result: DebtResult | null; promise_date: string | null; tries: number }
+export interface DebtorRow {
+  student_id: number; name: string; phone: string | null; branch_id: number; branch: string | null; lessons: number; since: string | null; days: number | null
+  last_payment_at: string | null; task_id: number | null; result: DebtResult | null; promise_date: string | null; tries: number
+}
+export interface Debtors { items: DebtorRow[]; count: number; lessons: number; branches: { branch_id: number; branch: string | null; count: number; lessons: number }[] }
 
 export interface TaskIn {
   title: string
@@ -95,6 +103,10 @@ export const supportApi = {
   report: (id: number, body: { topic: string; text: string; lesson_id?: number }) => http.post<Task>(`/tasks/${id}/support/report`, body, { silent: true }),
 }
 
+export const debtApi = {
+  result: (id: number, body: { result: DebtResult; promise_date: string | null; text: string | null }) => http.post<Task>(`/tasks/${id}/debt-result`, body, { silent: true }),
+  list: (branch_id: number | null) => http.get<Debtors>(`/debtors${branch_id ? `?branch_id=${branch_id}` : ''}`),
+}
 export const trialLevelApi = {
   send: (id: number, body: { level_id: number | null; text: string }) => http.post<Task>(`/tasks/${id}/trial-level`, body, { silent: true }),
 }

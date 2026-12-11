@@ -6,6 +6,7 @@ import { UiAvatar, UiButton, UiCard, UiChip, UiEmptyState, UiIcon, UiPrompt, UiS
 import TaskDrawer from '@/components/ops/TaskDrawer.vue'
 import SupportCard from '@/components/ops/SupportCard.vue'
 import TrialLevelCard from '@/components/ops/TrialLevelCard.vue'
+import DebtCard from '@/components/ops/DebtCard.vue'
 import { linkRoute, nextStatuses, STATUS_TONE } from '@/components/ops/taskMeta'
 import { tasksApi, type Task, type TaskComment, type TaskStatus } from '@/api/tasks'
 import { ApiError } from '@/api/http'
@@ -42,7 +43,7 @@ const me = computed(() => auth.user?.id ?? 0)
 const isAuthor = computed(() => task.value?.creator_id === me.value || (auth.can('tasks.create', 'branch') && !!task.value))
 const moves = computed(() => {
   const x = task.value
-  if (!x || x.support) return []
+  if (!x || x.support || x.debt) return []
   if (x.trial) return x.trial.stage === 'admin' && !['done', 'cancelled'].includes(x.status) && (x.assignees.some((a) => a.id === me.value) || isAuthor.value) ? (['done'] as TaskStatus[]) : []
   return nextStatuses(x, me.value, isAuthor.value)
 })
@@ -124,7 +125,7 @@ const due = (x: Task) => (x.due_at ? `${dayLabel(x.due_at, loc.value, { weekday:
         </p>
       </div>
       <span class="sp" />
-      <UiButton v-if="task.creator_id === me && !task.support && !task.trial" icon="edit" @click="editOpen = true">{{ t('common.edit') }}</UiButton>
+      <UiButton v-if="task.creator_id === me && !task.support && !task.trial && !task.debt" icon="edit" @click="editOpen = true">{{ t('common.edit') }}</UiButton>
       <UiButton v-if="auth.can('tasks.create') && task.creator_id === me" variant="ghost" icon="archive" :aria-label="t('tasks.archive')" :title="t('tasks.archive')" @click="archiveOpen = true" />
     </div>
 
@@ -132,6 +133,7 @@ const due = (x: Task) => (x.due_at ? `${dayLabel(x.due_at, loc.value, { weekday:
       <div class="grid" style="align-content: start; grid-template-columns: minmax(0, 1fr)">
         <SupportCard v-if="task.support" :task="task" @changed="supportChanged" />
         <TrialLevelCard v-if="task.trial" :task="task" @changed="supportChanged" />
+        <DebtCard v-if="task.debt" :task="task" @changed="supportChanged" />
         <UiCard :title="task.support ? t('nv.sup.reason') : t('tasks.description')">
           <p v-if="task.description" class="m0 pre">{{ task.description }}</p>
           <p v-else class="muted m0">{{ t('tasks.noDescription') }}</p>
