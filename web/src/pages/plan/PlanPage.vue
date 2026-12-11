@@ -3,6 +3,8 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiCard, UiEmptyState, UiInput, UiModal, UiSelect, UiSkeleton, UiTabs } from '@/components/ui'
 import { PLAN_METRICS, planApi, type PlanImport, type PlanMetric, type PlanMonthly, type PlanNorm, type PlanWeek, type PlanWeeks } from '@/api/plan'
+import NormTable from '@/components/dashboard/NormTable.vue'
+import { useAuthStore } from '@/stores/auth'
 import { useBranchStore } from '@/stores/branch'
 import { useToastStore } from '@/stores/toast'
 import type { Locale } from '@/i18n'
@@ -16,7 +18,10 @@ const loc = computed(() => locale.value as Locale)
 const branch = useBranchStore()
 const toast = useToastStore()
 const now = schoolNow()
-const tab = keptRef<'weeks' | 'months' | 'students'>('plan.tab', () => 'weeks')
+const tab = keptRef<'weeks' | 'months' | 'students' | 'norm'>('plan.tab', () => 'weeks')
+/** «Норма 3 в день» lives here, not on the dashboard (owner, 11.12.2026); only who sees the dashboard gets the tab */
+const auth = useAuthStore()
+const normMonth = ref(isoDate(now).slice(0, 7))
 const f = reactive({ from: isoDate(new Date(now.getFullYear(), now.getMonth(), 1)), to: isoDate(new Date(now.getFullYear(), now.getMonth() + 1, 0)) })
 const data = ref<PlanWeeks | null>(null)
 const monthly = ref<PlanMonthly | null>(null)
@@ -26,6 +31,7 @@ const loading = ref(true)
 let seq = 0
 
 async function load() {
+  if (tab.value === 'norm') return
   const my = ++seq
   loading.value = true
   const q = { branch_id: branch.filterId, date_from: f.from, date_to: f.to }
@@ -60,6 +66,7 @@ onMounted(async () => {
 const tabs = computed(() => [
   { value: 'weeks' as const, label: t('nv.splan.weeks') }, { value: 'months' as const, label: t('nv.splan.months') },
   { value: 'students' as const, label: t('nv.splan.students') },
+  ...(auth.can('dashboard.view') ? [{ value: 'norm' as const, label: t('nv.norm.title') }] : []),
 ])
 const canEdit = computed(() => !!data.value?.can_edit || !!whole.value?.can_edit || canEditKept.value)
 const canEditKept = ref(false)
@@ -215,7 +222,10 @@ const chart = computed(() => {
     </template>
   </div>
   <UiTabs v-model="tab" :items="tabs" :label="t('nav.plan')" />
-  <div v-if="tab !== 'students'" class="toolbar">
+  <div v-if="tab === 'norm'" class="toolbar">
+    <input v-model="normMonth" type="month" class="inp tb-date" :max="isoDate(now).slice(0, 7)" :aria-label="t('nv.splan.month')" data-testid="plan-norm-month" />
+  </div>
+  <div v-else-if="tab !== 'students'" class="toolbar">
     <UiInput v-model="f.from" type="date" :max="tab === 'weeks' ? f.to : undefined" class="tb-date" :aria-label="t('payments.from')" />
     <template v-if="tab === 'weeks'">
       <span class="muted">—</span>
@@ -223,7 +233,8 @@ const chart = computed(() => {
     </template>
   </div>
 
-  <UiCard v-if="tab === 'weeks'" flush>
+  <NormTable v-if="tab === 'norm'" :month="normMonth" :branch-id="branch.filterId" />
+  <UiCard v-else-if="tab === 'weeks'" flush>
     <div v-if="!data" class="card-pad"><UiSkeleton :lines="6" /></div>
     <UiEmptyState v-else-if="!data.weeks.length" icon="kpi" :title="t('nv.rep.empty')" />
     <div v-else class="scroll-x">
