@@ -339,9 +339,8 @@ async def _state(db: DB, ts: TestSession, s: Student) -> dict:
                       "max_score": None, "duration_sec": a.duration_sec}
     if a.finished_at:
         out["attempt"]["max_score"] = sum(q.points for q in await _questions(db, t.id))
-    if t.parts:
-        out["stage"] = engine.stage_state(a, t, qs) if ts.status == "running" else None
-    elif a.status == "in_progress" and ts.status == "running" and a.position < len(order):
+    out["stage"] = engine.stage_state(a, t, qs, ts.ends_at) if ts.status == "running" else None
+    if not t.parts and a.status == "in_progress" and ts.status == "running" and a.position < len(order):
         q = await db.get(Question, order[a.position])
         out["question"] = {"id": q.id, "kind": q.kind, "text": q.text, "options": q.options or []}
     return out
@@ -471,22 +470,25 @@ async def leave(session_id: int, body: WhoIn, db: DB, actor: CurrentActor) -> di
 class SaveIn(In):
     student_id: int = Field(ge=1)
     part_id: str = Field(min_length=1, max_length=16)
-    answers: dict[str, list[int] | str | None] = Field(default={}, max_length=100)
+    answers: dict[str, list[int] | str | None] = Field(default={}, max_length=300)
     final: bool = False
+    goto: int | None = Field(None, ge=0, le=200)
+    finish: bool = False
 
 
-async def _save(db: DB, ts: TestSession, s: Student, part_id: str, answers: dict, final: bool) -> None:
-    """A staged test: the answers of the current stage. `final` closes the stage for good and opens the next."""
+async def _save(db: DB, ts: TestSession, s: Student, part_id: str, answers: dict, final: bool, goto: int | None = None,
+                finish: bool = False) -> None:
+    """The answers of one stage (a test without stages is one stage «all»); `goto` opens another stage, `finish` ends the test."""
     a = await db.scalar(select(Attempt).where(Attempt.session_id == ts.id, Attempt.student_id == s.id).with_for_update())
     t = await db.get(Test, ts.test_id)
-    if a is not None and ts.status == "running" and t.parts:
-        await engine.save(db, a, t, await _questions(db, t.id), part_id, answers, final, now())
+    if a is not None and ts.status == "running":
+        await engine.save(db, a, t, await _questions(db, t.id), part_id, answers, final, now(), goto, finish)
 
 
 @router.post("/portal/tests/{session_id}/save")
 async def save_stage(session_id: int, body: SaveIn, db: DB, actor: CurrentActor) -> dict:
     ts, s = await _mine(db, actor, session_id, body.student_id, lock=True)
-    await _save(db, ts, s, body.part_id, body.answers, body.final)
+    await _save(db, ts, s, body.part_id, body.answers, body.final, body.goto, body.finish)
     await db.commit()
     return await _state(db, ts, s)
 
@@ -616,14 +618,16 @@ async def open_answer(token: str, body: OpenAnswer, db: DB) -> dict:
 
 class OpenSave(OpenWho):
     part_id: str = Field(min_length=1, max_length=16)
-    answers: dict[str, list[int] | str | None] = Field(default={}, max_length=100)
+    answers: dict[str, list[int] | str | None] = Field(default={}, max_length=300)
     final: bool = False
+    goto: int | None = Field(None, ge=0, le=200)
+    finish: bool = False
 
 
 @router.post("/public/group-tests/{token}/save")
 async def open_save(token: str, body: OpenSave, db: DB) -> dict:
     ts, s = await _keyed(db, token, body.student_id, body.key)
-    await _save(db, ts, s, body.part_id, body.answers, body.final)
+    await _save(db, ts, s, body.part_id, body.answers, body.final, body.goto, body.finish)
     await db.commit()
     return await _state(db, ts, s)
 
@@ -695,14 +699,16 @@ async def trial_state(attempt_id: int, db: DB, actor: Actor = require("tests", "
 
 class TrialSaveIn(In):
     part_id: str = Field(min_length=1, max_length=16)
-    answers: dict[str, list[int] | str | None] = Field(default={}, max_length=100)
+    answers: dict[str, list[int] | str | None] = Field(default={}, max_length=300)
     final: bool = False
+    goto: int | None = Field(None, ge=0, le=200)
+    finish: bool = False
 
 
 @router.post("/test-trials/{attempt_id}/save")
 async def trial_save(attempt_id: int, body: TrialSaveIn, db: DB, actor: Actor = require("tests", "review")) -> dict:
     a, t, qs = await _trial(db, actor, attempt_id)
-    await engine.save(db, a, t, qs, body.part_id, body.answers, body.final, now())
+    await engine.save(db, a, t, qs, body.part_id, body.answers, body.final, now(), body.goto, body.finish)
     await db.commit()
     return _trial_state(a, t, qs)
 

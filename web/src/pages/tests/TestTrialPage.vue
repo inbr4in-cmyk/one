@@ -17,7 +17,7 @@ const api: RunnerApi = {
     attemptId = s.id
     return s
   },
-  save: (part_id, answers, final) => trialApi.save(attemptId, { part_id, answers, final }),
+  save: (part_id, answers, step) => trialApi.save(attemptId, { part_id, answers, ...step }),
   video: (qid, file) => trialApi.video(attemptId, qid, file),
   leave: () => trialApi.leave(attemptId),
   restore: () => trialApi.restore(attemptId),

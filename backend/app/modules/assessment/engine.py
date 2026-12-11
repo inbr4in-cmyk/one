@@ -1,6 +1,7 @@
 """Taking a test online: what is shared by a group's test at a lesson (sessions.py) and by staff trying a test
-themselves (trial.py). A staged test (Test.parts) goes stage by stage, each with its own time, the same order for
-everyone; a finished stage cannot be opened again. Correct answers never leave the server."""
+themselves (trial.py). One clock for the whole test (owner, 11.12.2026): the person opens the tasks in any order, goes
+back, leaves a question for later and ends the test himself; when the time is out the test closes with what is saved.
+A test without stages is one stage with every question. Correct answers never leave the server."""
 
 import os
 from datetime import datetime, timedelta
@@ -47,22 +48,35 @@ def total_minutes(t: Test) -> int:
     return sum(int(p["minutes"]) for p in stages(t))
 
 
-def _end(a: Attempt, part: dict) -> datetime:
-    return a.part_started_at + timedelta(minutes=int(part["minutes"]))
+def plan(t: Test) -> list[dict]:
+    return t.parts or [{"id": "all", "section": None, "title": None, "minutes": None}]
+
+
+def deadline(a: Attempt, t: Test) -> datetime | None:
+    """A staged test: the person's own clock, the sum of the stages' minutes from his start (moved on by a restore)."""
+    if not t.parts or a.part_started_at is None:
+        return None
+    return a.part_started_at + timedelta(minutes=total_minutes(t))
+
+
+def _idx(a: Attempt, t: Test) -> int:
+    return min(max(a.position, 0), len(t.parts) - 1) if t.parts else 0
+
+
+def _of(a: Attempt, t: Test, qs: list[Question], part_id: str) -> list[Question]:
+    if t.parts:
+        return [q for q in qs if q.part == part_id]
+    by = {q.id: q for q in qs}
+    return [by[i] for i in (a.q_order or [q.id for q in qs]) if i in by] if part_id == "all" else []
 
 
 async def lapse(db: DB, a: Attempt, t: Test, qs: list[Question], at: datetime) -> None:
-    """Stages whose time has run out are left behind, with whatever was saved in them."""
-    ps = stages(t)
-    if not ps or a.status != "in_progress" or a.finished_at or a.part_started_at is None:
+    """The time of the whole test is out: it closes with whatever was saved."""
+    end = deadline(a, t)
+    if end is None or a.status != "in_progress" or a.finished_at:
         return
-    last = at
-    while a.position < len(ps):
-        end = _end(a, ps[a.position])
-        if at < end + GRACE:
-            return
-        a.position, a.part_started_at, last = a.position + 1, end, end
-    await close(db, a, t, qs, last)
+    if at >= end + GRACE:
+        await close(db, a, t, qs, end)
 
 
 def _clean(q: Question, v):
@@ -77,15 +91,16 @@ def _clean(q: Question, v):
     return None
 
 
-async def save(db: DB, a: Attempt, t: Test, qs: list[Question], part_id: str, answers: dict, final: bool, at: datetime) -> None:
-    """Answers of the current stage. `final` closes the stage and opens the next one."""
+async def save(db: DB, a: Attempt, t: Test, qs: list[Question], part_id: str, answers: dict, final: bool, at: datetime,
+               goto: int | None = None, finish: bool = False) -> None:
+    """Answers of one stage (an empty answer takes the saved one away). `goto` opens another stage, `finish` ends the
+    test. `final` is what a page loaded before 11.12.2026 sends at the end of a stage: the next stage, or the end."""
     await lapse(db, a, t, qs, at)
-    ps = stages(t)
-    if a.status != "in_progress" or a.finished_at or a.position >= len(ps) or ps[a.position]["id"] != part_id:
+    if a.status != "in_progress" or a.finished_at:
         return
     merged = dict(a.answers or {})
-    for q in qs:
-        if q.part != part_id or q.kind == "video" or str(q.id) not in answers:
+    for q in _of(a, t, qs, part_id):
+        if q.kind == "video" or str(q.id) not in answers:
             continue
         v = _clean(q, answers[str(q.id)])
         if v is None:
@@ -93,10 +108,13 @@ async def save(db: DB, a: Attempt, t: Test, qs: list[Question], part_id: str, an
         else:
             merged[str(q.id)] = v
     a.answers = merged
-    if final:
-        a.position, a.part_started_at = a.position + 1, at
-        if a.position >= len(ps):
-            await close(db, a, t, qs, at)
+    if final and not finish and goto is None and t.parts and t.parts[_idx(a, t)]["id"] == part_id:
+        goto = _idx(a, t) + 1
+        finish = goto >= len(t.parts)
+    if finish:
+        await close(db, a, t, qs, at)
+    elif goto is not None and t.parts and 0 <= goto < len(t.parts):
+        a.position = goto
 
 
 def video_path(attempt_id: int, question_id: int, ext: str) -> str:
@@ -108,9 +126,8 @@ def video_path(attempt_id: int, question_id: int, ext: str) -> str:
 async def save_video(db: DB, a: Attempt, t: Test, qs: list[Question], question_id: int, content_type: str, data: bytes, at: datetime) -> None:
     """A speaking answer recorded by the camera; kept on the server, seen only by who checks the test."""
     await lapse(db, a, t, qs, at)
-    ps = stages(t)
     q = next((x for x in qs if x.id == question_id), None)
-    if a.status != "in_progress" or a.finished_at or a.position >= len(ps) or q is None or q.kind != "video" or q.part != ps[a.position]["id"]:
+    if a.status != "in_progress" or a.finished_at or q is None or q.kind != "video":
         raise bad_request("Этот вопрос уже закрыт")
     ext = VIDEO_TYPES.get((content_type or "").split(";")[0].strip())
     ok = data[:4] == b"\x1a\x45\xdf\xa3" if ext == ".webm" else data[4:8] == b"ftyp" if ext == ".mp4" else False
@@ -124,25 +141,32 @@ async def save_video(db: DB, a: Attempt, t: Test, qs: list[Question], question_i
 
 
 def restore(a: Attempt, at: datetime) -> None:
-    """«Восстановить»: the person goes on where he stopped; the stage's clock did not run while he was out."""
+    """«Восстановить»: the person goes on where he stopped; his clock did not run while he was out."""
     if a.voided_at and a.part_started_at:
         a.part_started_at += at - a.voided_at
     a.status, a.voided_at, a.restores = "in_progress", None, a.restores + 1
 
 
-def stage_state(a: Attempt, t: Test, qs: list[Question]) -> dict | None:
-    """The current stage as the person sees it: its questions (no keys), the time it ends, what is already typed."""
-    ps = stages(t)
-    if a.status != "in_progress" or a.finished_at or a.position >= len(ps):
+def stage_state(a: Attempt, t: Test, qs: list[Question], cap: datetime | None = None) -> dict | None:
+    """The open stage as the person sees it: its questions (no keys), what is already typed, when the whole test ends
+    (`cap` is the end of the group's test) and the list of all stages with how much is answered in each."""
+    if a.status != "in_progress" or a.finished_at:
         return None
-    p = ps[a.position]
-    mine = [q for q in qs if q.part == p["id"]]
-    draft = {str(q.id): (a.answers or {}).get(str(q.id)) for q in mine if str(q.id) in (a.answers or {})}
-    return {"id": p["id"], "section": p.get("section"), "title": p.get("title"), "hint": p.get("hint"), "minutes": p["minutes"],
+    ps, i, ans = plan(t), _idx(a, t), a.answers or {}
+    p = ps[i]
+    mine = _of(a, t, qs, p["id"])
+    nav = []
+    for k, x in enumerate(ps):
+        m = mine if k == i else _of(a, t, qs, x["id"])
+        nav.append({"index": k, "section": x.get("section"), "title": x.get("title"), "count": len(m), "done": sum(1 for q in m if str(q.id) in ans)})
+    end = deadline(a, t)
+    if cap is not None and (end is None or cap < end):
+        end = cap
+    return {"id": p["id"], "section": p.get("section"), "title": p.get("title"), "hint": p.get("hint"), "minutes": p.get("minutes"),
             "text_title": p.get("text_title"), "text": p.get("text"), "audio": p.get("audio"), "words": p.get("words"),
-            "seconds": p.get("seconds"), "index": a.position, "total": len(ps), "ends_at": _end(a, p),
+            "seconds": p.get("seconds"), "index": i, "total": len(ps), "ends_at": end, "nav": nav,
             "questions": [{"id": q.id, "kind": q.kind, "text": q.text, "options": q.options or [], "points": q.points} for q in mine],
-            "draft": draft}
+            "draft": {str(q.id): ans[str(q.id)] for q in mine if str(q.id) in ans}}
 
 
 def outline(t: Test, qs: list[Question]) -> dict:

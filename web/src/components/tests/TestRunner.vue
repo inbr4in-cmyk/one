@@ -3,21 +3,21 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiIcon, UiInput, UiSkeleton, UiTextarea } from '@/components/ui'
 import OnceAudio from '@/components/tests/OnceAudio.vue'
-import type { MyTestState, StageAnswers, TestOutline } from '@/api/assessment'
+import type { MyTestState, StageAnswers, TestOutline, TestStep } from '@/api/assessment'
 import { nowMs } from '@/utils/clock'
 import { apiErr } from '@/utils/err'
 
 /**
- * Taking a test online. A plain test goes one question at a time; a staged test goes stage by stage, every stage one
- * page with its own time, the same order for everyone. There is no way back, the clock and the keys live on the
- * server. Leaving the page (another tab, minimised window) annuls the attempt until it is restored. Text cannot be
+ * Taking a test online: one question on the screen, one clock for the whole test (owner, 11.12.2026). The person opens
+ * the tasks and questions in any order, goes back, leaves a question for later and ends the test himself; the clock
+ * and the keys live on the server. Leaving the page (another tab, minimised window) annuls the attempt until it is restored. Text cannot be
  * copied. Speaking answers are recorded by the camera and kept on the server.
  */
 export interface RunnerApi {
   state: () => Promise<MyTestState | null>
   begin: () => Promise<MyTestState>
   answer?: (questionId: number, answer: number[] | string) => Promise<MyTestState>
-  save: (partId: string, answers: StageAnswers, final: boolean) => Promise<MyTestState>
+  save: (partId: string, answers: StageAnswers, step: TestStep) => Promise<MyTestState>
   video: (questionId: number, file: Blob) => Promise<MyTestState>
   leave: () => Promise<MyTestState>
   /** Only in the staff's trial run: with students the teacher restores */
@@ -54,30 +54,27 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, 
 const until = (iso: string | null | undefined) => (iso ? Math.max(0, Math.ceil((new Date(iso).getTime() - tick.value) / 1000)) : null)
 const leftS = computed(() => until(stage.value ? stage.value.ends_at : st.value?.ends_at))
 const leftLabel = computed(() => (leftS.value === null ? '' : mmss(leftS.value)))
-const pct = computed(() => (a.value?.total ? Math.round((a.value.position / a.value.total) * 100) : 0))
 const dur = computed(() => {
   const d = a.value?.duration_sec
   return d == null ? '—' : t('nv.gt.min', { m: Math.floor(d / 60), s: d % 60 })
 })
 
 /* ---------- answers ---------- */
-const picked = ref<number[]>([])
-const text = ref('')
 const ans = reactive<Record<string, number[] | string>>({})
+const seen = reactive<Record<number, true>>({})
+const confirm = ref(false)
 let dirty = false
 let stageId = ''
 function take(s: MyTestState | null) {
   if (!s) return
-  if (s.question?.id !== st.value?.question?.id) {
-    picked.value = []
-    text.value = ''
-  }
   const sg = s.stage ?? null
   if (sg && sg.id !== stageId) {
     Object.keys(ans).forEach((k) => delete ans[k])
     for (const [k, v] of Object.entries(sg.draft)) if (typeof v === 'string' || Array.isArray(v)) ans[k] = v
     dirty = false
     qi.value = 0
+    confirm.value = false
+    if (sg.questions[0]) seen[sg.questions[0].id] = true
     window.scrollTo({ top: 0 })
   }
   stageId = sg?.id ?? ''
@@ -103,20 +100,6 @@ async function run<T>(fn: () => Promise<T>): Promise<T | undefined> {
   }
 }
 const begin = () => run(async () => take(await props.api.begin()))
-function pick(i: number) {
-  if (!q.value) return
-  error.value = null
-  picked.value = q.value.kind === 'multi' ? (picked.value.includes(i) ? picked.value.filter((x) => x !== i) : [...picked.value, i]) : [i]
-}
-async function next() {
-  if (!q.value || busy.value || !props.api.answer) return
-  const answer = q.value.kind === 'text' ? text.value.trim() : picked.value
-  if (!answer.length) return (error.value = t('nv.gt.pickAnswer'))
-  const id = q.value.id
-  if ((await run(async () => take(await props.api.answer!(id, answer)))) === undefined) await load()
-  window.scrollTo({ top: 0 })
-}
-
 /* ---------- a stage ---------- */
 const isPicked = (id: number, i: number) => Array.isArray(ans[id]) && (ans[id] as number[]).includes(i)
 function choose(id: number, kind: string, i: number) {
@@ -129,38 +112,78 @@ function type(id: number, v: string) {
   ans[id] = v
   dirty = true
 }
-/* one question on the screen (owner picked this design, 27.11.2026); inside a stage the dots lead back to any question */
+/* one question on the screen (owner picked this design, 27.11.2026); the numbers lead to any question, the row above to any task */
 const qi = ref(0)
 const cur = computed(() => stage.value?.questions[qi.value] ?? null)
 const lastQ = computed(() => !stage.value || qi.value >= stage.value.questions.length - 1)
+const lastStage = computed(() => !stage.value || stage.value.index + 1 >= stage.value.total)
 const answered = (id: number) => (Array.isArray(ans[id]) ? (ans[id] as number[]).length > 0 : typeof ans[id] === 'string' && (ans[id] as string).trim().length > 0)
 const letter = (i: number) => String.fromCharCode(65 + i)
+const locked = computed(() => busy.value || recording.value || uploading.value)
 function go(i: number) {
   qi.value = i
   error.value = null
-  saveStage(false)
+  confirm.value = false
+  const x = stage.value?.questions[i]
+  if (x) seen[x.id] = true
+  saveStage()
+}
+const payload = (): StageAnswers => Object.fromEntries((stage.value?.questions ?? []).filter((x) => x.kind !== 'video').map((x) => [String(x.id), ans[x.id] ?? null]))
+/** quiet saving while the person works */
+function saveStage() {
+  const sg = stage.value
+  if (!sg || busy.value || !dirty) return
+  dirty = false
+  props.api.save(sg.id, payload(), {}).catch(() => (dirty = true))
+}
+async function step(s: TestStep) {
+  const sg = stage.value
+  if (!sg) return
+  dirty = false
+  if ((await run(async () => take(await props.api.save(sg.id, payload(), s)))) === undefined) dirty = true
+}
+async function jump(k: number) {
+  if (!stage.value || locked.value || k === stage.value.index) return
+  confirm.value = false
+  await step({ goto: k })
+}
+async function prevQ() {
+  if (qi.value > 0) return go(qi.value - 1)
+  if (stage.value && stage.value.index > 0) await jump(stage.value.index - 1)
 }
 async function nextQ() {
   if (!lastQ.value) return go(qi.value + 1)
-  await saveStage(true)
+  if (!lastStage.value) return jump(stage.value!.index + 1)
+  await askFinish()
 }
-const headLabel = computed(() => (view.value === 'stage' && stage.value ? `${stage.value.section} · ${t('nv.gt.stageShort', { n: stage.value.index + 1, total: stage.value.total })}` : ''))
-const barPct = computed(() => {
-  if (view.value === 'stage' && stage.value) return Math.round(((stage.value.index + (qi.value + 1) / Math.max(1, stage.value.questions.length)) / stage.value.total) * 100)
-  return view.value === 'test' ? pct.value : view.value === 'done' ? 100 : 0
-})
-const payload = (): StageAnswers => Object.fromEntries((stage.value?.questions ?? []).filter((x) => x.kind !== 'video').map((x) => [String(x.id), ans[x.id] ?? null]))
-async function saveStage(final: boolean) {
+async function askFinish() {
+  if (locked.value) return
+  await step({})
+  confirm.value = true
+}
+async function finish() {
+  await step({ finish: true })
+  confirm.value = false
+}
+const doneHere = computed(() => (stage.value?.questions ?? []).filter((x) => (x.kind === 'video' ? !!stage.value?.draft[String(x.id)] : answered(x.id))).length)
+const navRows = computed(() => (stage.value?.nav ?? []).map((n) => ({ ...n, done: n.index === stage.value!.index ? doneHere.value : n.done })))
+/** what is still without an answer: question numbers in a plain test, tasks in a staged one */
+const missingList = computed(() => {
   const sg = stage.value
-  if (!sg || (busy.value && !final)) return
-  if (!final) {
-    if (!dirty) return
-    dirty = false
-    props.api.save(sg.id, payload(), false).catch(() => (dirty = true))
-    return
+  if (!sg) return ''
+  if (sg.total === 1) {
+    const nums = sg.questions.map((x, i) => (answered(x.id) ? 0 : i + 1)).filter(Boolean)
+    return nums.length > 40 ? `${nums.slice(0, 40).join(', ')}…` : nums.join(', ')
   }
-  await run(async () => take(await props.api.save(sg.id, payload(), true)))
-}
+  return navRows.value.filter((n) => n.done < n.count).map((n) => `${n.index + 1}. ${n.section ?? n.title ?? ''} (${n.count - n.done})`).join(', ')
+})
+const headLabel = computed(() => (view.value === 'stage' && stage.value && stage.value.total > 1 ? `${stage.value.section} · ${t('nv.gt.taskShort', { n: stage.value.index + 1, total: stage.value.total })}` : ''))
+const barPct = computed(() => {
+  if (view.value === 'done') return 100
+  if (view.value !== 'stage') return 0
+  const all = navRows.value.reduce((x, n) => x + n.count, 0)
+  return all ? Math.round((navRows.value.reduce((x, n) => x + n.done, 0) / all) * 100) : 0
+})
 const videoQs = computed(() => (stage.value?.questions ?? []).filter((x) => x.kind === 'video'))
 const isSpeaking = computed(() => videoQs.value.length > 0)
 const vq = computed(() => videoQs.value.find((x) => !stage.value?.draft[String(x.id)]) ?? null)
@@ -206,10 +229,10 @@ function startRec() {
     const file = new Blob(chunks, { type: mime.split(';')[0] })
     await run(async () => take(await props.api.video(qid, file)))
     uploading.value = false
-    if (finishAfter || (!vq.value && stage.value)) {
+    if (finishAfter) {
       finishAfter = false
-      await saveStage(true)
-    }
+      await finish()
+    } else if (!vq.value && stage.value && !lastStage.value) await jump(stage.value.index + 1)
   }
   rec.start(1000)
   recording.value = true
@@ -224,7 +247,7 @@ watch(leftS, (v) => {
   if (recording.value) {
     finishAfter = true
     stopRec()
-  } else if (!uploading.value) saveStage(true)
+  } else if (!uploading.value) finish().then(load)
 })
 
 /* ---------- leaving the page annuls the attempt ---------- */
@@ -236,7 +259,7 @@ function left() {
     recording.value = false
   }
   const sg = stage.value
-  const typed = sg && dirty ? props.api.save(sg.id, payload(), false).catch(() => undefined) : Promise.resolve(undefined)
+  const typed = sg && dirty ? props.api.save(sg.id, payload(), {}).catch(() => undefined) : Promise.resolve(undefined)
   if (st.value?.attempt) st.value = { ...st.value, attempt: { ...st.value.attempt, status: 'void' }, question: null, stage: null }
   stageId = ''
   typed.then(() => props.api.leave()).then(take).catch(() => undefined)
@@ -256,7 +279,7 @@ onMounted(async () => {
   }, 1000)
   /* waits for the teacher: the start, a restore after annulment, the end */
   poll = setInterval(() => st.value && !taking.value && st.value.status !== 'finished' && view.value !== 'done' && view.value !== 'missing' && load(), 4000)
-  autosave = setInterval(() => saveStage(false), 12000)
+  autosave = setInterval(saveStage, 12000)
 })
 onBeforeUnmount(() => {
   left()
@@ -292,9 +315,9 @@ onBeforeUnmount(() => {
           <span v-if="st?.status === 'running' && !outline && leftLabel"><UiIcon name="clock" :size="16" />{{ t('nv.gt.left', { t: leftLabel }) }}</span>
         </p>
         <ol v-if="outline" class="tr-outline">
-          <li v-for="(s, i) in outline.stages" :key="i"><span>{{ s.section }}<template v-if="s.title && s.title !== s.section"> · {{ s.title }}</template></span><b class="num">{{ t('nv.gt.minN', { n: s.minutes }) }}</b></li>
+          <li v-for="(s, i) in outline.stages" :key="i"><span>{{ i + 1 }}. {{ s.section }}<template v-if="s.title && s.title !== s.section"> · {{ s.title }}</template></span></li>
         </ol>
-        <ul class="tr-rules"><li>{{ t('nv.gt.rule1') }}</li><li>{{ t('nv.gt.rule2') }}</li><li v-if="outline">{{ t('nv.gt.rule3') }}</li></ul>
+        <ul class="tr-rules"><li>{{ t('nv.gt.rule1') }}</li><li>{{ t('nv.gt.rule2') }}</li><li>{{ t('nv.gt.rule3') }}</li></ul>
         <div v-if="outline?.camera" class="tr-cam-ask">
           <video v-if="stream" ref="preview" autoplay muted playsinline class="tr-video small" />
           <div class="grow"><b>{{ t('nv.gt.camTitle') }}</b>
@@ -308,32 +331,13 @@ onBeforeUnmount(() => {
         <p v-else class="tr-wait" role="status"><UiIcon name="clock" :size="18" />{{ t('nv.gt.waitStart') }}</p>
       </section>
 
-      <!-- a plain test: one question at a time -->
-      <section v-else-if="view === 'test' && q && a" class="card pt-card tx-card" :aria-busy="busy">
-        <Transition name="tx-q" mode="out-in">
-          <fieldset :key="q.id" class="tx-q">
-            <p class="tx-no">{{ t('nv.gt.qOf', { n: a.position + 1, total: a.total }) }}</p>
-            <legend>{{ q.text }}</legend>
-            <UiTextarea v-if="q.kind === 'text'" v-model="text" :placeholder="t('placement.answerPh')" :aria-label="q.text" :rows="4" :maxlength="2000" />
-            <div v-else class="tx-opts">
-              <label v-for="(o, i) in q.options" :key="i" class="tx-opt" :class="{ on: picked.includes(i) }">
-                <input :type="q.kind === 'multi' ? 'checkbox' : 'radio'" :name="`q${q.id}`" :checked="picked.includes(i)" @change="pick(i)" />
-                <span class="tx-let" aria-hidden="true">{{ letter(i) }}</span>
-                <span class="tx-otext">{{ o }}</span>
-              </label>
-            </div>
-          </fieldset>
-        </Transition>
-        <p v-if="error" class="form-err" role="alert">{{ error }}</p>
-        <div class="tx-nav">
-          <div v-if="a.total <= 24" class="tx-dots" aria-hidden="true"><i v-for="n in a.total" :key="n" :class="{ done: n - 1 < a.position, cur: n - 1 === a.position }" /></div>
-          <span class="sp" /><button type="button" class="tx-next" :disabled="busy" @click="next">{{ t('nv.gt.next') }} <span aria-hidden="true">→</span></button>
-        </div>
-      </section>
-
-      <!-- a staged test: one stage on a page -->
       <section v-else-if="view === 'stage' && stage" :key="stage.id" class="card pt-card tx-card" :aria-busy="busy">
-        <h1 class="tx-stitle">{{ stage.title }}</h1>
+        <nav v-if="stage.total > 1" class="tx-stages" :aria-label="t('nv.gt.tasks')">
+          <button v-for="n in navRows" :key="n.index" type="button" :class="{ cur: n.index === stage.index, full: n.count > 0 && n.done >= n.count }" :disabled="locked" :aria-current="n.index === stage.index ? 'step' : undefined" data-testid="test-task" @click="jump(n.index)">
+            <b class="num">{{ n.index + 1 }}</b><span>{{ n.section ?? n.title }}</span><small class="num">{{ n.done }}/{{ n.count }}</small>
+          </button>
+        </nav>
+        <h1 v-if="stage.title" class="tx-stitle">{{ stage.title }}</h1>
         <p v-if="stage.hint" class="muted pt-intro">{{ stage.hint }}</p>
         <div v-if="stage.words" class="tr-words"><span v-for="w in stage.words" :key="w">{{ w }}</span></div>
         <article v-if="stage.text" class="tr-text"><h2 v-if="stage.text_title">{{ stage.text_title }}</h2><p>{{ stage.text }}</p></article>
@@ -353,6 +357,7 @@ onBeforeUnmount(() => {
             </template>
             <p v-else class="tr-wait" role="status"><UiIcon name="clock" :size="18" />{{ t('nv.gt.recSaving') }}</p>
           </div>
+          <p v-else class="tr-ok"><UiIcon name="ok" :size="18" />{{ t('nv.gt.recAll') }}</p>
         </template>
         <template v-else-if="cur">
           <Transition name="tx-q" mode="out-in">
@@ -373,12 +378,20 @@ onBeforeUnmount(() => {
         </template>
 
         <p v-if="error" class="form-err" role="alert">{{ error }}</p>
-        <div v-if="!isSpeaking" class="tx-nav">
-          <div class="tx-dots">
-            <button v-for="(x, n) in stage.questions" :key="x.id" type="button" :class="{ done: answered(x.id), cur: n === qi }" :aria-label="t('nv.gt.qOf', { n: n + 1, total: stage.questions.length })" :aria-current="n === qi ? 'step' : undefined" @click="go(n)" />
-          </div>
+        <div v-if="!isSpeaking" class="tx-nums">
+          <button v-for="(x, n) in stage.questions" :key="x.id" type="button" class="num" :class="{ done: answered(x.id), skip: !answered(x.id) && seen[x.id] && n !== qi, cur: n === qi }" :aria-label="t('nv.gt.qOf', { n: n + 1, total: stage.questions.length })" :aria-current="n === qi ? 'step' : undefined" @click="go(n)">{{ n + 1 }}</button>
+        </div>
+        <div v-if="confirm" class="tx-confirm" role="alertdialog" data-testid="test-confirm">
+          <b>{{ t('nv.gt.endAsk') }}</b>
+          <span>{{ missingList ? t('nv.gt.finishLeft', { list: missingList }) : t('nv.gt.finishAll') }}</span>
+          <div class="tx-confirm-b"><UiButton @click="confirm = false">{{ t('nv.gt.finishBack') }}</UiButton><UiButton variant="primary" :loading="busy" data-testid="test-finish-yes" @click="finish">{{ t('nv.gt.finishTest') }}</UiButton></div>
+        </div>
+        <div v-else class="tx-nav">
+          <button v-if="!isSpeaking && (qi > 0 || stage.index > 0)" type="button" class="tx-back" :disabled="locked" data-testid="test-back" @click="prevQ"><span aria-hidden="true">←</span> {{ t('nv.gt.back') }}</button>
+          <button type="button" class="tx-end" :disabled="locked" data-testid="test-finish" @click="askFinish">{{ t('nv.gt.finishTest') }}</button>
           <span class="sp" />
-          <button type="button" class="tx-next" :disabled="busy" data-testid="test-next" @click="nextQ">{{ !lastQ ? t('nv.gt.next') : stage.index + 1 < stage.total ? t('nv.gt.nextStage') : t('nv.gt.finishTest') }} <span aria-hidden="true">→</span></button>
+          <button v-if="!isSpeaking && !(lastQ && lastStage)" type="button" class="tx-next" :disabled="locked" data-testid="test-next" @click="nextQ">{{ lastQ ? t('nv.gt.nextStage') : cur && !answered(cur.id) ? t('nv.gt.skip') : t('nv.gt.next') }} <span aria-hidden="true">→</span></button>
+          <button v-else-if="isSpeaking && !lastStage" type="button" class="tx-next" :disabled="locked" @click="jump(stage.index + 1)">{{ t('nv.gt.nextStage') }} <span aria-hidden="true">→</span></button>
         </div>
       </section>
 
@@ -440,6 +453,25 @@ onBeforeUnmount(() => {
 .tx-dots .cur { width: 28px; background: var(--red) }
 .tx-next { border: 0; border-radius: 14px; background: var(--red); color: #fff; font: inherit; font-weight: 700; font-size: 17px; padding: 15px 34px; cursor: pointer; white-space: nowrap;
   transition: transform .18s cubic-bezier(.2,.8,.2,1), box-shadow .18s ease, background .18s ease }
+.tx-back, .tx-end { border: 1.5px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--navy); font: inherit; font-weight: 600; font-size: 15px; padding: 13px 20px; cursor: pointer; white-space: nowrap }
+.tx-end { color: var(--muted) }
+:is(.tx-back, .tx-end):hover { border-color: var(--navy-600) }
+:is(.tx-back, .tx-end):disabled { opacity: .6; cursor: default }
+.tx-stages { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin }
+.tx-stages button { flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13.5px; cursor: pointer }
+.tx-stages button b { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--navy-50); color: var(--navy); font-size: 12px }
+.tx-stages button small { color: var(--muted); font-size: 12px }
+.tx-stages button.full b { background: var(--navy); color: #fff }
+.tx-stages button.cur { border-color: var(--red); box-shadow: 0 0 0 1px var(--red) }
+.tx-stages button:disabled { cursor: default; opacity: .7 }
+.tx-nums { display: flex; flex-wrap: wrap; gap: 6px }
+.tx-nums button { min-width: 34px; height: 34px; padding: 0 6px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer }
+.tx-nums .done { background: var(--navy); border-color: var(--navy); color: #fff }
+.tx-nums .skip { border-color: var(--warn, #d9911a); color: var(--warn, #b97509); border-style: dashed }
+.tx-nums .cur { border-color: var(--red); box-shadow: 0 0 0 1px var(--red); color: var(--red-ink) }
+.tx-nums .cur.done { color: #fff }
+.tx-confirm { display: grid; gap: 8px; padding: 16px; border: 1.5px solid var(--red); border-radius: 14px; background: var(--red-100) }
+.tx-confirm-b { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end }
 .tx-next span { display: inline-block; transition: transform .2s ease }
 .tx-next:hover { background: var(--red-600); box-shadow: 0 10px 22px -12px var(--red); transform: translateY(-1px) }
 .tx-next:hover span { transform: translateX(4px) }
@@ -451,7 +483,7 @@ onBeforeUnmount(() => {
 @media (max-width: 640px) {
   .tx-top { padding: 10px 14px; gap: 8px } .tx-brand { display: none } .tx-stage { font-size: 12.5px } .tx-clock { font-size: 14px; padding: 6px 12px }
   .tx-card { padding: 22px 18px 20px; border-radius: 20px } .tx-q legend { font-size: 20px; margin-bottom: 16px } .tx-opt { padding: 12px 14px; font-size: 16px }
-  .tx-nav { flex-direction: column; align-items: stretch } .tx-dots { justify-content: center } .tx-nav .sp { display: none } .tx-next { width: 100% }
+  .tx-nav { flex-wrap: wrap; gap: 10px } .tx-nav .sp { display: none } .tx-next { width: 100%; order: -1 } .tx-back, .tx-end { flex: 1 }
 }
 @media (prefers-reduced-motion: reduce) { .tx-opt, .tx-let, .tx-next, .tx-bar i, .tx-dots :is(i, button), .tx-q-enter-active { transition: none } .tx-clock.low { animation: none } }
 .tr-nocopy { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }

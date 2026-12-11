@@ -199,13 +199,13 @@ export const sessionsApi = {
   count: (id: number, student_id: number) => http.post<SessionBoard>(`/test-sessions/${id}/count`, { student_id }),
 }
 
-/** A stage of a staged test as the taker sees it: one page with its own time */
+/** The open stage as the taker sees it (a test without stages is one stage); `ends_at` is the end of the whole test */
 export interface TestStage {
   id: string
   section: string | null
   title: string | null
   hint: string | null
-  minutes: number
+  minutes: number | null
   text_title: string | null
   text: string | null
   audio: string | null
@@ -213,7 +213,8 @@ export interface TestStage {
   seconds: number | null
   index: number
   total: number
-  ends_at: string
+  ends_at: string | null
+  nav: { index: number; section: string | null; title: string | null; count: number; done: number }[]
   questions: (PublicQuestion & { points: number })[]
   draft: Record<string, number[] | string | { video: string }>
 }
@@ -233,6 +234,7 @@ export interface MyTestState {
   stage?: TestStage | null
   trial?: boolean
 }
+export interface TestStep { goto?: number; finish?: boolean }
 export type StageAnswers = Record<string, number[] | string | null>
 
 const videoForm = (question_id: number, file: Blob, extra: Record<string, string> = {}) => {
@@ -248,7 +250,7 @@ export const myTestsApi = {
   state: (id: number, student_id: number) => http.get<MyTestState>(`/portal/tests/${id}?student_id=${student_id}`, { silent: true }),
   begin: (id: number, student_id: number) => http.post<MyTestState>(`/portal/tests/${id}/begin`, { student_id }, { silent: true }),
   answer: (id: number, body: { student_id: number; question_id: number; answer: number[] | string }) => http.post<MyTestState>(`/portal/tests/${id}/answer`, body, { silent: true }),
-  save: (id: number, body: { student_id: number; part_id: string; answers: StageAnswers; final: boolean }) => http.post<MyTestState>(`/portal/tests/${id}/save`, body, { silent: true }),
+  save: (id: number, body: { student_id: number; part_id: string; answers: StageAnswers; goto?: number; finish?: boolean }) => http.post<MyTestState>(`/portal/tests/${id}/save`, body, { silent: true }),
   video: (id: number, student_id: number, question_id: number, file: Blob) => http.post<MyTestState>(`/portal/tests/${id}/video`, videoForm(question_id, file, { student_id: String(student_id) }), { silent: true }),
   leave: (id: number, student_id: number) => http.post<MyTestState>(`/portal/tests/${id}/leave`, { student_id }, { silent: true, keepalive: true }),
 }
@@ -265,7 +267,7 @@ export const openTestApi = {
   begin: (token: string, student_id: number, key?: string | null) => http.post<{ key: string; state: MyTestState }>(`/public/group-tests/${token}/begin`, { student_id, key: key ?? null }, { silent: true, auth: false }),
   state: (token: string, who: { student_id: number; key: string }) => http.post<MyTestState>(`/public/group-tests/${token}/state`, who, { silent: true, auth: false }),
   answer: (token: string, body: { student_id: number; key: string; question_id: number; answer: number[] | string }) => http.post<MyTestState>(`/public/group-tests/${token}/answer`, body, { silent: true, auth: false }),
-  save: (token: string, body: { student_id: number; key: string; part_id: string; answers: StageAnswers; final: boolean }) => http.post<MyTestState>(`/public/group-tests/${token}/save`, body, { silent: true, auth: false }),
+  save: (token: string, body: { student_id: number; key: string; part_id: string; answers: StageAnswers; goto?: number; finish?: boolean }) => http.post<MyTestState>(`/public/group-tests/${token}/save`, body, { silent: true, auth: false }),
   video: (token: string, who: { student_id: number; key: string }, question_id: number, file: Blob) => http.post<MyTestState>(`/public/group-tests/${token}/video`, videoForm(question_id, file, { student_id: String(who.student_id), key: who.key }), { silent: true, auth: false }),
   leave: (token: string, who: { student_id: number; key: string }) => http.post<MyTestState>(`/public/group-tests/${token}/leave`, who, { silent: true, auth: false, keepalive: true }),
 }
@@ -275,7 +277,7 @@ export const trialApi = {
   outline: (testId: number) => http.get<TestOutline & { title: string }>(`/tests/${testId}/outline`, { silent: true }),
   begin: (testId: number) => http.post<MyTestState>(`/tests/${testId}/trial`, undefined, { silent: true }),
   state: (id: number) => http.get<MyTestState>(`/test-trials/${id}`, { silent: true }),
-  save: (id: number, body: { part_id: string; answers: StageAnswers; final: boolean }) => http.post<MyTestState>(`/test-trials/${id}/save`, body, { silent: true }),
+  save: (id: number, body: { part_id: string; answers: StageAnswers; goto?: number; finish?: boolean }) => http.post<MyTestState>(`/test-trials/${id}/save`, body, { silent: true }),
   video: (id: number, question_id: number, file: Blob) => http.post<MyTestState>(`/test-trials/${id}/video`, videoForm(question_id, file), { silent: true }),
   leave: (id: number) => http.post<MyTestState>(`/test-trials/${id}/leave`, undefined, { silent: true, keepalive: true }),
   restore: (id: number) => http.post<MyTestState>(`/test-trials/${id}/restore`, undefined, { silent: true }),
