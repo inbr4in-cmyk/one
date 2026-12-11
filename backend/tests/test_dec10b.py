@@ -46,7 +46,7 @@ async def test_reviews_are_loaded_once_each(client, db, owner_h, monkeypatch):
     out = (await client.post("/api/gis-reviews/sync", headers=owner_h)).json()
     assert out["added"] == 1 and out["branches"][0]["changed"] == 1
     seen = (await client.get("/api/gis-reviews", headers=owner_h)).json()
-    assert len(seen["items"]) == 3 and seen["can_load"] and not seen["can_add"]
+    assert len(seen["items"]) == 3 and seen["can_load"] and seen["can_add"]
     two = next(x for x in seen["items"] if x["author"] == "Гость 2")
     assert two["rating"] == 4 and two["body"] == "Исправили, спасибо" and two["status"] == "new"
     assert (await client.get("/api/gis-reviews", headers=th)).status_code == 403
