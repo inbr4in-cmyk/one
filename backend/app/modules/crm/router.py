@@ -388,6 +388,28 @@ async def new_lead(body: LeadIn, db: DB, actor: Actor = require("crm", "create")
     return (await _cards(db, actor, [lead]))[0]
 
 
+@router.get("/students/{student_id}/leads")
+async def leads_of_student(student_id: int, db: DB, actor: Actor = require("crm", "view")) -> dict:
+    """«Лид» in the student's card (owner, 11.12.2026): the lead(s) this student came from with the whole history.
+    Staff with the CRM only; the cabinet and the app have no such call. Leads outside the actor's CRM scope are counted."""
+    s = await get_student_scoped(db, actor, student_id)
+    total = await db.scalar(select(func.count(Lead.id)).where(Lead.student_id == s.id)) or 0
+    leads = list(await db.scalars(select(Lead).where(Lead.student_id == s.id, lead_filter(actor)).order_by(Lead.id.desc())))
+    cards = await _cards(db, actor, leads) if leads else []
+    stages = dict((await db.execute(select(LeadStage.id, LeadStage.name).where(LeadStage.id.in_({x.stage_id for x in leads} or {-1})))).all())
+    events = list(await db.scalars(select(LeadEvent).where(LeadEvent.lead_id.in_([x.id for x in leads] or [-1]))
+                                   .order_by(LeadEvent.id.desc()).limit(2000)))
+    names = dict((await db.execute(select(User.id, User.full_name).where(
+        User.id.in_({e.actor_id for e in events if e.actor_id} or {-1})))).all())
+    by: dict[int, list[dict]] = {}
+    for e in events:
+        o = EventOut.model_validate(e)
+        o.actor_name = names.get(e.actor_id)
+        by.setdefault(e.lead_id, []).append(o.model_dump())
+    return {"items": [{"lead": c.model_dump(), "stage_name": stages.get(c.stage_id), "events": by.get(c.id, [])} for c in cards],
+            "hidden": total - len(leads)}
+
+
 @router.get("/leads/{lead_id}")
 async def lead_card(lead_id: int, db: DB, actor: Actor = require("crm", "view")) -> dict:
     lead = await get_lead_scoped(db, actor, lead_id)

@@ -116,6 +116,7 @@ export interface Board {
   columns: BoardColumn[]
 }
 
+export interface StudentLeads { items: { lead: Lead; stage_name: string | null; events: LeadEvent[] }[]; hidden: number }
 export interface LeadEvent {
   id: number
   at: string
@@ -204,6 +205,7 @@ export const leadTasksApi = {
 
 export const crmApi = {
   pipelines: () => http.get<Pipeline[]>('/crm/pipelines'),
+  studentLeads: (studentId: number) => http.get<StudentLeads>(`/crm/students/${studentId}/leads`),
   addStage: (pipelineId: number, body: StageIn) => http.post<Stage>(`/crm/pipelines/${pipelineId}/stages`, body),
   editStage: (id: number, body: StageIn) => http.patch<Stage>(`/crm/stages/${id}`, body),
   orderStages: (pipelineId: number, ids: number[]) => http.put<Stage[]>(`/crm/pipelines/${pipelineId}/order`, { stage_ids: ids }),

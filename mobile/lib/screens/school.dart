@@ -13,6 +13,7 @@ import '../ui/media.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import '../util/format.dart';
+import '../util/link_text.dart';
 import 'shell.dart';
 
 Color? _hex(String? v) {
@@ -227,7 +228,7 @@ class NewsScreen extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(n.title, style: display(16, color: oe.brandInk)),
                 const SizedBox(height: 6),
-                Text(n.body, style: TextStyle(fontSize: 14.5, height: 1.45, color: oe.ink)),
+                _Runs(linkRuns(n.body), key: Key('news/body/${n.id}'), style: TextStyle(fontSize: 14.5, height: 1.45, color: oe.ink)),
                 for (final f in n.files.where((f) => f.image))
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
@@ -423,7 +424,7 @@ class _AboutView {
 
 /// A line of a Word file: plain, bold and italic pieces; links open outside the app.
 class _Runs extends StatefulWidget {
-  const _Runs(this.runs, {required this.style, this.linkColor});
+  const _Runs(this.runs, {super.key, required this.style, this.linkColor});
   final List<DocRun> runs;
   final TextStyle style;
   final Color? linkColor;

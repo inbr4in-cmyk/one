@@ -14,6 +14,8 @@ import type { Locale } from '@/i18n'
 
 /** «Новости и объявления» (owner, 04.12.2026): the admin writes, everyone it is for gets a notification and reads it
  *  here: staff on the site, students and parents in the cabinet and the app. */
+import { linkify } from '@/utils/linkify'
+
 type Kind = 'news' | 'announcement'
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -154,7 +156,7 @@ async function remove() {
           <span v-if="auth.isStaff && n.audience !== 'all'">· {{ t(`nv.sch.aud.${n.audience}`) }}</span>
         </div>
         <h2>{{ n.title }}</h2>
-        <p class="pre">{{ n.body }}</p>
+        <p class="pre" data-testid="news-body"><template v-for="(p, i) in linkify(n.body)" :key="i"><a v-if="p.href" class="nw-link" :href="p.href" target="_blank" rel="noopener noreferrer nofollow">{{ p.text }}</a><template v-else>{{ p.text }}</template></template></p>
         <div v-if="n.files.some((f) => f.kind === 'image')" class="nw-pics" :class="{ one: n.files.filter((f) => f.kind === 'image').length === 1 }">
           <a v-for="f in n.files.filter((x) => x.kind === 'image')" :key="f.key" :href="f.url" target="_blank" rel="noopener"><img :src="f.url" :alt="f.name" loading="lazy" /></a>
         </div>
@@ -220,6 +222,7 @@ async function remove() {
 .nw-pics img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; border: 1px solid var(--line) }
 .nw-pics.one img { aspect-ratio: auto; max-height: 420px; object-fit: contain; background: var(--navy-50) }
 .nw-files { display: grid; gap: 6px; margin-top: 12px }
+.nw-link { color: var(--accent-ink); font-weight: 600; text-decoration: underline; word-break: break-all }
 .nw-file { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); text-decoration: none; background: var(--navy-50) }
 .nw-file .ico { flex: none; color: var(--accent-ink) }
 .nw-file .nm, .nw-att-i .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600 }
