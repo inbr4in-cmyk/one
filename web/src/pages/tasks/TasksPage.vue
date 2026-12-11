@@ -39,7 +39,7 @@ const boxes = computed(() => [
   ...(auth.can('tasks.view', 'branch') ? [{ value: 'all' as const, label: t('tasks.box.all') }] : []),
   { value: 'support' as const, label: t('nv.sup.tab') },
 ])
-const kindOptions = computed(() => [{ value: '' as const, label: t('nv.tasks.anyKind') }, ...(['leave', 'absence', 'support', 'other'] as const).map((k) => ({ value: k, label: t(`nv.tasks.k.${k}`) }))])
+const kindOptions = computed(() => [{ value: '' as const, label: t('nv.tasks.anyKind') }, ...(['leave', 'absence', 'support', 'trial', 'other'] as const).map((k) => ({ value: k, label: t(`nv.tasks.k.${k}`) }))])
 const statusOptions = computed(() => [{ value: '' as const, label: f.box === 'all' || f.box === 'support' ? t('tasks.anyStatus') : t('tasks.openOnly') },
   ...(['new', 'in_progress', 'review', 'done', 'cancelled'] as const).map((s) => ({ value: s, label: t(`tasks.status.${s}`) }))])
 

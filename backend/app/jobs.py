@@ -146,6 +146,26 @@ async def lead_control(db: AsyncSession) -> dict:
                             body=f"«{stage.name}». Кто первым поработает с лидом, тот станет ответственным",
                             link=f"/crm/leads/{lead.id}")
         out["freed"] += 1
+    # Owner, 11.12.2026: a free lead waits 15 minutes for somebody to take it. Nobody did: it stays with its manager.
+    from app.models import User
+
+    back = (await db.execute(select(Lead, User).join(User, User.id == Lead.assignee_id).where(
+        Lead.archived_at.is_(None), Lead.free_since <= t - timedelta(minutes=crm.FREE_MINUTES),
+        User.is_active.is_(True), User.archived_at.is_(None)).limit(300))).all()
+    out["returned"] = len(back)
+    mine: dict[int, list[Lead]] = {}
+    for lead, who in back:
+        lead.free_since = None
+        db.add(LeadEvent(lead_id=lead.id, at=t, kind="note", actor_id=None, meta={"free_back": True},
+                         text=f"Свободный лид никто не взял за {crm.FREE_MINUTES} минут: остаётся у {who.full_name}"))
+        mine.setdefault(who.id, []).append(lead)
+    for uid, leads_ in mine.items():
+        if len(leads_) > 3:
+            await crm.alert(db, uid, "lead_stale", f"Лиды остались у вас: {len(leads_)}", body="Их никто не взял. Поработайте с ними", link="/crm")
+            continue
+        for lead in leads_:
+            await crm.alert(db, uid, "lead_stale", f"Лид остался у вас: {lead.full_name}", body="Его никто не взял. Поработайте с лидом",
+                            link=f"/crm/leads/{lead.id}")
     # (4) Paid an hour ago and still in no group: the branch admin is told on the screen, then once a day for a week.
     from app.services import retention
 

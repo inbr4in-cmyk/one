@@ -54,7 +54,13 @@ async def test_support_lesson_goes_through_a_task(client, db, owner_h, monkeypat
     assert [a["id"] for a in t["assignees"]] == [teacher.id] and t["link_type"] == "lesson"
     lesson = await db.get(Lesson, t["link_id"])
     assert lesson.is_support and lesson.teacher_id == teacher.id
-    assert (await client.post(f"/api/tasks/{t['id']}/support/schedule", headers=ah, json=slot)).status_code == 400  # once
+    assert (await client.post(f"/api/tasks/{t['id']}/support/schedule", headers=ah, json=slot)).status_code == 409  # the same time is taken
+    # Owner, 11.12.2026: the admin may set several lessons for one request
+    s2 = s + timedelta(days=1)
+    r = await client.post(f"/api/tasks/{t['id']}/support/schedule", headers=ah,
+                          json=slot | {"starts_at": s2.isoformat(), "ends_at": (s2 + timedelta(minutes=60)).isoformat()})
+    assert r.status_code == 200 and len(r.json()["support"]["lessons"]) == 2, r.text
+    second = next(x["id"] for x in r.json()["support"]["lessons"] if x["id"] != t["link_id"])
     # the report closes the task, after the lesson is marked
     body = {"topic": "Past Simple", "text": "Разобрали правило, сделали 20 упражнений"}
     r = await client.post(f"/api/tasks/{t['id']}/support/report", headers=th, json=body)
@@ -66,6 +72,17 @@ async def test_support_lesson_goes_through_a_task(client, db, owner_h, monkeypat
     assert r.status_code == 200, r.text
     assert (await client.post(f"/api/tasks/{t['id']}/support/report", headers=oh, json=body)).status_code == 404
     r = await client.post(f"/api/tasks/{t['id']}/support/report", headers=th, json=body)
+    assert r.status_code == 200, r.text
+    # one of two lessons is reported: the task stays open until the second one
+    assert r.json()["status"] == "in_progress" and [x["reported"] for x in r.json()["support"]["lessons"]] == [True, False]
+    l2 = await db.get(Lesson, second)
+    l2.starts_at, l2.ends_at = now() - timedelta(minutes=185), now() - timedelta(minutes=125)
+    await db.flush()
+    r = await client.put(f"/api/lessons/{second}/attendance", headers=th,
+                         json={"topic": "Past Simple 2", "marks": [{"student_id": ids[0], "status": "present"}, {"student_id": ids[1], "status": "present"}]})
+    assert r.status_code == 200, r.text
+    assert (await client.post(f"/api/tasks/{t['id']}/support/report", headers=th, json=body | {"lesson_id": lesson.id})).status_code == 400
+    r = await client.post(f"/api/tasks/{t['id']}/support/report", headers=th, json=body | {"lesson_id": second})
     assert r.status_code == 200, r.text
     assert r.json()["status"] == "done" and r.json()["support"]["stage"] == "done"
     notes = (await client.get(f"/api/tasks/{t['id']}/comments", headers=mh)).json()

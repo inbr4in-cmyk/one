@@ -44,7 +44,7 @@ class TaskPatch(In):
 
 
 # Owner, 28.11.2026: the three kinds the task list is filtered by.
-KINDS = {"leave": ("leave",), "absence": ("absence1", "absence2"), "support": ("support",)}
+KINDS = {"leave": ("leave",), "absence": ("absence1", "absence2"), "support": ("support",), "trial": ("trial_level",)}
 
 
 def kind_of(auto_kind: str | None) -> str:
@@ -71,6 +71,7 @@ class TaskOut(BaseModel):
     comments: int = 0
     created_at: datetime
     kind: str = "other"  # leave | absence | support | other
+    trial: dict | None = None  # after a trial lesson: the teacher's verdict on the level, then the admin's decision
     support: dict | None = None  # a support-lesson request: students, stage, the lesson set by the admin
 
 
@@ -104,7 +105,12 @@ async def _out(db: DB, t: Task) -> TaskOut:
         from app.modules.work.support import view
 
         sup = await view(db, t)
-    return TaskOut(id=t.id, title=t.title, description=t.description, creator_id=t.creator_id,
+    trial = None
+    if t.auto_kind == "trial_level":
+        from app.modules.work.trial_level import view as trial_view
+
+        trial = await trial_view(db, t)
+    return TaskOut(trial=trial, id=t.id, title=t.title, description=t.description, creator_id=t.creator_id,
                    creator_name=creator.full_name if creator else None, branch_id=t.branch_id, priority=t.priority,
                    due_at=t.due_at, status=t.status, done_at=t.done_at,
                    overdue=bool(t.due_at and t.due_at < now() and t.status not in (TaskStatus.DONE, TaskStatus.CANCELLED)),
@@ -241,13 +247,20 @@ async def update_task(task_id: int, body: TaskPatch, db: DB, actor: Actor = requ
             raise bad_request("Задачу на support-урок ведут кнопки в ней: назначить урок, отклонить, отчёт об уроке")
         if body.status not in TaskStatus.ALL:
             raise bad_request("Неизвестный статус")
-        if not is_creator and not (is_assignee and body.status in ASSIGNEE_MOVES.get(t.status, set())):
+        trial_admin = t.auto_kind == "trial_level" and (t.extra or {}).get("stage") == "admin"
+        if t.auto_kind == "trial_level" and not trial_admin and body.status != TaskStatus.CANCELLED:
+            raise bad_request("Сначала напишите итог пробного и отправьте админу")
+        if not is_creator and not (is_assignee and (trial_admin or body.status in ASSIGNEE_MOVES.get(t.status, set()))):
             raise forbidden("Этот статус ставит автор задачи")
         if body.status == TaskStatus.DONE:
             result = (body.result or "").strip()
             if not result:
                 raise bad_request("Напишите результат или причину: без этого задачу закрыть нельзя")
             db.add(TaskComment(task_id=t.id, author_id=actor.id, at=now(), text=f"Результат: {result}"[:4000]))
+            if t.auto_kind == "trial_level":
+                from app.modules.work.trial_level import closed
+
+                await closed(db, t, actor.id, result)
         t.status = body.status
         t.done_at = now() if body.status == TaskStatus.DONE else None
         if body.status in (TaskStatus.REVIEW, TaskStatus.DONE) and t.creator_id != actor.id and not t.auto_kind:

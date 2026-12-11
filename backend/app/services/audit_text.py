@@ -11,7 +11,7 @@ ACTIONS = {
     "group.create": "Создана группа", "group.update": "Изменена группа", "group.archive": "Группа завершена (закрыта)",
     "group.restore": "Группа возвращена из завершённых", "group.member_add": "Ученик добавлен в группу",
     "group.member_remove": "Ученик убран из группы", "group.member_since": "Изменена дата «в группе с»",
-    "student.create": "Создан ученик", "student.account": "Выдан доступ в кабинет", "student.password_reset": "Пароль ученика сброшен на дату рождения", "student.update": "Изменены данные ученика", "student.archive": "Ученик удалён (в архив)",
+    "student.create": "Создан ученик", "student.account": "Выдан доступ в кабинет", "task.trial_level": "Итог пробного отправлен админу", "student.password_reset": "Пароль ученика сброшен на дату рождения", "student.update": "Изменены данные ученика", "student.archive": "Ученик удалён (в архив)",
     "student.restore": "Ученик возвращён из архива", "student.transfer": "Ученик переведён в другую группу",
     "student.left": "Ученик отмечен «ушёл»", "student.leave_request": "Запрос на уход ученика", "student.leave_decision": "Решение по уходу ученика",
     "student.freeze": "Заморозка ученика", "student.unfreeze": "Заморозка снята", "student.freeze_started": "Заморозка началась",

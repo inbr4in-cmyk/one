@@ -3,7 +3,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiCard, UiChip, UiField, UiInput, UiModal, UiPrompt, UiSelect, UiTextarea } from '@/components/ui'
-import { supportApi, type Task } from '@/api/tasks'
+import { supportApi, type SupportLesson, type Task } from '@/api/tasks'
 import type { Room } from '@/api/org'
 import { useAuthStore } from '@/stores/auth'
 import { useRefsStore } from '@/stores/refs'
@@ -20,10 +20,12 @@ const refs = useRefsStore()
 const toast = useToastStore()
 const loc = computed(() => locale.value as Locale)
 const sup = computed(() => props.task.support!)
-const lesson = computed(() => sup.value.lesson)
+const lessons = computed(() => sup.value.lessons ?? (sup.value.lesson ? [sup.value.lesson] : []))
+const repLesson = ref<SupportLesson | null>(null)
 const me = computed(() => auth.user?.id ?? 0)
 const canDecide = computed(() => sup.value.stage === 'request' && auth.can('students.archive'))
-const canReport = computed(() => sup.value.stage === 'scheduled' && !!lesson.value && (lesson.value.teacher_id === me.value || auth.can('students.archive')))
+const canAdd = computed(() => sup.value.stage === 'scheduled' && auth.can('students.archive'))
+const mine = (l: SupportLesson) => sup.value.stage === 'scheduled' && !l.reported && !l.cancelled && (l.teacher_id === me.value || auth.can('students.archive'))
 const TONE = { request: 'warn', scheduled: 'info', done: 'ok', declined: undefined } as const
 
 const setOpen = ref(false)
@@ -50,7 +52,7 @@ watch(setOpen, async (v) => {
 watch(reportOpen, (v) => {
   if (!v) return
   error.value = null
-  Object.assign(rep, { topic: lesson.value?.topic ?? '', text: '' })
+  Object.assign(rep, { topic: repLesson.value?.topic ?? '', text: '' })
 })
 
 async function run(call: () => Promise<Task>, done: string, close: () => void) {
@@ -75,10 +77,14 @@ function schedule() {
     t('nv.sup.scheduled'), () => (setOpen.value = false))
 }
 const decline = (reason: string) => run(() => supportApi.decline(props.task.id, reason), t('nv.sup.declined'), () => (declineOpen.value = false))
+function openReport(l: SupportLesson) {
+  repLesson.value = l
+  reportOpen.value = true
+}
 function report() {
   error.value = rep.topic.trim().length < 3 ? t('nv.sup.topic') : rep.text.trim().length < 5 ? t('nv.sup.what') : null
   if (error.value) return
-  run(() => supportApi.report(props.task.id, { topic: rep.topic.trim(), text: rep.text.trim() }), t('nv.sup.reported'), () => (reportOpen.value = false))
+  run(() => supportApi.report(props.task.id, { topic: rep.topic.trim(), text: rep.text.trim(), lesson_id: repLesson.value?.id }), t('nv.sup.reportedOne'), () => (reportOpen.value = false))
 }
 </script>
 
@@ -88,22 +94,26 @@ function report() {
     <dl class="dl">
       <dt>{{ t('nv.sup.students') }}</dt>
       <dd><RouterLink v-for="s in sup.students" :key="s.id" :to="`/students/${s.id}`" class="chip" style="margin: 0 6px 6px 0">{{ s.full_name }}</RouterLink></dd>
-      <template v-if="lesson">
-        <dt>{{ t('nv.sup.when') }}</dt><dd>{{ dmy(lesson.starts_at, loc) }}, {{ hm(lesson.starts_at, loc) }}–{{ hm(lesson.ends_at, loc) }} · {{ t('nv.sup.length', { n: lesson.minutes }) }}<template v-if="lesson.cancelled"> · <span class="redc">{{ t('nv.sup.cancelled') }}</span></template></dd>
-        <dt>{{ t('nv.sup.teacher') }}</dt><dd>{{ lesson.teacher ?? '—' }}</dd>
-        <dt>{{ t('nv.sup.room') }}</dt><dd>{{ lesson.room ?? '—' }}</dd>
-        <template v-if="lesson.topic"><dt>{{ t('nv.sup.topic') }}</dt><dd>{{ lesson.topic }}</dd></template>
-      </template>
     </dl>
+    <div v-for="(l, i) in lessons" :key="l.id" class="sup-lesson" data-testid="support-lesson">
+      <div class="grow">
+        <b>{{ lessons.length > 1 ? t('nv.sup.lessonN', { n: i + 1 }) : t('nv.sup.lesson') }}: {{ dmy(l.starts_at, loc) }}, {{ hm(l.starts_at, loc) }}–{{ hm(l.ends_at, loc) }}</b>
+        <div class="muted">{{ [l.teacher, l.room, t('nv.sup.length', { n: l.minutes })].filter(Boolean).join(' · ') }}<template v-if="l.topic"> · {{ l.topic }}</template></div>
+      </div>
+      <UiChip v-if="l.cancelled" tone="red">{{ t('nv.sup.cancelled') }}</UiChip>
+      <UiChip v-else-if="l.reported" tone="ok" icon="ok">{{ t('nv.sup.stage.done') }}</UiChip>
+      <template v-else-if="mine(l)">
+        <UiButton v-if="!l.marked" variant="navy" size="sm" :to="`/attendance/${l.id}`">{{ t('nv.sup.mark') }}</UiButton>
+        <UiButton variant="primary" size="sm" :disabled="!l.marked" :title="l.marked ? undefined : t('nv.sup.markFirst')" data-testid="support-report" @click="openReport(l)">{{ t('nv.sup.report') }}</UiButton>
+      </template>
+    </div>
     <p v-if="sup.stage === 'request' && !canDecide" class="muted m0">{{ t('nv.sup.notSet') }}</p>
     <div v-if="canDecide" class="row-acts task-moves">
       <UiButton variant="primary" size="sm" data-testid="support-set" @click="setOpen = true">{{ t('nv.sup.set') }}</UiButton>
       <UiButton variant="ghost" size="sm" @click="declineOpen = true">{{ t('nv.sup.decline') }}</UiButton>
     </div>
-    <div v-if="canReport" class="row-acts task-moves">
-      <UiButton v-if="!lesson!.marked" variant="navy" size="sm" :to="`/attendance/${lesson!.id}`">{{ t('nv.sup.mark') }}</UiButton>
-      <UiChip v-else tone="ok" icon="ok">{{ t('nv.sup.marked') }}</UiChip>
-      <UiButton variant="primary" size="sm" :disabled="!lesson!.marked" :title="lesson!.marked ? undefined : t('nv.sup.markFirst')" data-testid="support-report" @click="reportOpen = true">{{ t('nv.sup.report') }}</UiButton>
+    <div v-if="canAdd" class="row-acts task-moves">
+      <UiButton size="sm" icon="plus" data-testid="support-add" @click="setOpen = true">{{ t('nv.sup.addLesson') }}</UiButton>
     </div>
   </UiCard>
 
@@ -134,7 +144,12 @@ function report() {
     </form>
     <template #footer="{ close }">
       <UiButton @click="close">{{ t('common.cancel') }}</UiButton>
-      <UiButton variant="primary" type="submit" form="sup-rep" :loading="busy">{{ t('nv.sup.close') }}</UiButton>
+      <UiButton variant="primary" type="submit" form="sup-rep" :loading="busy">{{ t('common.save') }}</UiButton>
     </template>
   </UiModal>
 </template>
+
+<style scoped>
+.sup-lesson { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--line); }
+.sup-lesson .grow { flex: 1; min-width: 200px; }
+</style>

@@ -26,17 +26,34 @@ export interface Task {
   created_at: string
   kind?: TaskKind
   support?: SupportInfo | null
+  trial?: TrialInfo | null
 }
 
 /** A support-lesson request: the teacher asks, the branch admin sets the lesson, the teacher reports */
+export interface SupportLesson { id: number; starts_at: string; ends_at: string; minutes: number; teacher_id: number | null; teacher: string | null; room: string | null; topic: string | null; marked: boolean; cancelled: boolean; reported?: boolean }
 export interface SupportInfo {
   stage: 'request' | 'scheduled' | 'done' | 'declined'
   students: { id: number; full_name: string }[]
-  lesson: { id: number; starts_at: string; ends_at: string; minutes: number; teacher_id: number | null; teacher: string | null; room: string | null; topic: string | null; marked: boolean; cancelled: boolean } | null
+  lesson: SupportLesson | null
+  /** every lesson the admin set for the request (owner, 11.12.2026) */
+  lessons?: SupportLesson[]
+}
+
+/** After a trial lesson: the teacher writes the level, then the branch admin decides on the group */
+export interface TrialInfo {
+  stage: 'teacher' | 'admin'
+  lead_id: number | null
+  lead: string | null
+  lesson_at: string | null
+  teacher_id: number | null
+  teacher: string | null
+  level_id: number | null
+  level: string | null
+  text: string | null
 }
 
 /** What a task is about: the list is filtered by it */
-export type TaskKind = 'leave' | 'absence' | 'support' | 'other'
+export type TaskKind = 'leave' | 'absence' | 'support' | 'trial' | 'other'
 
 export interface TaskIn {
   title: string
@@ -75,5 +92,9 @@ export const supportApi = {
   ask: (body: { student_ids: number[]; reason: string }) => http.post<Task>('/tasks/support', body, { silent: true }),
   schedule: (id: number, body: { teacher_id: number; room_id: number; starts_at: string; ends_at: string }) => http.post<Task>(`/tasks/${id}/support/schedule`, body, { silent: true }),
   decline: (id: number, reason: string) => http.post<Task>(`/tasks/${id}/support/decline`, { reason }, { silent: true }),
-  report: (id: number, body: { topic: string; text: string }) => http.post<Task>(`/tasks/${id}/support/report`, body, { silent: true }),
+  report: (id: number, body: { topic: string; text: string; lesson_id?: number }) => http.post<Task>(`/tasks/${id}/support/report`, body, { silent: true }),
+}
+
+export const trialLevelApi = {
+  send: (id: number, body: { level_id: number | null; text: string }) => http.post<Task>(`/tasks/${id}/trial-level`, body, { silent: true }),
 }

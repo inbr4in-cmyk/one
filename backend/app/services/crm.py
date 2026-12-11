@@ -102,6 +102,7 @@ async def move(db: AsyncSession, lead: Lead, stage: LeadStage, actor_id: int | N
                      meta={"from": old, "to": stage.id}))
 
 
+FREE_MINUTES = 15  # how long a free lead waits for another manager before it stays with its own (owner, 11.12.2026)
 MANUAL = ("note", "call", "meeting")  # what a manager writes himself; such events carry meta["result"]
 
 
@@ -156,7 +157,10 @@ async def on_trial_attended(db: AsyncSession, lead: Lead, lesson: Lesson, actor_
     if stage:
         await move(db, lead, stage, actor_id, "Пришёл на пробный урок")
     lead.trial_lesson_id = lesson.id
+    from app.modules.work import trial_level
     from app.services import retention
+
+    await trial_level.open_for(db, lead, lesson, actor_id)
 
     if lead.owner_id and not await retention.no_trial_bonus(db, lead.owner_id):
         d = local(lesson.starts_at).date()
