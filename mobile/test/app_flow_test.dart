@@ -37,6 +37,28 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('the first sign-in asks for an own password before the app opens', (tester) async {
+    final be = FakeBackend(ownPassword: false);
+    final store = MemorySecretStore();
+    await store.write(ApiClient.refreshKey, 'r1');
+    await pumpApp(tester, be, store: store);
+    expect(find.text('Придумайте свой пароль'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('pwd-old')), '234500');
+    await tester.enterText(find.byKey(const Key('pwd-new')), 'Kitap2026');
+    await tester.enterText(find.byKey(const Key('pwd-again')), 'Kitap2027');
+    await tester.tap(find.byKey(const Key('pwd-save')));
+    await settle(tester);
+    expect(find.text('Пароли не совпадают'), findsOneWidget);
+    expect(be.requests.where((r) => r.url.path == '/api/auth/password'), isEmpty);
+    await tester.enterText(find.byKey(const Key('pwd-again')), 'Kitap2026');
+    await tester.tap(find.byKey(const Key('pwd-save')));
+    await settle(tester);
+    expect(be.bodies.any((b) => b['new_password'] == 'Kitap2026'), isTrue);
+    expect(find.text('Придумайте свой пароль'), findsNothing);
+    expect(find.textContaining('Гульнара'), findsWidgets);
+    await unmount(tester);
+  });
+
   testWidgets('narrow screen (360×800) renders the login without overflow', (tester) async {
     await pumpApp(tester, FakeBackend(), size: const Size(360, 800));
     expect(find.text('Войти'), findsOneWidget);

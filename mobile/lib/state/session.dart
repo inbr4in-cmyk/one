@@ -57,6 +57,13 @@ class Session extends ChangeNotifier {
 
   bool get needsRules => rules != null && me != null && me!.rulesAcceptedVersion != rules!.version;
 
+  bool get needsPassword => me != null && me!.isPortal && !me!.ownPassword;
+
+  void passwordSet() {
+    me?.ownPassword = true;
+    notifyListeners();
+  }
+
   void selectChild(int id) {
     if (!children.any((c) => c.id == id) || id == child?.id) return;
     _childId = id;

@@ -5,12 +5,13 @@ import 'package:http/testing.dart';
 
 /// A small in-memory stand-in for the One English API, enough for widget and session tests.
 class FakeBackend {
-  FakeBackend({this.kind = 'parent', this.rulesAccepted = '1.0', this.rulesVersion = '1.0', this.blocked = false});
+  FakeBackend({this.kind = 'parent', this.rulesAccepted = '1.0', this.rulesVersion = '1.0', this.blocked = false, this.ownPassword = true});
 
   String kind;
   String? rulesAccepted;
   String? rulesVersion;
   bool blocked;
+  bool ownPassword;
   String access = 'a1';
   String refresh = 'r1';
   int refreshCalls = 0;
@@ -83,7 +84,12 @@ class FakeBackend {
           'phone': '+77052000001',
           'locale': 'ru',
           'rules_accepted_version': rulesAccepted,
+          'own_password': ownPassword,
         });
+      case 'POST /auth/password':
+        if (body['old_password'] != '234500') return _json({'detail': 'Текущий пароль неверный'}, 400);
+        ownPassword = true;
+        return _json(null, 204);
       case 'GET /portal/me':
         return _json({
           'kind': kind,

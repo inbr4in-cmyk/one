@@ -41,9 +41,9 @@ async function submit() {
 </script>
 
 <template>
-  <UiCard id="own-password" icon="lock" :title="t(own ? 'security.password' : 'nv.pp.title')">
+  <UiCard id="own-password" icon="lock" :title="t(own ? 'security.password' : 'nv.pp.ask')">
     <form class="stack" novalidate @submit.prevent="submit">
-      <UiInput v-model="oldPw" type="password" :label="t(own ? 'security.oldPassword' : 'nv.pp.birth')" :placeholder="own ? undefined : t('login.birthPlaceholder')" autocomplete="current-password" :error="tried ? errors.old : null" />
+      <UiInput v-model="oldPw" type="password" :label="t(own ? 'security.oldPassword' : 'nv.pp.birth')" autocomplete="current-password" :error="tried ? errors.old : null" />
       <UiInput v-model="newPw" type="password" :label="t('security.newPassword')" autocomplete="new-password" :error="tried ? errors.new : null" />
       <UiInput v-model="repeat" type="password" :label="t('security.repeatPassword')" autocomplete="new-password" :error="tried ? errors.repeat : null" />
       <div><UiButton type="submit" variant="navy" :loading="busy">{{ t('nv.pp.save') }}</UiButton></div>

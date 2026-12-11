@@ -26,7 +26,7 @@ import 'ui/widgets.dart';
 final rootKey = GlobalKey<NavigatorState>();
 final _shellKey = GlobalKey<NavigatorState>();
 
-const _gateFree = {'/splash', '/offline', '/login', '/login/code', '/lock', '/gate', '/pin/setup', '/pin/bio'};
+const _gateFree = {'/password/first', '/splash', '/offline', '/login', '/login/code', '/lock', '/gate', '/pin/setup', '/pin/bio'};
 
 /// Where the app must be, given the session state (null = stay).
 String? appRedirect(Session s, LockController lock, String loc) {
@@ -42,6 +42,7 @@ String? appRedirect(Session s, LockController lock, String loc) {
   }
   if (s.offerPin) return loc.startsWith('/pin') ? null : '/pin/setup';
   if (lock.locked) return loc == '/lock' ? null : '/lock';
+  if (s.needsPassword) return loc == '/password/first' ? null : '/password/first';
   if (s.needsRules) return loc == '/gate' ? null : '/gate';
   if (_gateFree.contains(loc)) {
     final next = s.pendingLink ?? '/home';
@@ -54,7 +55,7 @@ String? appRedirect(Session s, LockController lock, String loc) {
 /// Open a server link (push tap, notification row) now, or after unlock / rules acceptance.
 void openLink(GoRouter router, Session s, LockController lock, String? link) {
   final route = mapServerLink(link);
-  if (s.ready && !lock.locked && !s.needsRules && !s.offerPin) {
+  if (s.ready && !lock.locked && !s.needsPassword && !s.needsRules && !s.offerPin) {
     router.push(route);
   } else {
     s.pendingLink = route;
@@ -86,6 +87,7 @@ GoRouter buildRouter(Session session, LockController lock) => GoRouter(
         GoRoute(path: '/pin/bio', builder: (_, _) => const BiometricOfferScreen()),
         GoRoute(path: '/pin/change', parentNavigatorKey: rootKey, builder: (_, _) => const PinSetupScreen(change: true)),
         GoRoute(path: '/lock', builder: (_, _) => const LockScreen()),
+        GoRoute(path: '/password/first', builder: (_, _) => const PasswordScreen(first: true)),
         GoRoute(path: '/gate', builder: (_, _) => const RulesGateScreen()),
         ShellRoute(
           navigatorKey: _shellKey,

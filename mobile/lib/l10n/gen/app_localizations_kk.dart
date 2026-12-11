@@ -1664,4 +1664,22 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String get pwdSave => 'Сақтау';
+
+  @override
+  String get pwdChange => 'Құпиясөзді өзгерту';
+
+  @override
+  String get pwdAgain => 'Жаңа құпиясөзді қайталаңыз';
+
+  @override
+  String get pwdMismatch => 'Құпиясөздер сәйкес емес';
+
+  @override
+  String get pwdFirstTitle => 'Өз құпиясөзіңізді ойлап табыңыз';
+
+  @override
+  String get pwdFirstText => 'Бұдан былай өз құпиясөзіңізбен кіресіз.';
+
+  @override
+  String get pwdOldFirst => 'Қазір кірген құпиясөзіңіз';
 }

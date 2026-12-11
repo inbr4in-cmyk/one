@@ -3034,6 +3034,42 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Сохранить'**
   String get pwdSave;
+
+  /// No description provided for @pwdChange.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сменить пароль'**
+  String get pwdChange;
+
+  /// No description provided for @pwdAgain.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новый пароль ещё раз'**
+  String get pwdAgain;
+
+  /// No description provided for @pwdMismatch.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пароли не совпадают'**
+  String get pwdMismatch;
+
+  /// No description provided for @pwdFirstTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Придумайте свой пароль'**
+  String get pwdFirstTitle;
+
+  /// No description provided for @pwdFirstText.
+  ///
+  /// In ru, this message translates to:
+  /// **'Дальше вы будете входить со своим паролем.'**
+  String get pwdFirstText;
+
+  /// No description provided for @pwdOldFirst.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пароль, с которым вы вошли'**
+  String get pwdOldFirst;
 }
 
 class _AppLocalizationsDelegate

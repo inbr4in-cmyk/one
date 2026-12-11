@@ -112,7 +112,7 @@ class ProfileScreen extends StatelessWidget {
               ),
             ),
             link('shield', t.security, '/security', subtitle: t.securitySub, bg: oe.ok100, fg: oe.ok),
-            link('lock', t.pwdTitle, '/password', subtitle: t.pwdSub),
+            link('lock', t.pwdChange, '/password'),
           ]),
           OeButton(t.logout, key: const Key('logout'), kind: BtnKind.ghost, icon: 'logout', onPressed: () async {
             if (await confirm(context, title: t.logoutTitle, text: t.logoutText, ok: t.logout, danger: true)) {

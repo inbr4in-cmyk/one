@@ -12,7 +12,7 @@ List<Json> _list(Object? v) => v is List ? v.whereType<Map>().map((e) => e.cast<
 
 class AuthMe {
   AuthMe({required this.id, required this.kind, required this.fullName, required this.phone, required this.locale,
-      this.avatarUrl, this.rulesAcceptedVersion});
+      this.avatarUrl, this.rulesAcceptedVersion, this.ownPassword = true});
   factory AuthMe.fromJson(Json j) => AuthMe(
         id: _i(j['id']),
         kind: _s(j['kind']) ?? '',
@@ -21,6 +21,7 @@ class AuthMe {
         locale: _s(j['locale']) ?? 'ru',
         avatarUrl: _s(j['avatar_url']),
         rulesAcceptedVersion: _s(j['rules_accepted_version']),
+        ownPassword: j['own_password'] != false,
       );
   final int id;
   final String kind;
@@ -29,6 +30,9 @@ class AuthMe {
   final String locale;
   final String? avatarUrl;
   String? rulesAcceptedVersion;
+
+  /// false: still signs in with the birth date / the digits of the number, so the app asks for an own password first.
+  bool ownPassword;
 
   bool get isParent => kind == 'parent';
   bool get isStudent => kind == 'student';

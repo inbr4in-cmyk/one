@@ -8,6 +8,7 @@ import BrandLogo from '@/components/layout/BrandLogo.vue'
 import NotificationsMenu from '@/components/layout/NotificationsMenu.vue'
 import RulesGate from '@/components/compliance/RulesGate.vue'
 import UserDocsGate from '@/components/compliance/UserDocsGate.vue'
+import PortalPasswordCard from '@/components/portal/PortalPasswordCard.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useCountersStore } from '@/stores/counters'
 import { usePortalStore } from '@/stores/portal'
@@ -111,6 +112,9 @@ watch(() => route.name, (n) => n === 'portal-home' && portal.me && portal.load()
       <UiEmptyState v-else-if="blockedHere" large icon="lock" :title="t('portal.blockedTitle')" :text="t('portal.blockedText')">
         <UiButton variant="primary" to="/portal/payments">{{ t('portal.toPayments') }}</UiButton>
       </UiEmptyState>
+      <div v-else-if="auth.user?.own_password === false" class="p-page pw-first" data-testid="pw-first">
+        <PortalPasswordCard />
+      </div>
       <RouterView v-else v-slot="{ Component, route: r }">
         <Transition name="page" mode="out-in"><div :key="pageKey(r)" class="p-page"><component :is="Component" /></div></Transition>
       </RouterView>

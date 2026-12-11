@@ -6,20 +6,12 @@ import { useI18n } from 'vue-i18n'
 import { UiCard, UiChip, UiIcon, UiSkeleton } from '@/components/ui'
 import { portalApi, type PortalHomework, type PortalLesson } from '@/api/portal'
 import { usePortalStore } from '@/stores/portal'
-import { useAuthStore } from '@/stores/auth'
 import { dayLabel, hm, isoDate, schoolNow } from '@/utils/dates'
 import { num } from '@/utils/period'
 import type { Locale } from '@/i18n'
 
 const { t, locale } = useI18n()
 const portal = usePortalStore()
-const auth = useAuthStore()
-const PW_LATER = 'oe-own-password-later'
-const askPw = ref(auth.user?.own_password === false && !sessionStorage.getItem(PW_LATER))
-function pwLater() {
-  sessionStorage.setItem(PW_LATER, '1')
-  askPw.value = false
-}
 const loc = computed(() => locale.value as Locale)
 const child = computed(() => portal.child)
 const lessons = ref<PortalLesson[] | null>(null)
@@ -57,11 +49,6 @@ const tiles = computed(() => [
 
 <template>
   <template v-if="child">
-    <div v-if="askPw" class="pw-ask" data-testid="pw-ask">
-      <UiIcon name="lock" :size="18" /><b class="grow">{{ t('nv.pp.ask') }}</b>
-      <RouterLink class="btn sm primary" :to="{ path: '/portal/profile', hash: '#own-password' }">{{ t('nv.pp.go') }}</RouterLink>
-      <button type="button" class="btn sm ghost" @click="pwLater">{{ t('nv.pp.later') }}</button>
-    </div>
     <section class="p-hero">
       <div>
         <div class="sub">{{ greeting }}</div>
@@ -124,6 +111,4 @@ const tiles = computed(() => [
 </template>
 
 <style scoped>
-.pw-ask { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--navy-50); }
-.pw-ask .grow { flex: 1; min-width: 160px; }
 </style>

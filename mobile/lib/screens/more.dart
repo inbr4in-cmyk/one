@@ -298,7 +298,10 @@ class ChildPicker extends StatelessWidget {
 
 /// An own password instead of the birth date or the digits of the number.
 class PasswordScreen extends StatefulWidget {
-  const PasswordScreen({super.key});
+  const PasswordScreen({super.key, this.first = false});
+
+  /// Right after the first sign-in: no way back, the app opens once an own password is saved.
+  final bool first;
 
   @override
   State<PasswordScreen> createState() => _PasswordScreenState();
@@ -307,6 +310,7 @@ class PasswordScreen extends StatefulWidget {
 class _PasswordScreenState extends State<PasswordScreen> {
   final _old = TextEditingController();
   final _new = TextEditingController();
+  final _again = TextEditingController();
   bool _busy = false;
   String? _error;
 
@@ -314,19 +318,21 @@ class _PasswordScreenState extends State<PasswordScreen> {
   void dispose() {
     _old.dispose();
     _new.dispose();
+    _again.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     final t = context.t;
-    setState(() => _error = _old.text.trim().isEmpty ? t.passwordRequired : (_new.text.length < 6 ? t.pwdShort : null));
+    setState(() => _error = _old.text.trim().isEmpty ? t.passwordRequired : (_new.text.length < 6 ? t.pwdShort : (_again.text != _new.text ? t.pwdMismatch : null)));
     if (_error != null) return;
     setState(() => _busy = true);
     try {
       await context.read<OeApi>().changePassword(_old.text.trim(), _new.text);
       if (!mounted) return;
       toast(context, t.pwdSaved);
-      context.pop();
+      context.read<Session>().passwordSet();
+      if (!widget.first) context.pop();
     } catch (e) {
       if (mounted) setState(() => _error = errorText(context, e));
     } finally {
@@ -339,8 +345,9 @@ class _PasswordScreenState extends State<PasswordScreen> {
     final t = context.t;
     final oe = context.oe;
     return Scaffold(
-      appBar: NavBar(backLabel: t.navProfile, title: t.pwdTitle),
+      appBar: widget.first ? AppBar(automaticallyImplyLeading: false, title: Text(t.pwdFirstTitle)) : NavBar(backLabel: t.navProfile, title: t.pwdChange),
       body: PageList(children: [
+        if (widget.first) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(t.pwdFirstText)),
         OeCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             TextField(
@@ -349,7 +356,7 @@ class _PasswordScreenState extends State<PasswordScreen> {
               obscureText: true,
               autocorrect: false,
               enableSuggestions: false,
-              decoration: InputDecoration(labelText: t.pwdOld, helperText: t.passwordHint, helperMaxLines: 3),
+              decoration: InputDecoration(labelText: widget.first ? t.pwdOldFirst : t.pwdOld),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -360,11 +367,22 @@ class _PasswordScreenState extends State<PasswordScreen> {
               enableSuggestions: false,
               decoration: InputDecoration(labelText: t.pwdNew),
             ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('pwd-again'),
+              controller: _again,
+              obscureText: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(labelText: t.pwdAgain),
+            ),
             if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: TextStyle(color: oe.red))),
             const SizedBox(height: 14),
             OeButton(t.pwdSave, key: const Key('pwd-save'), loading: _busy, onPressed: _save),
           ]),
         ),
+        if (widget.first)
+          TextButton(key: const Key('pwd-logout'), onPressed: () => context.read<Session>().signOut(), child: Text(t.logout)),
       ]),
     );
   }

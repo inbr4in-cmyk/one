@@ -1747,4 +1747,22 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get pwdSave => 'Сохранить';
+
+  @override
+  String get pwdChange => 'Сменить пароль';
+
+  @override
+  String get pwdAgain => 'Новый пароль ещё раз';
+
+  @override
+  String get pwdMismatch => 'Пароли не совпадают';
+
+  @override
+  String get pwdFirstTitle => 'Придумайте свой пароль';
+
+  @override
+  String get pwdFirstText => 'Дальше вы будете входить со своим паролем.';
+
+  @override
+  String get pwdOldFirst => 'Пароль, с которым вы вошли';
 }
