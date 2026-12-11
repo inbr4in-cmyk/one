@@ -3070,6 +3070,150 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Пароль, с которым вы вошли'**
   String get pwdOldFirst;
+
+  /// No description provided for @vcTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Слова'**
+  String get vcTitle;
+
+  /// No description provided for @vcLearn.
+  ///
+  /// In ru, this message translates to:
+  /// **'Учить'**
+  String get vcLearn;
+
+  /// No description provided for @vcList.
+  ///
+  /// In ru, this message translates to:
+  /// **'Список'**
+  String get vcList;
+
+  /// No description provided for @vcTest.
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверка'**
+  String get vcTest;
+
+  /// No description provided for @vcListen.
+  ///
+  /// In ru, this message translates to:
+  /// **'Слушать'**
+  String get vcListen;
+
+  /// No description provided for @vcSlow.
+  ///
+  /// In ru, this message translates to:
+  /// **'Медленно'**
+  String get vcSlow;
+
+  /// No description provided for @vcShow.
+  ///
+  /// In ru, this message translates to:
+  /// **'Показать перевод'**
+  String get vcShow;
+
+  /// No description provided for @vcKnow.
+  ///
+  /// In ru, this message translates to:
+  /// **'Знаю'**
+  String get vcKnow;
+
+  /// No description provided for @vcAgain.
+  ///
+  /// In ru, this message translates to:
+  /// **'Повторить'**
+  String get vcAgain;
+
+  /// No description provided for @vcAllKnown.
+  ///
+  /// In ru, this message translates to:
+  /// **'Все слова пройдены'**
+  String get vcAllKnown;
+
+  /// No description provided for @vcRestart.
+  ///
+  /// In ru, this message translates to:
+  /// **'Начать заново'**
+  String get vcRestart;
+
+  /// No description provided for @vcStart.
+  ///
+  /// In ru, this message translates to:
+  /// **'Начать проверку'**
+  String get vcStart;
+
+  /// No description provided for @vcOnlyStudent.
+  ///
+  /// In ru, this message translates to:
+  /// **'Проверку сдаёт ученик со своего входа'**
+  String get vcOnlyStudent;
+
+  /// No description provided for @vcEn2tr.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выберите перевод'**
+  String get vcEn2tr;
+
+  /// No description provided for @vcTr2en.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выберите слово'**
+  String get vcTr2en;
+
+  /// No description provided for @vcAudio.
+  ///
+  /// In ru, this message translates to:
+  /// **'Послушайте и выберите слово'**
+  String get vcAudio;
+
+  /// No description provided for @vcNext.
+  ///
+  /// In ru, this message translates to:
+  /// **'Дальше'**
+  String get vcNext;
+
+  /// No description provided for @vcFinish.
+  ///
+  /// In ru, this message translates to:
+  /// **'Завершить'**
+  String get vcFinish;
+
+  /// No description provided for @vcResult.
+  ///
+  /// In ru, this message translates to:
+  /// **'Результат'**
+  String get vcResult;
+
+  /// No description provided for @vcNotDone.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не сдано'**
+  String get vcNotDone;
+
+  /// No description provided for @vcWords.
+  ///
+  /// In ru, this message translates to:
+  /// **'Слов: {n}'**
+  String vcWords(int n);
+
+  /// No description provided for @vcStartText.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вопросов: {n}. Проверка сдаётся один раз, результат увидит учитель.'**
+  String vcStartText(int n);
+
+  /// No description provided for @vcQ.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вопрос {n} из {m}'**
+  String vcQ(int n, int m);
+
+  /// No description provided for @vcDone.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сдано {x} из {y}'**
+  String vcDone(int x, int y);
 }
 
 class _AppLocalizationsDelegate

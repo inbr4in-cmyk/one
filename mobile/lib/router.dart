@@ -19,6 +19,7 @@ import 'screens/rules.dart';
 import 'screens/schedule.dart';
 import 'screens/school.dart';
 import 'screens/shell.dart';
+import 'screens/words.dart';
 import 'state/lock.dart';
 import 'state/session.dart';
 import 'ui/widgets.dart';
@@ -108,6 +109,11 @@ GoRouter buildRouter(Session session, LockController lock) => GoRouter(
         GoRoute(path: '/school', parentNavigatorKey: rootKey, builder: (_, _) => const SchoolScreen()),
         GoRoute(path: '/freeze', parentNavigatorKey: rootKey, builder: (_, _) => const FreezeScreen()),
         GoRoute(path: '/password', parentNavigatorKey: rootKey, builder: (_, _) => const PasswordScreen()),
+        GoRoute(
+            path: '/homework/:id/words/:tid',
+            parentNavigatorKey: rootKey,
+            builder: (_, st) => BlockedGate(
+                child: WordsScreen(homeworkId: int.parse(st.pathParameters['id']!), topicId: int.parse(st.pathParameters['tid']!)))),
         GoRoute(
             path: '/homework/:id',
             parentNavigatorKey: rootKey,

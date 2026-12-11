@@ -160,6 +160,7 @@ export interface Homework {
   created_at: string
   submitted: number
   checked: number
+  vocab?: import('./vocab').VocabTopic[]
 }
 
 export interface HomeworkIn {

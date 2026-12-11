@@ -1765,4 +1765,84 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get pwdOldFirst => 'Пароль, с которым вы вошли';
+
+  @override
+  String get vcTitle => 'Слова';
+
+  @override
+  String get vcLearn => 'Учить';
+
+  @override
+  String get vcList => 'Список';
+
+  @override
+  String get vcTest => 'Проверка';
+
+  @override
+  String get vcListen => 'Слушать';
+
+  @override
+  String get vcSlow => 'Медленно';
+
+  @override
+  String get vcShow => 'Показать перевод';
+
+  @override
+  String get vcKnow => 'Знаю';
+
+  @override
+  String get vcAgain => 'Повторить';
+
+  @override
+  String get vcAllKnown => 'Все слова пройдены';
+
+  @override
+  String get vcRestart => 'Начать заново';
+
+  @override
+  String get vcStart => 'Начать проверку';
+
+  @override
+  String get vcOnlyStudent => 'Проверку сдаёт ученик со своего входа';
+
+  @override
+  String get vcEn2tr => 'Выберите перевод';
+
+  @override
+  String get vcTr2en => 'Выберите слово';
+
+  @override
+  String get vcAudio => 'Послушайте и выберите слово';
+
+  @override
+  String get vcNext => 'Дальше';
+
+  @override
+  String get vcFinish => 'Завершить';
+
+  @override
+  String get vcResult => 'Результат';
+
+  @override
+  String get vcNotDone => 'Не сдано';
+
+  @override
+  String vcWords(int n) {
+    return 'Слов: $n';
+  }
+
+  @override
+  String vcStartText(int n) {
+    return 'Вопросов: $n. Проверка сдаётся один раз, результат увидит учитель.';
+  }
+
+  @override
+  String vcQ(int n, int m) {
+    return 'Вопрос $n из $m';
+  }
+
+  @override
+  String vcDone(int x, int y) {
+    return 'Сдано $x из $y';
+  }
 }

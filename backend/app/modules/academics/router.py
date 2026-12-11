@@ -1482,6 +1482,7 @@ class HomeworkOut(ORM):
     created_at: datetime
     submitted: int = 0
     checked: int = 0
+    vocab: list[dict] = []
 
 
 @router.get("/groups/{group_id}/homework", response_model=list[HomeworkOut])
@@ -1494,6 +1495,11 @@ async def list_homework(group_id: int, db: DB, actor: Actor = require("homework"
         subs = list(await db.scalars(select(HomeworkSubmission.status).where(HomeworkSubmission.homework_id == h.id)))
         o.submitted, o.checked = len(subs), sum(1 for x in subs if x == "checked")
         out.append(o)
+    from app.modules import vocab
+
+    words = await vocab.of_homework(db, [o.id for o in out])
+    for o in out:
+        o.vocab = [vocab.brief(t) for t in words.get(o.id, [])]
     return out
 
 

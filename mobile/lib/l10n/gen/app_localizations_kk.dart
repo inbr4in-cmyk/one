@@ -1682,4 +1682,84 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String get pwdOldFirst => 'Қазір кірген құпиясөзіңіз';
+
+  @override
+  String get vcTitle => 'Сөздер';
+
+  @override
+  String get vcLearn => 'Жаттау';
+
+  @override
+  String get vcList => 'Тізім';
+
+  @override
+  String get vcTest => 'Тексеру';
+
+  @override
+  String get vcListen => 'Тыңдау';
+
+  @override
+  String get vcSlow => 'Баяу';
+
+  @override
+  String get vcShow => 'Аудармасын көрсету';
+
+  @override
+  String get vcKnow => 'Білемін';
+
+  @override
+  String get vcAgain => 'Қайталау';
+
+  @override
+  String get vcAllKnown => 'Барлық сөз өтілді';
+
+  @override
+  String get vcRestart => 'Қайта бастау';
+
+  @override
+  String get vcStart => 'Тексеруді бастау';
+
+  @override
+  String get vcOnlyStudent => 'Тексеруді оқушы өз кіруімен тапсырады';
+
+  @override
+  String get vcEn2tr => 'Аудармасын таңдаңыз';
+
+  @override
+  String get vcTr2en => 'Сөзді таңдаңыз';
+
+  @override
+  String get vcAudio => 'Тыңдап, сөзді таңдаңыз';
+
+  @override
+  String get vcNext => 'Әрі қарай';
+
+  @override
+  String get vcFinish => 'Аяқтау';
+
+  @override
+  String get vcResult => 'Нәтиже';
+
+  @override
+  String get vcNotDone => 'Тапсырылмаған';
+
+  @override
+  String vcWords(int n) {
+    return 'Сөз саны: $n';
+  }
+
+  @override
+  String vcStartText(int n) {
+    return 'Сұрақ саны: $n. Тексеру бір рет тапсырылады, нәтижесін мұғалім көреді.';
+  }
+
+  @override
+  String vcQ(int n, int m) {
+    return '$m сұрақтың $n-і';
+  }
+
+  @override
+  String vcDone(int x, int y) {
+    return '$y сұрақтан $x дұрыс';
+  }
 }

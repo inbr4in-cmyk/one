@@ -285,6 +285,24 @@ class _HomeworkDetailScreenState extends State<HomeworkDetailScreen> {
             const SizedBox(height: 12),
             OeCard(child: SelectableText(h.body!, style: const TextStyle(fontSize: 15, height: 1.45))),
           ],
+          for (final v in h.vocab) ...[
+            const SizedBox(height: 12),
+            OeCard(
+              key: Key('hw-words-${v.id}'),
+              onTap: () => context.push('/homework/${h.id}/words/${v.id}'),
+              child: Row(children: [
+                OeIcon('book', color: oe.brandInk),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${t.vcTitle}: ${v.title}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                    Text(t.vcWords(v.count), style: TextStyle(fontSize: 13, color: oe.muted)),
+                  ]),
+                ),
+                Pill(v.done ? t.vcDone(v.score ?? 0, v.total ?? 0) : t.vcNotDone, tone: v.done ? Tone.ok : Tone.warn),
+              ]),
+            ),
+          ],
           if (h.teacherComment != null || h.grade != null) ...[
             const SizedBox(height: 12),
             OeCard(

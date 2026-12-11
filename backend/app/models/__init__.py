@@ -18,6 +18,7 @@ from app.models.crm import (
     AdInsight, Conversation, ExternalContact, ExternalMessage, Lead, LeadEvent, LeadStage, LeadStageAccess, PhoneCall, Pipeline,
 )
 from app.models.plan import PlanStudents, SalesPlan, SalesPlanNorm  # noqa: F401
+from app.models.vocab import HomeworkVocab, VocabAttempt, VocabTopic  # noqa: F401
 from app.models.finance import Expense, ExpenseCategory, Payment, Refund, SubscriptionPackage
 from app.models.imports import ImportRef
 from app.models.identity import AiKey, AuthSession, Role, RolePermission, User, UserBranch, UserRole

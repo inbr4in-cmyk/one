@@ -5,6 +5,8 @@ import 'package:one_english/api/api_client.dart';
 import 'package:one_english/api/secret_store.dart';
 
 import 'support/app_harness.dart';
+import 'package:one_english/util/speak.dart';
+
 import 'support/fake_backend.dart';
 
 Future<(FakeBackend, Harness)> signedIn(WidgetTester tester, String kind) async {
@@ -51,6 +53,72 @@ void main() {
     expect(sent, contains('"student_id":3'));
     expect(sent, contains('I went to school yesterday.'));
     expect(find.text('Задание отправлено на проверку'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('words of a homework: cards, then the check taken once', (tester) async {
+    Speaker.off = true;
+    final (be, _) = await signedIn(tester, 'student');
+    final due = DateTime.now().toUtc().add(const Duration(days: 2)).toIso8601String();
+    final topic = {'id': 5, 'level': 'Elementary', 'num': 1, 'title': 'Days of the week', 'count': 2};
+    be.overrides['GET /portal/students/3/homework'] = (_) => [
+          {'id': 1, 'title': 'Unit 5', 'due_at': due, 'status': 'assigned', 'vocab': [{...topic, 'done': false, 'started': false}]}
+        ];
+    be.overrides['GET /portal/students/3/homework/1/vocab/5'] = (_) => {
+          ...topic,
+          'done': false,
+          'started': false,
+          'questions': 2,
+          'review': null,
+          'words': [
+            {'en': 'Monday', 'ipa': '/ˈmʌndeɪ/', 'ru': 'понедельник', 'kk': 'дүйсенбі'},
+            {'en': 'Friday', 'ipa': '/ˈfraɪdeɪ/', 'ru': 'пятница', 'kk': 'жұма'}
+          ]
+        };
+    be.overrides['POST /portal/homework/1/vocab/5/start'] = (_) => {
+          'questions': [
+            {'kind': 'en2tr', 'en': 'Monday', 'ipa': '/ˈmʌndeɪ/', 'options': [{'ru': 'пятница', 'kk': 'жұма'}, {'ru': 'понедельник', 'kk': 'дүйсенбі'}]},
+            {'kind': 'audio', 'say': 'Friday', 'options': [{'en': 'Friday'}, {'en': 'Monday'}]}
+          ]
+        };
+    Object? sent;
+    be.overrides['POST /portal/homework/1/vocab/5/finish'] = (r) {
+      sent = r.body;
+      return {'score': 2, 'total': 2, 'coins': false, 'review': [{'en': 'Monday', 'ru': 'понедельник', 'ok': true}, {'en': 'Friday', 'ru': 'пятница', 'ok': true}]};
+    };
+    await tester.tap(find.byKey(const Key('tab/homework')));
+    await settle(tester);
+    await tester.tap(find.text('Unit 5'));
+    await settle(tester);
+    expect(find.text('Слова: Days of the week'), findsOneWidget);
+    expect(find.text('Не сдано'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('hw-words-5')));
+    await settle(tester);
+    expect(find.text('Monday'), findsOneWidget);
+    expect(find.text('/ˈmʌndeɪ/'), findsOneWidget);
+    expect(find.text('понедельник'), findsNothing);
+    await tester.tap(find.byKey(const Key('word-show')));
+    await tester.pump();
+    expect(find.text('понедельник'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('word-know')));
+    await tester.pump();
+    expect(find.text('Friday'), findsOneWidget);
+    await tester.tap(find.text('Проверка'));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('words-start')));
+    await settle(tester);
+    await tester.tap(find.text('понедельник'));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('word-next')));
+    await settle(tester);
+    expect(find.text('Послушайте и выберите слово'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('word-opt-0')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('word-next')));
+    await settle(tester);
+    expect(sent, contains('"answers":[1,0]'));
+    expect(find.text('2 / 2'), findsOneWidget);
+    expect(find.byKey(const Key('words-start')), findsNothing);
     await unmount(tester);
   });
 

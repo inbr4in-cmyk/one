@@ -97,7 +97,10 @@ async def homework(student_id: int, db: DB, actor: CurrentActor) -> list[dict]:
                                                        & (HomeworkSubmission.student_id == s.id))
         .where(Homework.group_id.in_(group_ids), Homework.archived_at.is_(None))
         .order_by(Homework.id.desc()).limit(100))).all()
-    return [{"id": h.id, "title": h.title, "body": h.body, "due_at": h.due_at,
+    from app.modules import vocab
+
+    words = await vocab.for_student(db, s.id, [h.id for h, _ in rows])
+    return [{"id": h.id, "title": h.title, "body": h.body, "due_at": h.due_at, "vocab": words.get(h.id, []),
              "status": sub.status if sub else "assigned", "grade": sub.grade if sub else None,
              "teacher_comment": sub.teacher_comment if sub else None, "answer": sub.answer if sub else None,
              "file_url": files.signed_url(sub.file_url) if sub else None} for h, sub in rows]

@@ -539,7 +539,10 @@ async def audit_log(
 @router.get("/settings")
 async def get_settings_(db: DB, actor: Actor = require("settings", "view")) -> dict:
     from app.seed import DEFAULT_SETTINGS  # a setting added by a later release is shown with its default
-    return {**DEFAULT_SETTINGS, **{s.key: s.value.get("v") for s in await db.scalars(select(Setting))}}
+    out = {**DEFAULT_SETTINGS, **{s.key: s.value.get("v") for s in await db.scalars(select(Setting))}}
+    if isinstance(out.get("coins"), dict):  # a kind of coins added later is shown too
+        out["coins"] = {**DEFAULT_SETTINGS["coins"], **out["coins"]}
+    return out
 
 
 class SettingIn(In):

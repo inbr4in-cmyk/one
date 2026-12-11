@@ -5,6 +5,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiAvatar, UiButton, UiChip, UiDrawer, UiEmptyState, UiIcon, UiPrompt, UiSegmented, UiSkeleton, UiTextarea } from '@/components/ui'
 import { academicsApi, type Homework, type HomeworkSubmission, type SubmissionStatus } from '@/api/academics'
+import { vocabApi, type VocabResults } from '@/api/vocab'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import { dmy, hm } from '@/utils/dates'
@@ -26,6 +27,7 @@ type Filter = 'all' | 'submitted' | 'assigned' | 'checked'
 const filter = ref<Filter>('all')
 const rows = ref<HomeworkSubmission[] | null>(null)
 const failed = ref(false)
+const words = ref<VocabResults | null>(null)
 const checking = ref<number | null>(null)
 const form = reactive({ grade: 0, comment: '' })
 const busy = ref(false)
@@ -50,6 +52,8 @@ async function load() {
   if (!h) return
   rows.value = null
   failed.value = false
+  words.value = null
+  if (h.vocab?.length) vocabApi.results(h.id).then((r) => (words.value = r)).catch(() => (words.value = null))
   try {
     rows.value = await academicsApi.submissions(h.id)
     // Start where the work is: handed in and waiting for a check
@@ -120,6 +124,22 @@ const when = (iso: string) => `${dmy(iso, loc.value)} ${hm(iso, loc.value)}`
         <UiButton size="sm" icon="edit" @click="emit('edit', homework)">{{ t('common.edit') }}</UiButton>
         <UiButton size="sm" variant="ghost" icon="archive" @click="archiving = true">{{ t('hw.archive') }}</UiButton>
       </div>
+
+      <template v-if="homework.vocab?.length">
+        <h4 class="m0">{{ t('nv.vc.results') }}</h4>
+        <div class="chips-row"><UiChip v-for="x in homework.vocab" :key="x.id" icon="book">{{ x.level }} · {{ x.num }}. {{ x.title }}</UiChip></div>
+        <div v-if="words" class="tbl-wrap" data-testid="vocab-results">
+          <table class="tbl">
+            <thead><tr><th>{{ t('nv.fz.student') }}</th><th v-for="x in words.topics" :key="x.id" class="r">{{ x.num }}. {{ x.title }}</th></tr></thead>
+            <tbody>
+              <tr v-for="r in words.students" :key="r.student_id">
+                <td>{{ r.full_name }}</td>
+                <td v-for="x in words.topics" :key="x.id" class="r num"><b v-if="r.scores[x.id]">{{ r.scores[x.id]!.score }} / {{ r.scores[x.id]!.total }}</b><span v-else class="muted">—</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
 
       <h4 class="m0">{{ t('hw.submissions') }}</h4>
       <UiSkeleton v-if="!rows && !failed" :lines="5" />

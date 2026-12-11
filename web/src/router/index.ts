@@ -42,6 +42,7 @@ const portalRoutes: RouteRecordRaw[] = [
   portal('', 'portal-home', 'portal.nav.home', () => import('@/pages/portal/PortalHome.vue')),
   portal('schedule', 'portal-schedule', 'portal.nav.schedule', () => import('@/pages/portal/PortalSchedule.vue')),
   portal('homework', 'portal-homework', 'portal.nav.homework', () => import('@/pages/portal/PortalHomework.vue')),
+  portal('homework/:hid(\\d+)/words/:tid(\\d+)', 'portal-words', 'portal.nav.homework', () => import('@/pages/portal/PortalWords.vue')),
   portal('progress', 'portal-progress', 'portal.nav.progress', () => import('@/pages/portal/PortalProgress.vue')),
   portal('payments', 'portal-payments', 'portal.nav.payments', () => import('@/pages/portal/PortalPayments.vue')),
   portal('games', 'portal-games', 'nv.gm.title', () => import('@/pages/portal/PortalGames.vue')),

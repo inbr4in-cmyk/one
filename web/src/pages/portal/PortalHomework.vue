@@ -94,6 +94,13 @@ async function submit(h: PortalHomework) {
         </div>
       </header>
       <p v-if="h.body" class="m0 pre" style="font-size: 14px">{{ h.body }}</p>
+      <div v-if="h.vocab?.length" class="vc-links" data-testid="hw-words">
+        <RouterLink v-for="x in h.vocab" :key="x.id" :to="`/portal/homework/${h.id}/words/${x.id}`" class="vc-link">
+          <UiIcon name="book" :size="18" />
+          <span class="grow"><b>{{ t('nv.vc.title') }}: {{ x.title }}</b><span class="muted">{{ t('nv.vc.words', { n: x.count }) }}</span></span>
+          <UiChip :tone="x.done ? 'ok' : 'warn'" small>{{ x.done ? t('nv.vc.done', { x: x.score, y: x.total }) : t('nv.vc.notDone') }}</UiChip>
+        </RouterLink>
+      </div>
       <div v-if="h.answer || h.file_url" class="fb-answer">
         <span class="fb-meta">{{ t('portal.hw.yourAnswer') }}</span>
         <p v-if="h.answer" class="m0 pre">{{ h.answer }}</p>
@@ -122,3 +129,10 @@ async function submit(h: PortalHomework) {
     </article>
   </div>
 </template>
+
+<style scoped>
+.vc-links { display: flex; flex-direction: column; gap: 8px }
+.vc-link { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); text-decoration: none; background: var(--surface) }
+.vc-link .grow { flex: 1; min-width: 0; display: flex; flex-direction: column }
+.vc-link .muted { font-size: 12.5px }
+</style>

@@ -50,6 +50,7 @@ export interface PortalMark {
 }
 
 export interface PortalHomework {
+  vocab?: import('./vocab').MyTopic[]
   id: number
   title: string
   body: string | null

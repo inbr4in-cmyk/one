@@ -112,7 +112,8 @@ DEFAULT_SETTINGS = {
     # Rules p.362: freezing needs a month prepaid. 12 = 3 lessons a week × 4 weeks (all default levels have 3–4).
     "freeze_prepaid_lessons": 12,
     "absence_notice_hours": 3,
-    "coins": {"attendance": 5, "homework": 5, "perfect_month": 50, "final_test": 100, "birthday": 50, "referral": 200},
+    "vocab_pass_percent": 80,
+    "coins": {"attendance": 5, "homework": 5, "vocab": 0, "perfect_month": 50, "final_test": 100, "birthday": 50, "referral": 200},
 }
 
 RATES = {

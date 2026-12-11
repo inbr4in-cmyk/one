@@ -78,6 +78,16 @@ class OeApi {
   Future<List<Homework>> homework(int studentId) async =>
       parseList(await client.get('/portal/students/$studentId/homework'), Homework.fromJson);
 
+  Future<VocabTopic> vocab(int studentId, int homeworkId, int topicId) async =>
+      VocabTopic.fromJson(await client.get('/portal/students/$studentId/homework/$homeworkId/vocab/$topicId') as Json);
+
+  Future<List<VocabQuestion>> vocabStart(int studentId, int homeworkId, int topicId) async => parseList(
+      (await client.post('/portal/homework/$homeworkId/vocab/$topicId/start', {'student_id': studentId}) as Json)['questions'],
+      VocabQuestion.fromJson);
+
+  Future<Json> vocabFinish(int studentId, int homeworkId, int topicId, List<int?> answers) async =>
+      await client.post('/portal/homework/$homeworkId/vocab/$topicId/finish', {'student_id': studentId, 'answers': answers}) as Json;
+
   Future<void> submitHomework(int homeworkId, int studentId, {String? answer, String? fileKey}) =>
       client.post('/portal/homework/$homeworkId/submit', {'student_id': studentId, 'answer': answer, 'file_key': fileKey});
 

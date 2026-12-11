@@ -13,6 +13,10 @@ async def balance(db: AsyncSession, student_id: int) -> int:
 
 async def award_auto(db: AsyncSession, student_id: int, kind: str, ref: tuple[str, int], reason: str) -> bool:
     amounts = await setting(db, "coins") or {}
+    if kind not in amounts:  # a kind added after the school saved its own amounts
+        from app.seed import DEFAULT_SETTINGS
+
+        amounts = {**DEFAULT_SETTINGS["coins"], **amounts}
     amount = int(amounts.get(kind, 0))
     if amount <= 0:
         return False

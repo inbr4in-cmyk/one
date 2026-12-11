@@ -194,7 +194,7 @@ class Attendance {
 
 class Homework {
   Homework({required this.id, required this.title, required this.status, this.body, this.dueAt, this.grade,
-      this.teacherComment, this.answer, this.fileUrl});
+      this.teacherComment, this.answer, this.fileUrl, this.vocab = const []});
   factory Homework.fromJson(Json j) => Homework(
         id: _i(j['id']),
         title: _s(j['title']) ?? '',
@@ -205,7 +205,9 @@ class Homework {
         teacherComment: _s(j['teacher_comment']),
         answer: _s(j['answer']),
         fileUrl: _s(j['file_url']),
+        vocab: parseList(j['vocab'] ?? const [], VocabTopic.fromJson),
       );
+  final List<VocabTopic> vocab;
   final int id;
   final String title;
   final String? body;
@@ -715,4 +717,75 @@ class AboutDoc {
   final int id;
   final String title;
   final List<DocBlock> blocks;
+}
+
+/// A word topic of a homework with the state of the pupil's one check (owner, 11.12.2026).
+class VocabTopic {
+  VocabTopic({required this.id, required this.level, required this.title, required this.count, this.done = false,
+      this.started = false, this.score, this.total, this.questions = 0, this.words = const [], this.review});
+  factory VocabTopic.fromJson(Json j) => VocabTopic(
+        id: _i(j['id']),
+        level: _s(j['level']) ?? '',
+        title: _s(j['title']) ?? '',
+        count: _in(j['count']) ?? 0,
+        done: j['done'] == true,
+        started: j['started'] == true,
+        score: _in(j['score']),
+        total: _in(j['total']),
+        questions: _in(j['questions']) ?? 0,
+        words: parseList(j['words'] ?? const [], VocabWord.fromJson),
+        review: j['review'] == null ? null : parseList(j['review'], VocabReview.fromJson),
+      );
+  final int id;
+  final String level;
+  final String title;
+  final int count;
+  bool done;
+  final bool started;
+  int? score;
+  int? total;
+  final int questions;
+  final List<VocabWord> words;
+  List<VocabReview>? review;
+}
+
+class VocabWord {
+  VocabWord({required this.en, this.ipa, this.ru, this.kk, this.ex});
+  factory VocabWord.fromJson(Json j) =>
+      VocabWord(en: _s(j['en']) ?? '', ipa: _s(j['ipa']), ru: _s(j['ru']), kk: _s(j['kk']), ex: _s(j['ex']));
+  final String en;
+  final String? ipa;
+  final String? ru;
+  final String? kk;
+  final String? ex;
+}
+
+class VocabReview {
+  VocabReview({required this.en, required this.ok, this.ru, this.kk});
+  factory VocabReview.fromJson(Json j) => VocabReview(en: _s(j['en']) ?? '', ok: j['ok'] == true, ru: _s(j['ru']), kk: _s(j['kk']));
+  final String en;
+  final bool ok;
+  final String? ru;
+  final String? kk;
+}
+
+/// A question of the check as the server gives it: no key inside.
+class VocabQuestion {
+  VocabQuestion({required this.kind, required this.options, this.en, this.ipa, this.ru, this.kk, this.say});
+  factory VocabQuestion.fromJson(Json j) => VocabQuestion(
+        kind: _s(j['kind']) ?? 'en2tr',
+        en: _s(j['en']),
+        ipa: _s(j['ipa']),
+        ru: _s(j['ru']),
+        kk: _s(j['kk']),
+        say: _s(j['say']),
+        options: parseList(j['options'] ?? const [], (o) => VocabWord(en: _s(o['en']) ?? '', ru: _s(o['ru']), kk: _s(o['kk']))),
+      );
+  final String kind;
+  final String? en;
+  final String? ipa;
+  final String? ru;
+  final String? kk;
+  final String? say;
+  final List<VocabWord> options;
 }
