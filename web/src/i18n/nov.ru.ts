@@ -262,7 +262,7 @@ export default {
       badNumber: 'Введите целые числа', imported: 'План загружен: недель {n}', preview: 'В файле недель: {rows}. Добавится {added}, изменится {changed}, без изменений {same}.',
       studentsTitle: 'Активные ученики: цель и факт', noGoal: 'Цель по ученикам ещё не загружена',
       m: { leads: 'Лиды', trial_booked: 'Записи на пробный', trial_visited: 'Пришли на пробный', sales: 'Продажи' },
-      tile: 'План недели', tileSales: 'Продажи за неделю', tileLeads: 'Лиды', of: '{x} из {y}',
+      tile: 'План недели', tileSales: 'Продажи', tileNeed: 'на сегодня нужно {n} · осталось {m}', tileDone: 'план выполнен', tileLeads: 'Лиды', of: '{x} из {y}',
     },
     fs: {
       cashflow: 'Движение денег', turnover: 'Оборотка', line: 'Статья', total: 'Итого', opening: 'Сальдо на начало', closing: 'Сальдо на конец',

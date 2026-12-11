@@ -373,5 +373,5 @@ async def tile(db: DB, actor: Actor = require_staff()) -> list[dict]:
     w = monday(today())
     data = await weeks(db, _scope(actor, None), w, w)
     return [{"branch_id": r["branch_id"], "branch": r["branch"], "week_start": r["week_start"],
-             **{k: {"plan": r["plan"][k], "fact": r["fact"][k], "percent": r["percent"][k], "plan_today": r["plan_today"][k]} for k in ("sales", "leads")}}
+             **{k: {"plan": r["plan"][k], "fact": r["fact"][k], "percent": r["percent"][k], "plan_today": r["plan_today"][k]} for k in METRICS}}
             for r in data["weeks"]]

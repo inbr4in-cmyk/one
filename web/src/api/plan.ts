@@ -17,7 +17,7 @@ export interface PlanMonth {
 export interface PlanMonthly { months: PlanMonth[]; total: PlanMonth }
 export interface PlanNorm extends Nums { id: number; branch_id: number; branch: string; valid_from: string; current: boolean; sales_manager: string | null; office_manager: string | null }
 export interface PlanImport { rows: number; added: number; changed: number; same: number; errors: string[]; saved: boolean }
-export interface PlanTile { branch_id: number; branch: string; sales: TileNum; leads: TileNum }
+export interface PlanTile { branch_id: number; branch: string; sales: TileNum; leads: TileNum; trial_booked?: TileNum; trial_visited?: TileNum }
 interface TileNum { plan: number; fact: number; percent: number | null; plan_today: number }
 export interface PlanFilter { branch_id?: number | null; date_from?: string; date_to?: string }
 
