@@ -14,7 +14,7 @@ import LostReasonModal from '@/components/crm/LostReasonModal.vue'
 import CrmAnalytics from '@/components/crm/CrmAnalytics.vue'
 import CrmCalls from '@/components/crm/CrmCalls.vue'
 import CrmTasks from '@/components/crm/CrmTasks.vue'
-import { crmApi, type Board, type Lead, type LostKind, type Pipeline, type Stage } from '@/api/crm'
+import { crmApi, leadTasksApi, type Board, type Lead, type LostKind, type Pipeline, type Stage, type TaskSummary } from '@/api/crm'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import { useBranchStore } from '@/stores/branch'
@@ -81,8 +81,13 @@ const freeCount = computed(() => board.value?.columns.reduce((a, c) => a + c.lea
 const visible = (leads: Lead[]) => leads.filter((l) => (!waitingOnly.value || isWaiting(l)) && (!freeOnly.value || l.free))
 const stageName = (s: Stage) => (te(`crm.stage.${s.code}`) && !stageRenamed(s.code, s.name) ? t(`crm.stage.${s.code}`) : s.name)
 
+const sum = ref<TaskSummary | null>(null)
+async function loadSum() {
+  sum.value = await leadTasksApi.summary(branch.filterId).catch(() => sum.value)
+}
 async function load() {
   if (tab.value === 'analytics' || tab.value === 'tasks' || tab.value === 'calls') return
+  void loadSum()
   const my = ++seq
   loading.value = !board.value || board.value.pipeline.code !== tab.value
   try {
@@ -233,6 +238,13 @@ function onCardKey(e: KeyboardEvent, l: Lead) {
       </button>
     </div>
 
+    <div v-if="sum && tab === 'main'" class="crm-sum" data-testid="crm-sum">
+      <button type="button" @click="tab = 'tasks'"><span>{{ t('nv.cs.today') }}</span><b>{{ sum.today }}</b></button>
+      <button type="button" @click="tab = 'tasks'"><span>{{ t('nv.cs.noTask') }}</span><b :class="{ warn: sum.no_task }">{{ sum.no_task }}</b></button>
+      <button type="button" @click="tab = 'tasks'"><span>{{ t('nv.cs.overdue') }}</span><b :class="{ red: sum.overdue }">{{ sum.overdue }}</b></button>
+      <div><span>{{ t('nv.cs.fresh') }}</span><b>{{ sum.new_today }} / {{ sum.new_yesterday }}</b></div>
+    </div>
+
     <div class="scroll-x scroll-top">
       <div v-if="loading" class="kanban"><div v-for="i in 5" :key="i" class="col"><UiSkeleton :lines="5" /></div></div>
       <div v-else-if="board" class="kanban">
@@ -246,6 +258,7 @@ function onCardKey(e: KeyboardEvent, l: Lead) {
             <span class="st" :style="{ background: tone(c.stage.color) }" /><b>{{ stageName(c.stage) }}</b><span class="c">{{ c.total }}</span><span class="sp" />
             <UiIcon v-if="!canDrop(c.stage)" name="lock" :size="14" class="muted" :title="t('crm.trialDoneAuto')" />
           </div>
+          <p v-if="c.stage.hint" class="col-hint">{{ c.stage.hint }}</p>
           <TransitionGroup name="fade" tag="div" class="col-b">
             <article
               v-for="l in visible(c.leads)" :key="l.id" class="lead" :class="{ hot: isWaiting(l), dragging: dragId === l.id, star: l.is_hot, unans: l.unanswered || isWaiting(l), free: l.free }"

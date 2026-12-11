@@ -45,6 +45,7 @@ class StageOut(ORM):
     is_lost: bool
     stale_after_hours: int | None = None
     work_hours: int | None = None
+    hint: str | None = None
     # Built-in stages drive automation (trial booked, paid...): they can be renamed and recoloured, not removed.
     system: bool = False
 
@@ -250,6 +251,8 @@ class StageIn(In):
     stale_after_hours: int | None = Field(default=None, ge=1, le=24 * 365)
     # hours for the manager to work a lead on this stage, then the lead is free for everyone; empty = no control
     work_hours: int | None = Field(default=None, ge=1, le=24 * 30)
+    # what to do on this stage: shown under the column's name; left out = not changed
+    hint: str | None = Field(default=None, max_length=500)
 
 
 @router.post("/pipelines/{pipeline_id}/stages", response_model=StageOut, status_code=201)
@@ -263,7 +266,8 @@ async def add_stage(pipeline_id: int, body: StageIn, db: DB, actor: Actor = requ
     pos = next((i for i, x in enumerate(stages) if _tail(x)), len(stages))
     n = await db.scalar(select(func.count()).select_from(LeadStage).where(LeadStage.pipeline_id == p.id))
     st = LeadStage(pipeline_id=p.id, name=body.name.strip(), code=f"custom_{p.id}_{n + 1}", color=body.color,
-                   stale_after_hours=body.stale_after_hours, work_hours=body.work_hours, order=pos)
+                   stale_after_hours=body.stale_after_hours, work_hours=body.work_hours, order=pos,
+                   hint=(body.hint or "").strip() or None)
     stages.insert(pos, st)
     db.add(st)
     for i, x in enumerate(stages):
@@ -280,8 +284,10 @@ async def edit_stage(stage_id: int, body: StageIn, db: DB, actor: Actor = requir
     st = await db.get(LeadStage, stage_id)
     if st is None or st.archived_at is not None:
         raise not_found("Этап")
-    before = snapshot(st, ["name", "color", "stale_after_hours", "work_hours"])
+    before = snapshot(st, ["name", "color", "stale_after_hours", "work_hours", "hint"])
     st.name, st.color, st.stale_after_hours = body.name.strip(), body.color, body.stale_after_hours
+    if "hint" in body.model_fields_set:
+        st.hint = (body.hint or "").strip() or None
     if not (st.is_won or st.is_lost):
         st.work_hours = body.work_hours
     if crm_svc.quiet(st):

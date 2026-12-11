@@ -2,7 +2,7 @@
 import LevelPlanModal from '@/components/settings/LevelPlanModal.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton, UiCard, UiCheck, UiEmptyState, UiField, UiInput, UiModal, UiPrompt, UiSelect, UiSkeleton, UiTabs } from '@/components/ui'
+import { UiButton, UiCard, UiCheck, UiEmptyState, UiField, UiInput, UiModal, UiPrompt, UiSelect, UiSkeleton, UiTabs, UiTextarea } from '@/components/ui'
 import { financeApi, type ExpenseCategory } from '@/api/finance'
 import { orgApi, type Branch, type Level, type LevelIn, type Room } from '@/api/org'
 import { crmApi, sourcesApi, type Pipeline, type Stage } from '@/api/crm'
@@ -238,19 +238,19 @@ const pipeline = computed(() => pipelines.value?.find((p) => p.id === pipelineId
 const pipelineOptions = computed(() => (pipelines.value ?? []).map((p) => ({ value: p.id, label: p.name })))
 const stageModal = ref(false)
 const stageId = ref<number | null>(null)
-const sf = reactive({ name: '', color: '#5B6782', stale: '', work: '', closed: false, quiet: false })
+const sf = reactive({ name: '', color: '#5B6782', stale: '', work: '', hint: '', closed: false, quiet: false })
 async function loadPipelines() {
   pipelines.value = await crmApi.pipelines().catch(() => [])
   if (!pipeline.value) pipelineId.value = pipelines.value[0]?.id ?? 0
 }
 function openStage(s: Stage | null) {
   stageId.value = s?.id ?? null
-  Object.assign(sf, { name: s?.name ?? '', color: s?.color ?? '#5B6782', stale: s?.stale_after_hours ? String(s.stale_after_hours) : '', work: s?.work_hours ? String(s.work_hours) : '', closed: !!s && (s.is_won || s.is_lost || s.code === 'old'), quiet: s?.code === 'old' })
+  Object.assign(sf, { name: s?.name ?? '', color: s?.color ?? '#5B6782', stale: s?.stale_after_hours ? String(s.stale_after_hours) : '', work: s?.work_hours ? String(s.work_hours) : '', hint: s?.hint ?? '', closed: !!s && (s.is_won || s.is_lost || s.code === 'old'), quiet: s?.code === 'old' })
   stageModal.value = true
 }
 async function saveStage() {
   if (!pipeline.value || !sf.name.trim()) return toast.error(t('dict.nameMin'))
-  const body = { name: sf.name.trim(), color: sf.color, stale_after_hours: sf.stale ? Math.max(1, Math.round(Number(sf.stale))) : null, work_hours: sf.work ? Math.max(1, Math.round(Number(sf.work))) : null }
+  const body = { name: sf.name.trim(), color: sf.color, stale_after_hours: sf.stale ? Math.max(1, Math.round(Number(sf.stale))) : null, work_hours: sf.work ? Math.max(1, Math.round(Number(sf.work))) : null, hint: sf.hint.trim() || null }
   busy.value = true
   try {
     if (stageId.value) await crmApi.editStage(stageId.value, body)
@@ -563,6 +563,7 @@ watch(tab, loadTab)
       <UiInput v-model="sf.name" :label="t('dict.stageName')" :maxlength="120" autofocus />
       <UiInput v-if="!sf.quiet" v-model="sf.stale" type="number" inputmode="numeric" :min="1" :label="t('dict.stale')" />
       <UiInput v-if="!sf.closed" v-model="sf.work" type="number" inputmode="numeric" :min="1" :label="t('nv.lw.workHours')" />
+      <UiTextarea v-model="sf.hint" :label="t('nv.cs.hint')" :rows="3" :maxlength="500" />
       <label class="color-row"><input v-model="sf.color" type="color" /> {{ t('dict.color') }}</label>
     </form>
     <template #footer="{ close }">

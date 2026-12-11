@@ -15,6 +15,8 @@ export interface Stage {
   stale_after_hours?: number | null
   /** hours the manager has to work a lead on this stage, then every manager sees it */
   work_hours?: number | null
+  /** what to do on this stage, shown under the column's name */
+  hint?: string | null
   /** built-in: renamed and recoloured, never removed */
   system?: boolean
 }
@@ -24,6 +26,7 @@ export interface StageIn {
   color: string
   stale_after_hours: number | null
   work_hours?: number | null
+  hint?: string | null
 }
 
 export interface Pipeline {
@@ -186,7 +189,10 @@ export interface TrialSlot {
   room_name: string
 }
 
+export interface TaskSummary { wide: boolean; today: number; overdue: number; no_task: number; new_today: number; new_yesterday: number }
+
 export const leadTasksApi = {
+  summary: (branch_id?: number | null) => http.get<TaskSummary>(`/crm/tasks/summary${qs({ branch_id })}`, { silent: true }),
   board: (p: { box: 'mine' | 'all'; branch_id?: number | null; user_id?: number | null; q?: string }) => http.get<TaskBoard>(`/crm/tasks${qs(p)}`),
   ofLead: (leadId: number) => http.get<LeadTask[]>(`/crm/leads/${leadId}/tasks`),
   add: (leadId: number, body: LeadTaskIn) => http.post<LeadTask>(`/crm/leads/${leadId}/tasks`, body),

@@ -75,3 +75,31 @@ async def test_after_a_trial_the_teacher_writes_the_level_and_the_admin_decides(
     assert r.status_code == 200 and r.json()["status"] == "done", r.text
     notes = [e.text for e in await db.scalars(select(LeadEvent).where(LeadEvent.lead_id == lead["id"], LeadEvent.meta["trial_level"].as_boolean()))]
     assert any("Читает хорошо" in x for x in notes) and any("EL-9" in x for x in notes)
+
+
+async def test_crm_strip_and_stage_hint(client, db, owner_h):
+    from app.models import LeadStage, Pipeline
+
+    bid = await branch_id(db, YANGI)
+    a = await make_staff(db, "sales", [YANGI], "+77081100021", "Менеджер А")
+    b = await make_staff(db, "sales", [YANGI], "+77081100022", "Менеджер Б")
+    ah, bh = await login(client, a.phone), await login(client, b.phone)
+    one = (await client.post("/api/crm/leads", headers=ah, json={"full_name": "Лид А1", "phone": "+77017110021", "branch_id": bid})).json()
+    await client.post("/api/crm/leads", headers=ah, json={"full_name": "Лид А2", "phone": "+77017110022", "branch_id": bid})
+    await client.post("/api/crm/leads", headers=bh, json={"full_name": "Лид Б1", "phone": "+77017110023", "branch_id": bid})
+    r = await client.post(f"/api/crm/leads/{one['id']}/tasks", headers=ah, json={"title": "Позвонить", "due_at": (now() - timedelta(minutes=5)).isoformat()})
+    assert r.status_code == 201, r.text
+    sa_ = (await client.get("/api/crm/tasks/summary", headers=ah)).json()
+    sb = (await client.get("/api/crm/tasks/summary", headers=bh)).json()
+    so = (await client.get("/api/crm/tasks/summary", headers=owner_h)).json()
+    assert sa_["overdue"] == 1 and sa_["no_task"] == 1 and sa_["new_today"] == 2 and sa_["new_yesterday"] == 0
+    assert sb["overdue"] == 0 and sb["no_task"] == 1 and sb["new_today"] == 1
+    assert sa_["wide"] is False and so["wide"] is True and so["overdue"] == 1 and so["no_task"] == 2 and so["new_today"] == 3
+    # the text under the column's name is kept with the stage and shown on the board
+    st = await db.scalar(select(LeadStage).join(Pipeline, Pipeline.id == LeadStage.pipeline_id).where(Pipeline.code == "main", LeadStage.code == "new"))
+    body = {"name": st.name, "color": st.color, "stale_after_hours": st.stale_after_hours, "work_hours": st.work_hours}
+    r = await client.patch(f"/api/crm/stages/{st.id}", headers=owner_h, json=body | {"hint": "Позвони в течение 10 минут"})
+    assert r.status_code == 200 and r.json()["hint"] == "Позвони в течение 10 минут", r.text
+    assert (await client.patch(f"/api/crm/stages/{st.id}", headers=owner_h, json=body)).json()["hint"] == "Позвони в течение 10 минут"
+    board = (await client.get("/api/crm/board?pipeline=main", headers=ah)).json()
+    assert next(c for c in board["columns"] if c["stage"]["code"] == "new")["stage"]["hint"] == "Позвони в течение 10 минут"

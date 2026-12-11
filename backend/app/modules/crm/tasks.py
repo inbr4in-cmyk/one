@@ -122,6 +122,34 @@ async def lead_tasks(db: DB, actor: Actor = require("crm", "view"), box: str = "
             "wide": _wide(actor), "people": people}
 
 
+@router.get("/tasks/summary")
+async def tasks_summary(db: DB, actor: Actor = require("crm", "view"), branch_id: int | None = None) -> dict:
+    """The strip above the board (owner, 11.12.2026): a manager sees his own numbers, who sees the whole branch or
+    network sees them all."""
+    uid = None if _wide(actor) and actor.can("students", "archive") else actor.id  # the owner and branch admins see everybody's
+    visible = select(Lead.id).where(Lead.archived_at.is_(None), lead_filter(actor))
+    if branch_id:
+        visible = visible.where((Lead.branch_id == branch_id) | Lead.branch_id.is_(None))
+    base = select(func.count()).select_from(Task).where(LEAD_TASK, OPEN, Task.link_id.in_(visible))
+    if uid:
+        base = base.where(Task.id.in_(select(TaskAssignee.task_id).where(TaskAssignee.user_id == uid)))
+    start = at_local(today(), datetime.min.time())
+    end = start + timedelta(days=1)
+    has_task = select(Task.id).where(LEAD_TASK, Task.link_id == Lead.id, OPEN).exists()
+    mine = ((Lead.assignee_id == uid) | (Lead.owner_id == uid) | (Lead.assignee_id.is_(None) & Lead.owner_id.is_(None))) if uid else None
+    bare = select(func.count()).select_from(Lead).join(LeadStage, LeadStage.id == Lead.stage_id).where(
+        Lead.id.in_(visible), LeadStage.is_won.is_(False), LeadStage.is_lost.is_(False), LeadStage.code != "old", ~has_task)
+    fresh = select(func.count()).select_from(Lead).where(Lead.id.in_(visible), crm_svc.not_return())
+    if mine is not None:
+        bare, fresh = bare.where(mine), fresh.where(mine)
+    return {"wide": uid is None,
+            "today": await db.scalar(base.where(Task.due_at >= start, Task.due_at < end)) or 0,
+            "overdue": await db.scalar(base.where(Task.due_at < now())) or 0,
+            "no_task": await db.scalar(bare) or 0,
+            "new_today": await db.scalar(fresh.where(Lead.created_at >= start)) or 0,
+            "new_yesterday": await db.scalar(fresh.where(Lead.created_at >= start - timedelta(days=1), Lead.created_at < start)) or 0}
+
+
 @router.get("/leads/{lead_id}/tasks")
 async def tasks_of_lead(lead_id: int, db: DB, actor: Actor = require("crm", "view")) -> list[dict]:
     lead = await get_lead_scoped(db, actor, lead_id)

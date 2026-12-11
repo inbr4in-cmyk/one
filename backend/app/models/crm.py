@@ -45,6 +45,8 @@ class LeadStage(IdMixin, TimestampMixin, ArchiveMixin, Base):
     # trial booking, a reply). After that the lead is «свободный»: everyone sees it, who works it first takes it.
     # On «Записан на пробный» the clock starts when the client did not come to the trial. Empty = no control.
     work_hours: Mapped[IntN]
+    # What the manager does on this stage: shown under the column's name on the board (owner, 11.12.2026).
+    hint: Mapped[str | None] = mapped_column(String(500), nullable=True, default=None)
 
 
 class LeadStageAccess(IdMixin, Base):
