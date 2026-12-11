@@ -51,6 +51,10 @@ String mapServerLink(String? link) {
       return '/notifications';
     case 'profile':
       return '/profile';
+    case 'freeze':
+      return '/freeze';
+    case 'games':
+      return '/games';
     case 'books':
       return '/books';
     case 'news':

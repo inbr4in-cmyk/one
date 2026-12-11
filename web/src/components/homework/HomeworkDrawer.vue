@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { firstName } from '@/utils/name'
 import { nowMs } from '@/utils/clock'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -81,7 +82,7 @@ async function saveCheck(r: HomeworkSubmission) {
     justChecked.value = new Set([...justChecked.value, r.student_id])
     Object.assign(r, { status: 'checked', grade: body.grade, teacher_comment: body.comment })
     checking.value = null
-    toast.ok(t('hw.checked', { name: r.full_name.split(' ')[0] }))
+    toast.ok(t('hw.checked', { name: firstName(r.full_name) }))
     emit('changed')
   } catch (e) {
     error.value = apiErr(e) ?? t('errors.generic')

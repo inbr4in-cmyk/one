@@ -93,6 +93,9 @@ DEFAULT_SETTINGS = {
     # text in WhatsApp only when the school switched it on.
     # Owner, 11.12.2026: a student in debt for this many days gets a task for the branch admin (-1 = off).
     "debt_task_days": 3,
+    "social_telegram": "https://t.me/+oCiVflyEzFowMjBi",
+    "social_instagram": "https://www.instagram.com/1eng.kz",
+    "social_tiktok": "",
     "trial_remind_hours": 3,
     "trial_remind_client": False,
     "trial_remind_text": "Здравствуйте, {name}! Напоминаем: сегодня в {time} пробный урок в One English, {branch}{address}. Ждём вас! Если не получается прийти, напишите нам.",

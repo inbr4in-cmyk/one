@@ -28,6 +28,12 @@ String todayLine(String locale) {
   return '${weekdayLong(n, locale)}, ${dayMonth(n, locale)}';
 }
 
+/// Names are kept as «Фамилия Имя Отчество»: a person is called by the second word (owner, 11.12.2026).
+String givenName(String full) {
+  final p = full.trim().split(RegExp(r'\s+')).where((x) => x.isNotEmpty).toList();
+  return p.length >= 2 ? p[1] : (p.isEmpty ? '' : p.first);
+}
+
 String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
 /// 33 500 ₸ (amounts are whole tenge).

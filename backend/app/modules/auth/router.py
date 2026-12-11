@@ -258,7 +258,7 @@ async def portal_login(body: LoginIn, request: Request, response: Response, db: 
     s = get_settings()
     await hit(f"login:ip-hard:{ip}", s.login_rate_per_minute * 6, 60)
     phone = normalize_phone(body.phone)
-    fail = HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверный номер или дата рождения")
+    fail = HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверный номер или пароль")
     try:
         await hit(f"login:ip:{ip}", s.login_rate_per_minute, 60)
         await hit(f"login:phone:{phone}", s.login_rate_per_minute, 60)
@@ -281,6 +281,9 @@ async def portal_login(body: LoginIn, request: Request, response: Response, db: 
             ok = verify_password(body.password, user.password_hash)
         else:
             ok = len(digits) == 8 and any(hmac.compare_digest(b, digits) for b in await portal_birthdays(db, user))
+            # A parent (owner, 11.12.2026): the last six digits of his own number, until he makes his own password.
+            if not ok and user.kind == UserKind.PARENT and len(digits) == 6 and digits == body.password.strip():
+                ok = hmac.compare_digest(phone[-6:], digits)
     if not ok:
         await service.record_failure(db, phone, ip, user if user is not None and user.kind != UserKind.STAFF else None)
         await get_kv().incr(f"portal:fails:{phone}", 900)
@@ -474,11 +477,14 @@ async def change_password(body: PasswordIn, actor: CurrentActor, db: DB) -> None
         if u.password_hash:
             if not verify_password(body.old_password, u.password_hash):
                 raise bad_request("Текущий пароль неверный")
-        elif not any(hmac.compare_digest(b, old) for b in days):
+        elif not any(hmac.compare_digest(b, old) for b in days) and not (
+                u.kind == UserKind.PARENT and len(old) == 6 and hmac.compare_digest((u.phone or "")[-6:], old)):
             raise bad_request("Текущий пароль неверный")
         new = body.new_password
         if "".join(c for c in new if c.isdigit()) in days and not any(c.isalpha() for c in new):
             raise bad_request("Пароль не должен быть датой рождения")
+        if u.phone and new.isdigit() and new in "".join(c for c in u.phone if c.isdigit()):
+            raise bad_request("Пароль не должен быть частью номера телефона")
         if len(set(new)) < 3:
             raise bad_request("Этот пароль слишком простой, придумайте другой")
     u.password_hash = hash_password(body.new_password)

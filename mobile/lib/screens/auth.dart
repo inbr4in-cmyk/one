@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../api/api_client.dart';
@@ -89,7 +88,7 @@ class OfflineScreen extends StatelessWidget {
       );
 }
 
-/// 1b — phone number with a fixed +7 prefix; the code goes to WhatsApp.
+/// 1b — phone number with a fixed +7 prefix and the password (birth date, six digits of the number, or an own one).
 class LoginPhoneScreen extends StatefulWidget {
   const LoginPhoneScreen({super.key});
 
@@ -99,7 +98,10 @@ class LoginPhoneScreen extends StatefulWidget {
 
 class _LoginPhoneScreenState extends State<LoginPhoneScreen> {
   final _ctl = TextEditingController();
+  final _pwd = TextEditingController();
+  final _pwdFocus = FocusNode();
   bool _busy = false;
+  bool _hide = true;
   String? _error;
 
   String get _digits => _ctl.text.replaceAll(RegExp(r'\D'), '');
@@ -107,25 +109,32 @@ class _LoginPhoneScreenState extends State<LoginPhoneScreen> {
   @override
   void dispose() {
     _ctl.dispose();
+    _pwd.dispose();
+    _pwdFocus.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
     final t = context.t;
+    if (_busy) return;
     if (_digits.length != 10) {
       setState(() => _error = t.phoneInvalid);
+      return;
+    }
+    if (_pwd.text.trim().isEmpty) {
+      setState(() => _error = t.passwordRequired);
       return;
     }
     setState(() {
       _busy = true;
       _error = null;
     });
-    final phone = '+7$_digits';
     try {
-      await context.read<Session>().requestCode(phone);
-      if (mounted) context.push('/login/code', extra: phone);
+      await context.read<Session>().signIn('+7$_digits', _pwd.text.trim());
     } catch (e) {
-      if (mounted) setState(() => _error = errorText(context, e));
+      if (mounted) {
+        setState(() => _error = e is ApiException && e.status == 401 && e.detail.isEmpty ? t.loginWrong : errorText(context, e));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -167,8 +176,8 @@ class _LoginPhoneScreenState extends State<LoginPhoneScreen> {
                   autofocus: true,
                   keyboardType: TextInputType.phone,
                   autofillHints: const [AutofillHints.telephoneNumberNational],
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _submit(),
+                  textInputAction: TextInputAction.next,
+                  onSubmitted: (_) => _pwdFocus.requestFocus(),
                   inputFormatters: [_PhoneMask()],
                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.w500, letterSpacing: .4, color: oe.ink,
                       fontFeatures: const [FontFeature.tabularFigures()]),
@@ -179,64 +188,37 @@ class _LoginPhoneScreenState extends State<LoginPhoneScreen> {
               ),
             ]),
           ),
+          const SizedBox(height: 16),
+          TextField(
+            key: const Key('password'),
+            controller: _pwd,
+            focusNode: _pwdFocus,
+            obscureText: _hide,
+            autocorrect: false,
+            enableSuggestions: false,
+            autofillHints: const [AutofillHints.password],
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _submit(),
+            decoration: InputDecoration(
+              labelText: t.passwordLabel,
+              helperText: t.passwordHint,
+              helperMaxLines: 3,
+              suffixIcon: IconButton(
+                  tooltip: t.passwordLabel,
+                  onPressed: () => setState(() => _hide = !_hide),
+                  icon: Icon(_hide ? Icons.visibility_outlined : Icons.visibility_off_outlined, color: oe.muted)),
+            ),
+          ),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(_error!, style: TextStyle(color: oe.red, fontSize: 13)),
             ),
           const SizedBox(height: 20),
-          Text(t.codeChannel, style: TextStyle(fontSize: 13, color: oe.muted, fontWeight: FontWeight.w500)),
-          const SizedBox(height: 6),
-          Row(children: [
-            Expanded(child: _Channel(icon: 'whatsapp-color', title: 'WhatsApp', text: t.waFast, on: true)),
-            const SizedBox(width: 10),
-            Expanded(child: _Channel(icon: 'chat', title: 'SMS', text: t.smsSoon, on: false)),
-          ]),
-          const SizedBox(height: 20),
-          OeButton(t.getCode, loading: _busy, onPressed: _submit),
+          OeButton(t.signIn, key: const Key('sign-in'), loading: _busy, onPressed: _submit),
           const SizedBox(height: 20),
           Text(t.noNumber(AppConfig.schoolWhatsApp),
               textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: oe.muted)),
-        ]),
-      ),
-    );
-  }
-}
-
-class _Channel extends StatelessWidget {
-  const _Channel({required this.icon, required this.title, required this.text, required this.on});
-  final String icon;
-  final String title;
-  final String text;
-  final bool on;
-
-  @override
-  Widget build(BuildContext context) {
-    final oe = context.oe;
-    return Opacity(
-      opacity: on ? 1 : .55,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: oe.surface,
-          borderRadius: BorderRadius.circular(OeStyle.cardRadius),
-          border: Border.all(color: on ? oe.primary : oe.line, width: on ? 2 : 1.5),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            OeIcon(icon, size: 22, color: oe.tint),
-            const Spacer(),
-            Container(
-              width: 20,
-              height: 20,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: on ? oe.primary : oe.outline, width: 2)),
-              child: on ? Container(width: 10, height: 10, decoration: BoxDecoration(color: oe.primary, shape: BoxShape.circle)) : null,
-            ),
-          ]),
-          const SizedBox(height: 6),
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-          Text(text, style: TextStyle(fontSize: 12, color: oe.muted)),
         ]),
       ),
     );

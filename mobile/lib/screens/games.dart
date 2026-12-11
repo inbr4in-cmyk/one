@@ -69,7 +69,7 @@ class GamesScreen extends StatelessWidget {
     final s = context.watch<Session>();
     final c = s.child;
     return Column(children: [
-      TabHeader(context.t.navGames, actions: [if (!s.isParent) avatarAction(context)]),
+      NavBar(backLabel: context.t.navCoins, title: context.t.navGames),
       const ChildSwitcher(),
       if (c == null)
         const Expanded(child: NoChild())

@@ -7,7 +7,7 @@ import 'support/app_harness.dart';
 import 'support/fake_backend.dart';
 
 void main() {
-  testWidgets('parent signs in with a WhatsApp code and sees the children', (tester) async {
+  testWidgets('parent signs in with the phone and the six digits of the number and sees the children', (tester) async {
     final be = FakeBackend();
     final h = await pumpApp(tester, be);
     expect(find.text('Вход'), findsOneWidget);
@@ -15,15 +15,14 @@ void main() {
     await tester.enterText(find.byKey(const Key('phone')), '7052000001');
     await tester.pump();
     expect(find.text('705 200 00 01'), findsOneWidget);
-    await tester.tap(find.text('Получить код'));
+    await tester.enterText(find.byKey(const Key('password')), '111111');
+    await tester.tap(find.byKey(const Key('sign-in')));
     await settle(tester);
-    expect(be.requests.last.url.path, '/api/auth/otp/request');
+    expect(be.requests.last.url.path, '/api/auth/portal/login');
     expect(be.bodies.last['phone'], '+77052000001');
-
-    await tester.enterText(find.byKey(const Key('code')), '111111');
-    await settle(tester);
-    expect(find.text('Неверный код'), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('code')), '123456');
+    expect(find.text('Неверный номер или пароль'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('password')), '234500');
+    await tester.tap(find.byKey(const Key('sign-in')));
     await settle(tester);
 
     // A PIN is offered right after the first sign-in.
@@ -40,7 +39,7 @@ void main() {
 
   testWidgets('narrow screen (360×800) renders the login without overflow', (tester) async {
     await pumpApp(tester, FakeBackend(), size: const Size(360, 800));
-    expect(find.text('Получить код'), findsOneWidget);
+    expect(find.text('Войти'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await unmount(tester);
   });

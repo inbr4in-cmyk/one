@@ -676,7 +676,7 @@ const ops: typeof ru = {
   },
   settingsPage: {
     subtitle: 'Сабақ шегеру, хабарлама ережелері және жалақы мөлшерлемелері',
-    group: { attendance: 'Қатысу және шегеру', balance: 'Баланс, бұғаттау, тоқтата тұру', crm: 'CRM', coins: 'Коинды автоматты есептеу', other: 'Басқа' },
+    group: { school: 'Мектеп туралы: әлеуметтік желілер', attendance: 'Қатысу және шегеру', balance: 'Баланс, бұғаттау, тоқтата тұру', crm: 'CRM', coins: 'Коинды автоматты есептеу', other: 'Басқа' },
     key: {
       charge_unexcused_absence: 'Себепсіз қалдырылған сабақты шегеру',
       charge_late: 'Кешіккенде сабақты шегеру',
@@ -694,6 +694,7 @@ const ops: typeof ru = {
       lead_first_reply_warn_min: 'Жауапсыз лид: ескерту, мин',
       lead_stale_hours: 'Лид «тұрып қалды», сағат',
       debt_task_days: 'Борышкер бойынша тапсырма: қарыздың неше күнінен кейін (-1 = өшірулі)',
+      social_telegram: 'Мектептің Telegram сілтемесі', social_instagram: 'Мектептің Instagram сілтемесі', social_tiktok: 'Мектептің TikTok сілтемесі',
       trial_remind_hours: 'Сынақ сабағын неше сағат бұрын еске салу (0 = өшірулі)',
       trial_remind_client: 'Клиентке сынақ сабағы туралы WhatsApp-қа еске салу жіберу',
       trial_remind_text: 'Сынақ сабағы туралы еске салу мәтіні',

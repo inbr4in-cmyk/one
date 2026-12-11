@@ -72,7 +72,7 @@ class _T {
   _T(this.kk);
   final bool kk;
   String get badge => kk ? 'Демо-нұсқа' : 'Демо-версия';
-  String get badgeCode => 'Демо · код 111111';
+  String get badgeCode => 'Демо · любой пароль';
   String get title => kk ? 'Қосымшаның демо-нұсқасы' : 'Демо-версия приложения';
   String get lead => kk
       ? 'Мектептің шынайы деректеріне ұқсас мысалдар. Барлық әрекет тек осы құрылғыда қалады.'
@@ -82,7 +82,7 @@ class _T {
   String get student => kk ? 'Оқушы ретінде кіру' : 'Войти как ученик';
   String get studentHint => kk ? 'Үй тапсырмасы, коиндер, дүкен, топ чаты' : 'Домашка, коины, магазин, чат группы';
   String get phone => kk ? 'Телефон нөмірі арқылы кіру' : 'Войти по номеру телефона';
-  String get phoneHint => kk ? 'Кез келген нөмір, код — 111111' : 'Любой номер, код — 111111';
+  String get phoneHint => kk ? 'Кез келген нөмір мен құпиясөз' : 'Любой номер и любой пароль';
 }
 
 /// Wraps the app with the demo welcome screen (while signed out) and a small «Демо-версия» marker.

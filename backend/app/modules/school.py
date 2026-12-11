@@ -60,7 +60,19 @@ def _first_title(blocks: list[dict], fallback: str) -> str:
 @router.get("/about")
 async def about(db: DB, actor: CurrentActor) -> dict:
     rows = await db.scalars(select(AboutDoc).where(AboutDoc.archived_at.is_(None)).order_by(AboutDoc.position, AboutDoc.id))
-    return {"docs": [_about_out(d) for d in rows], "can_edit": actor.is_staff and actor.can(*ABOUT_EDIT)}
+    return {"docs": [_about_out(d) for d in rows], "can_edit": actor.is_staff and actor.can(*ABOUT_EDIT), "socials": await socials(db)}
+
+
+async def socials(db: DB) -> list[dict]:
+    """The school's pages in social networks (Настройки → «О школе»); only https links are given out."""
+    from app.services.values import setting
+
+    out = []
+    for kind in ("telegram", "instagram", "tiktok"):
+        url = str(await setting(db, f"social_{kind}") or "").strip()
+        if url.startswith("https://") and len(url) <= 300:
+            out.append({"kind": kind, "url": url})
+    return out
 
 
 @router.post("/about", status_code=201)

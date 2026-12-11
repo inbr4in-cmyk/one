@@ -89,6 +89,9 @@ class DemoBackend {
         'token_type': 'bearer',
       };
 
+  /// The freeze asked in this demo run.
+  Map<String, dynamic>? _freeze;
+
   String _roleForPhone(String phone) {
     final digits = phone.replaceAll(RegExp(r'\D'), '');
     final student = phoneOf('student').replaceAll(RegExp(r'\D'), '');
@@ -117,6 +120,10 @@ class DemoBackend {
       case 'POST /auth/otp/verify':
         if (body['code'] != code) return _error(400, 'Неверный или устаревший код');
         // Like the real server: a login response names the device, later logins send it back as X-Device-Token.
+        return _json({..._tokens(_roleForPhone(body['phone'] as String? ?? '')), 'device_token': 'demo-device'});
+      case 'POST /auth/portal/login':
+        final p = (body['phone'] as String? ?? '').replaceAll(RegExp(r'\D'), '');
+        if (p.length != 11 || (body['password'] as String? ?? '').isEmpty) return _error(401, 'Неверный номер или пароль');
         return _json({..._tokens(_roleForPhone(body['phone'] as String? ?? '')), 'device_token': 'demo-device'});
       case 'POST /auth/refresh':
         final t = body['refresh_token'] as String? ?? '';
@@ -167,7 +174,17 @@ class DemoBackend {
     final s = RegExp(r'^/portal/students/(\d+)/schedule$').firstMatch(path);
     if (s != null) return _json(a.schedule(int.parse(s.group(1)!), q['start'], int.tryParse(q['days'] ?? '') ?? 14));
     if (path == '/shop/orders') return _json(a.orders(int.parse(q['student_id'] ?? '0')));
-    if (path == '/about') return _json({'docs': _demoAbout, 'can_edit': false});
+    if (path == '/about') {
+      return _json({
+        'docs': _demoAbout,
+        'can_edit': false,
+        'socials': const [
+          {'kind': 'telegram', 'url': 'https://t.me/+oCiVflyEzFowMjBi'},
+          {'kind': 'instagram', 'url': 'https://www.instagram.com/1eng.kz'},
+        ],
+      });
+    }
+    if (RegExp(r'^/portal/students/\d+/freeze-request$').hasMatch(path)) return _json({'request': _freeze, 'max_days': 31, 'can_ask': true});
     if (path == '/news') return _json({'items': _demoNews(), 'can_create': false});
     if (RegExp(r'^/portal/students/\d+/map$').hasMatch(path)) return _json(_demoMap());
     if (RegExp(r'^/portal/students/\d+/clubs$').hasMatch(path)) return _json(_demoClubs(q['start'], int.tryParse(q['days'] ?? '') ?? 14));
@@ -215,6 +232,11 @@ class DemoBackend {
       return _json(null, 204);
     }
     if (path == '/ws/ticket') return _json({'ticket': 'demo'});
+    if (path == '/auth/password') return _json(null, 204);
+    if (RegExp(r'^/portal/students/\d+/freeze-request$').hasMatch(path)) {
+      _freeze = {'id': 1, 'status': 'pending', 'starts_on': body['starts_on'], 'ends_on': body['ends_on'], 'reason': body['reason'], 'answer': null};
+      return _json({'request': _freeze}, 201);
+    }
     if (path == '/notifications/read-all') {
       for (final n in a.notices) {
         n['read'] = true;

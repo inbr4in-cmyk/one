@@ -269,6 +269,7 @@ void main() {
           ]
         };
     be.overrides['GET /about'] = (_) => {
+          'socials': [{'kind': 'telegram', 'url': 'https://t.me/+oCiVflyEzFowMjBi'}],
           'docs': [
             {
               'id': 1,
@@ -294,9 +295,14 @@ void main() {
     expect(find.text('Финиш'), findsOneWidget);
     GoRouter.of(tester.element(find.text('Финиш'))).pop();
     await settle(tester);
-    await tester.scrollUntilVisible(find.text('Новости и объявления'), 100, scrollable: find.byType(Scrollable).first);
-    await tester.ensureVisible(find.text('Новости и объявления'));
+    // the news and the about page live under «О школе» together with the social networks
+    await tester.scrollUntilVisible(find.text('О школе'), 100, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.text('О школе'));
     await settle(tester);
+    await tester.tap(find.text('О школе'));
+    await settle(tester);
+    expect(find.text('МЫ В СОЦСЕТЯХ'), findsOneWidget);
+    expect(find.text('Telegram'), findsOneWidget);
     await tester.tap(find.text('Новости и объявления'));
     await settle(tester);
     expect(find.text('Каникулы'), findsOneWidget);
@@ -305,10 +311,7 @@ void main() {
     expect(find.text('График.pdf'), findsOneWidget);
     GoRouter.of(tester.element(find.text('Каникулы'))).pop();
     await settle(tester);
-    await tester.scrollUntilVisible(find.text('О нас'), 100, scrollable: find.byType(Scrollable).first);
-    await tester.ensureVisible(find.text('О нас'));
-    await settle(tester);
-    await tester.tap(find.text('О нас'));
+    await tester.tap(find.text('Информация о школе'));
     await settle(tester);
     expect(find.text('One English'), findsOneWidget);
     expect(find.text('Контакты'), findsOneWidget);

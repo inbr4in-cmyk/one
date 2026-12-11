@@ -44,7 +44,7 @@ class TaskPatch(In):
 
 
 # Owner, 28.11.2026: the three kinds the task list is filtered by.
-KINDS = {"leave": ("leave",), "absence": ("absence1", "absence2"), "support": ("support",), "trial": ("trial_level",), "debt": ("debt",)}
+KINDS = {"leave": ("leave",), "absence": ("absence1", "absence2"), "support": ("support",), "trial": ("trial_level",), "debt": ("debt",), "freeze": ("freeze_request",)}
 
 
 def kind_of(auto_kind: str | None) -> str:
@@ -71,6 +71,7 @@ class TaskOut(BaseModel):
     comments: int = 0
     created_at: datetime
     kind: str = "other"  # leave | absence | support | other
+    freeze: dict | None = None  # a freeze asked from the cabinet: the dates, the reason, the decision
     debt: dict | None = None  # a debtor: the debt, since when, how the call went
     trial: dict | None = None  # after a trial lesson: the teacher's verdict on the level, then the admin's decision
     support: dict | None = None  # a support-lesson request: students, stage, the lesson set by the admin
@@ -116,7 +117,12 @@ async def _out(db: DB, t: Task) -> TaskOut:
         from app.modules.work.debt import view as debt_view
 
         debt = await debt_view(db, t)
-    return TaskOut(debt=debt, trial=trial, id=t.id, title=t.title, description=t.description, creator_id=t.creator_id,
+    frz = None
+    if t.auto_kind == "freeze_request":
+        from app.modules.work.freeze_req import view as freeze_view
+
+        frz = await freeze_view(db, t)
+    return TaskOut(freeze=frz, debt=debt, trial=trial, id=t.id, title=t.title, description=t.description, creator_id=t.creator_id,
                    creator_name=creator.full_name if creator else None, branch_id=t.branch_id, priority=t.priority,
                    due_at=t.due_at, status=t.status, done_at=t.done_at,
                    overdue=bool(t.due_at and t.due_at < now() and t.status not in (TaskStatus.DONE, TaskStatus.CANCELLED)),

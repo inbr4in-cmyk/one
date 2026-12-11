@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { firstName } from '@/utils/name'
 import { computed, defineAsyncComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -12,5 +13,5 @@ const admin = computed(() => !!auth.user?.roles.includes('owner'))
 
 <template>
   <DashboardPage v-if="admin" />
-  <div v-else class="ph"><div><h1>{{ t('nv.dash.hello', { name: auth.user?.full_name.split(' ')[0] ?? '' }) }}</h1></div></div>
+  <div v-else class="ph"><div><h1>{{ t('nv.dash.hello', { name: firstName(auth.user?.full_name) }) }}</h1></div></div>
 </template>

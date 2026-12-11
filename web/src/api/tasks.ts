@@ -28,6 +28,7 @@ export interface Task {
   support?: SupportInfo | null
   trial?: TrialInfo | null
   debt?: DebtInfo | null
+  freeze?: FreezeAsk | null
 }
 
 /** A support-lesson request: the teacher asks, the branch admin sets the lesson, the teacher reports */
@@ -54,7 +55,9 @@ export interface TrialInfo {
 }
 
 /** What a task is about: the list is filtered by it */
-export type TaskKind = 'leave' | 'absence' | 'support' | 'trial' | 'debt' | 'other'
+export type TaskKind = 'leave' | 'absence' | 'support' | 'trial' | 'debt' | 'freeze' | 'other'
+/** A freeze asked from the cabinet: the admin of the branch agrees or declines */
+export interface FreezeAsk { id: number; status: 'pending' | 'approved' | 'declined'; starts_on: string; ends_on: string; reason: string | null; answer: string | null; asked_at: string; decided_at: string | null; student_id?: number | null; student?: string | null; max_days?: number }
 export type DebtResult = 'promised' | 'no_answer' | 'refused'
 export interface DebtInfo { student_id: number | null; student: string | null; lessons: number; since: string | null; last_payment_at: string | null; result: DebtResult | null; promise_date: string | null; tries: number }
 export interface DebtorRow {
@@ -103,6 +106,11 @@ export const supportApi = {
   report: (id: number, body: { topic: string; text: string; lesson_id?: number }) => http.post<Task>(`/tasks/${id}/support/report`, body, { silent: true }),
 }
 
+export const freezeAskApi = {
+  decide: (id: number, body: { approve: boolean; starts_on?: string | null; ends_on?: string | null; text: string | null }) => http.post<Task>(`/tasks/${id}/freeze-result`, body, { silent: true }),
+  mine: (studentId: number) => http.get<{ request: FreezeAsk | null; max_days: number; can_ask: boolean }>(`/portal/students/${studentId}/freeze-request`, { silent: true }),
+  ask: (studentId: number, body: { starts_on: string; ends_on: string; reason: string }) => http.post<{ request: FreezeAsk }>(`/portal/students/${studentId}/freeze-request`, body, { silent: true }),
+}
 export const debtApi = {
   result: (id: number, body: { result: DebtResult; promise_date: string | null; text: string | null }) => http.post<Task>(`/tasks/${id}/debt-result`, body, { silent: true }),
   list: (branch_id: number | null) => http.get<Debtors>(`/debtors${branch_id ? `?branch_id=${branch_id}` : ''}`),

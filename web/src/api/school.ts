@@ -52,7 +52,7 @@ const form = (file: File) => {
   return fd
 }
 export const schoolApi = {
-  about: () => http.get<{ docs: AboutDoc[]; can_edit: boolean }>('/about', { silent: true }),
+  about: () => http.get<{ docs: AboutDoc[]; can_edit: boolean; socials?: { kind: string; url: string }[] }>('/about', { silent: true }),
   aboutAdd: (file: File) => http.post<AboutDoc>('/about', form(file), { silent: true }),
   aboutReplace: (id: number, file: File) => http.put<AboutDoc>(`/about/${id}/file`, form(file), { silent: true }),
   aboutRename: (id: number, title: string) => http.patch<AboutDoc>(`/about/${id}`, { title }),

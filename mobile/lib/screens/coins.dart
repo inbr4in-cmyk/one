@@ -41,10 +41,14 @@ class _CoinsScreenState extends State<CoinsScreen> {
     final s = context.watch<Session>();
     final c = s.child;
     return Column(children: [
-      TabHeader(t.navCoins, actions: [
+      NavBar(backLabel: t.navHome, title: t.navCoins, actions: [
         HeaderAction('receipt', label: t.orders, onTap: () => context.push('/orders')),
-        if (!s.isParent) avatarAction(context),
       ]),
+      if (!s.isParent && c != null && !c.blocked)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: OeButton(t.earnCoins, key: const Key('earn-coins'), kind: BtnKind.red, icon: 'trophy', onPressed: () => context.push('/games')),
+        ),
       const ChildSwitcher(),
       if (c == null)
         const Expanded(child: NoChild())

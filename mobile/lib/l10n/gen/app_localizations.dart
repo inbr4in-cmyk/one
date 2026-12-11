@@ -78,8 +78,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -87,9 +86,7 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -377,7 +374,7 @@ abstract class AppLocalizations {
   /// No description provided for @loginText.
   ///
   /// In ru, this message translates to:
-  /// **'Введите номер телефона, который вы оставили в школе.'**
+  /// **'Введите номер телефона и пароль.'**
   String get loginText;
 
   /// No description provided for @phoneLabel.
@@ -473,7 +470,7 @@ abstract class AppLocalizations {
   /// No description provided for @pinCreateText.
   ///
   /// In ru, this message translates to:
-  /// **'4 цифры для быстрого входа. Без него вход — по коду из WhatsApp.'**
+  /// **'4 цифры для быстрого входа. Без него вход по номеру и паролю.'**
   String get pinCreateText;
 
   /// No description provided for @pinRepeat.
@@ -2267,7 +2264,7 @@ abstract class AppLocalizations {
   /// No description provided for @logoutText.
   ///
   /// In ru, this message translates to:
-  /// **'Чтобы войти снова, понадобится код из WhatsApp.'**
+  /// **'Чтобы войти снова, понадобятся номер и пароль.'**
   String get logoutText;
 
   /// No description provided for @devices.
@@ -2725,6 +2722,318 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Speaking Club'**
   String get speakingClub;
+
+  /// No description provided for @passwordLabel.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пароль'**
+  String get passwordLabel;
+
+  /// No description provided for @passwordHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ученик: дата рождения, 8 цифр (22042012). Родитель: последние 6 цифр своего номера.'**
+  String get passwordHint;
+
+  /// No description provided for @signIn.
+  ///
+  /// In ru, this message translates to:
+  /// **'Войти'**
+  String get signIn;
+
+  /// No description provided for @passwordRequired.
+  ///
+  /// In ru, this message translates to:
+  /// **'Введите пароль'**
+  String get passwordRequired;
+
+  /// No description provided for @loginWrong.
+  ///
+  /// In ru, this message translates to:
+  /// **'Неверный номер или пароль'**
+  String get loginWrong;
+
+  /// No description provided for @helpTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Помощь'**
+  String get helpTitle;
+
+  /// No description provided for @faqTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Частые вопросы'**
+  String get faqTitle;
+
+  /// No description provided for @helpNoAnswer.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не нашли ответ?'**
+  String get helpNoAnswer;
+
+  /// No description provided for @writeAdmin.
+  ///
+  /// In ru, this message translates to:
+  /// **'Написать администратору'**
+  String get writeAdmin;
+
+  /// No description provided for @faq1q.
+  ///
+  /// In ru, this message translates to:
+  /// **'Как войти в приложение?'**
+  String get faq1q;
+
+  /// No description provided for @faq1a.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ученик вводит свой номер и дату рождения восемью цифрами, например 22042012. Родитель вводит свой номер и последние 6 цифр этого номера.'**
+  String get faq1a;
+
+  /// No description provided for @faq2q.
+  ///
+  /// In ru, this message translates to:
+  /// **'Можно ли заморозить абонемент?'**
+  String get faq2q;
+
+  /// No description provided for @faq2a.
+  ///
+  /// In ru, this message translates to:
+  /// **'Да. Откройте «Профиль», затем «Заморозка», укажите даты и причину. Заявку рассматривает администратор филиала, ответ придёт в уведомления.'**
+  String get faq2a;
+
+  /// No description provided for @faq3q.
+  ///
+  /// In ru, this message translates to:
+  /// **'Где посмотреть оплаты и остаток уроков?'**
+  String get faq3q;
+
+  /// No description provided for @faq3a.
+  ///
+  /// In ru, this message translates to:
+  /// **'Остаток уроков виден на главной странице. Все оплаты и списания есть в разделе «Оплаты».'**
+  String get faq3a;
+
+  /// No description provided for @faq4q.
+  ///
+  /// In ru, this message translates to:
+  /// **'Как заработать коины?'**
+  String get faq4q;
+
+  /// No description provided for @faq4a.
+  ///
+  /// In ru, this message translates to:
+  /// **'Коины начисляет учитель на уроке, их также дают за игры. Нажмите «Коины» на главной, затем «Заработать коины».'**
+  String get faq4a;
+
+  /// No description provided for @faq5q.
+  ///
+  /// In ru, this message translates to:
+  /// **'Что делать, если забыл пароль?'**
+  String get faq5q;
+
+  /// No description provided for @faq5a.
+  ///
+  /// In ru, this message translates to:
+  /// **'Напишите администратору филиала: он сбросит пароль, и вход снова будет по дате рождения или по 6 цифрам номера.'**
+  String get faq5a;
+
+  /// No description provided for @schoolTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'О школе'**
+  String get schoolTitle;
+
+  /// No description provided for @socialsTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Мы в соцсетях'**
+  String get socialsTitle;
+
+  /// No description provided for @roadmapRow.
+  ///
+  /// In ru, this message translates to:
+  /// **'Дорожная карта'**
+  String get roadmapRow;
+
+  /// No description provided for @newsRow.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новости и объявления'**
+  String get newsRow;
+
+  /// No description provided for @aboutRow.
+  ///
+  /// In ru, this message translates to:
+  /// **'Информация о школе'**
+  String get aboutRow;
+
+  /// No description provided for @earnCoins.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заработать коины'**
+  String get earnCoins;
+
+  /// No description provided for @freezeTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заморозка'**
+  String get freezeTitle;
+
+  /// No description provided for @freezeAsk.
+  ///
+  /// In ru, this message translates to:
+  /// **'Запросить заморозку'**
+  String get freezeAsk;
+
+  /// No description provided for @freezeFrom.
+  ///
+  /// In ru, this message translates to:
+  /// **'С какого числа'**
+  String get freezeFrom;
+
+  /// No description provided for @freezeTo.
+  ///
+  /// In ru, this message translates to:
+  /// **'Первый день после заморозки'**
+  String get freezeTo;
+
+  /// No description provided for @freezeReason.
+  ///
+  /// In ru, this message translates to:
+  /// **'Причина'**
+  String get freezeReason;
+
+  /// No description provided for @freezeSend.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправить заявку'**
+  String get freezeSend;
+
+  /// No description provided for @freezeSent.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заявка отправлена'**
+  String get freezeSent;
+
+  /// No description provided for @freezePending.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ждёт ответа администратора'**
+  String get freezePending;
+
+  /// No description provided for @freezeApproved.
+  ///
+  /// In ru, this message translates to:
+  /// **'Одобрена'**
+  String get freezeApproved;
+
+  /// No description provided for @freezeDeclined.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отказано'**
+  String get freezeDeclined;
+
+  /// No description provided for @freezeNone.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сейчас заморозку оформить нельзя'**
+  String get freezeNone;
+
+  /// No description provided for @freezeMax.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не дольше {n} дней'**
+  String freezeMax(int n);
+
+  /// No description provided for @freezePickDates.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выберите даты'**
+  String get freezePickDates;
+
+  /// No description provided for @freezeReasonShort.
+  ///
+  /// In ru, this message translates to:
+  /// **'Напишите причину'**
+  String get freezeReasonShort;
+
+  /// No description provided for @freezeAnswer.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ответ'**
+  String get freezeAnswer;
+
+  /// No description provided for @freezeRequest.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заявка на заморозку'**
+  String get freezeRequest;
+
+  /// No description provided for @pickDate.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выбрать'**
+  String get pickDate;
+
+  /// No description provided for @schedMine.
+  ///
+  /// In ru, this message translates to:
+  /// **'Мои уроки'**
+  String get schedMine;
+
+  /// No description provided for @schedAll.
+  ///
+  /// In ru, this message translates to:
+  /// **'Все'**
+  String get schedAll;
+
+  /// No description provided for @clubEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'На этой неделе Speaking Club нет'**
+  String get clubEmpty;
+
+  /// No description provided for @pwdTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Свой пароль'**
+  String get pwdTitle;
+
+  /// No description provided for @pwdSub.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вместо даты рождения или цифр номера'**
+  String get pwdSub;
+
+  /// No description provided for @pwdOld.
+  ///
+  /// In ru, this message translates to:
+  /// **'Текущий пароль'**
+  String get pwdOld;
+
+  /// No description provided for @pwdNew.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новый пароль, не короче 6 символов'**
+  String get pwdNew;
+
+  /// No description provided for @pwdSaved.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пароль изменён'**
+  String get pwdSaved;
+
+  /// No description provided for @pwdShort.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пароль не короче 6 символов'**
+  String get pwdShort;
+
+  /// No description provided for @pwdSave.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сохранить'**
+  String get pwdSave;
 }
 
 class _AppLocalizationsDelegate

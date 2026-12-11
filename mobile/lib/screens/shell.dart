@@ -23,7 +23,7 @@ class _Tab {
 /// Pages open while the child's access is paused for non-payment (server: «Доступ приостановлен до оплаты»).
 const openWhenBlocked = {'/home', '/payments', '/profile', '/notifications'};
 
-/// Bottom navigation: students — home, schedule, homework, games, chats, coins; parents — home, payments, chats, notifications, profile.
+/// Bottom navigation: students — home, schedule, homework, chats, profile (coins open from the home tile, games from coins); parents — home, payments, chats, notifications, profile.
 class AppShell extends StatelessWidget {
   const AppShell({super.key, required this.location, required this.child});
   final String location;
@@ -46,9 +46,8 @@ class AppShell extends StatelessWidget {
             _Tab('/home', 'home', t.navHome),
             _Tab('/schedule', 'cal', t.navSchedule),
             _Tab('/homework', 'task', t.navHomework, badge: c.homework),
-            _Tab('/games', 'trophy', t.navGames),
             _Tab('/chats', 'chat', t.navChats, badge: c.chats),
-            _Tab('/coins', 'coin', t.navCoins),
+            _Tab('/profile', 'user', t.navProfile),
           ];
     final blocked = (s.child?.blocked ?? false) && !openWhenBlocked.contains(location);
     return Scaffold(
@@ -311,19 +310,6 @@ class NoChild extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       EmptyState(icon: 'users', title: context.t.noChildren, text: context.t.noChildrenText);
-}
-
-/// Header icon used by child-scoped pages.
-Widget avatarAction(BuildContext context) {
-  final name = context.watch<Session>().me?.fullName ?? '';
-  return Semantics(
-    button: true,
-    label: context.t.navProfile,
-    child: GestureDetector(
-      onTap: () => context.push('/profile'),
-      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Avatar(name, size: 40, tone: 0)),
-    ),
-  );
 }
 
 /// Icon used in several lists for a lesson status.

@@ -20,6 +20,17 @@ class OeApi {
     await client.rememberDevice(r);
   }
 
+  /// Students and parents sign in with the phone and a password: the birth date, for a parent the last six digits of
+  /// the number, or the password they made themselves (owner, 10–11.12.2026).
+  Future<void> portalLogin(String phone, String password) async {
+    final r = (await client.postPublic('/auth/portal/login', {'phone': phone, 'password': password})) as Json;
+    await client.setTokens(r['access_token'] as String, r['refresh_token'] as String?);
+    await client.rememberDevice(r);
+  }
+
+  Future<void> changePassword(String oldPassword, String newPassword) =>
+      client.post('/auth/password', {'old_password': oldPassword, 'new_password': newPassword});
+
   Future<AuthMe> authMe() async => AuthMe.fromJson((await client.get('/auth/me')) as Json);
   Future<void> logout() => client.post('/auth/logout');
   Future<void> registerDevice(String platform, String token, String locale) =>
@@ -49,6 +60,17 @@ class OeApi {
       parseList(((await client.get('/news', query: {'limit': 50})) as Json)['items'], NewsItem.fromJson);
 
   Future<List<AboutDoc>> about() async => parseList(((await client.get('/about')) as Json)['docs'], AboutDoc.fromJson);
+
+  /// The school's pages in social networks: (kind, url).
+  Future<List<(String, String)>> socials() async => [
+        for (final x in (((await client.get('/about')) as Json)['socials'] as List? ?? const []))
+          if (x is Map && x['kind'] is String && x['url'] is String) (x['kind'] as String, x['url'] as String),
+      ];
+
+  /// A freeze asked from the app: the last request, the longest freeze, whether one can be asked now.
+  Future<Json> freezeState(int studentId) async => (await client.get('/portal/students/$studentId/freeze-request')) as Json;
+  Future<Json> freezeAsk(int studentId, DateTime from, DateTime to, String reason) async =>
+      (await client.post('/portal/students/$studentId/freeze-request', {'starts_on': _iso(from), 'ends_on': _iso(to), 'reason': reason})) as Json;
 
   Future<Attendance> attendance(int studentId) async =>
       Attendance.fromJson((await client.get('/portal/students/$studentId/attendance')) as Json);

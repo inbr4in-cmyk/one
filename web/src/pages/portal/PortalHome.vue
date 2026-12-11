@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { firstName } from '@/utils/name'
 import { nowMs } from '@/utils/clock'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -42,7 +43,7 @@ watch(() => child.value?.id, async (id) => {
 
 const greeting = computed(() => {
   const h = schoolNow().getHours()
-  return t(h < 12 ? 'dash.morning' : h < 18 ? 'dash.day' : 'dash.evening', { name: (portal.me?.full_name ?? '').split(' ')[0] })
+  return t(h < 12 ? 'dash.morning' : h < 18 ? 'dash.day' : 'dash.evening', { name: firstName(portal.me?.full_name) })
 })
 const tiles = computed(() => [
   { to: '/portal/map', icon: 'trend', label: t('nv.sch.map.title') },

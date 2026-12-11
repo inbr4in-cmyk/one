@@ -64,6 +64,10 @@ class FakeBackend {
       refresh = 'r${refreshCalls + 1}';
       return _json({'access_token': access, 'refresh_token': refresh});
     }
+    if (key == 'POST /auth/portal/login') {
+      if (body['password'] != '234500') return _json({'detail': 'Неверный номер или пароль'}, 401);
+      return _json({'access_token': access, 'refresh_token': refresh, 'device_token': 'dev-1'});
+    }
     if (key == 'POST /auth/otp/request') return _json({'sent': true});
     if (key == 'POST /auth/otp/verify') {
       if (body['code'] != '123456') return _json({'detail': 'Неверный код'}, 400);
@@ -75,7 +79,7 @@ class FakeBackend {
         return _json({
           'id': 1,
           'kind': kind,
-          'full_name': kind == 'parent' ? 'Гульнара Ахметова' : 'Арман Ахметов',
+          'full_name': kind == 'parent' ? 'Ахметова Гульнара' : 'Ахметов Арман',
           'phone': '+77052000001',
           'locale': 'ru',
           'rules_accepted_version': rulesAccepted,
@@ -85,8 +89,8 @@ class FakeBackend {
           'kind': kind,
           'full_name': 'x',
           'children': kind == 'parent'
-              ? [_child(3, 'Арман Ахметов'), _child(4, 'Алия Ахметова')]
-              : [_child(3, 'Арман Ахметов')],
+              ? [_child(3, 'Ахметов Арман'), _child(4, 'Ахметова Алия')]
+              : [_child(3, 'Ахметов Арман')],
         });
       case 'GET /documents/rules':
         if (rulesVersion == null) return _json({'detail': 'Не опубликовано'}, 404);

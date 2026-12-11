@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { firstName } from '@/utils/name'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -102,7 +103,7 @@ watch([() => branch.filterId, day, month, mode], load)
 
 const hello = computed(() => {
   const h = schoolNow().getHours()
-  const first = auth.user?.full_name.split(' ')[0] ?? ''
+  const first = firstName(auth.user?.full_name)
   return t(h < 12 ? 'dash.morning' : h < 18 ? 'dash.day' : 'dash.evening', { name: first })
 })
 const todayLabel = computed(() => {

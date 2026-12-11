@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { firstName } from '@/utils/name'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter, type RouteLocationNormalizedLoaded } from 'vue-router'
@@ -81,7 +82,7 @@ watch(() => route.name, (n) => n === 'portal-home' && portal.me && portal.load()
 
     <div v-if="portal.children.length > 1" class="p-kids" role="tablist" :aria-label="t('portal.child')">
       <button v-for="c in portal.children" :key="c.id" type="button" role="tab" class="p-kid" :aria-selected="portal.child?.id === c.id" @click="portal.select(c.id)">
-        <UiAvatar :name="c.full_name" :src="c.photo_url" size="sm" /><span>{{ c.full_name.split(' ')[0] }}</span>
+        <UiAvatar :name="c.full_name" :src="c.photo_url" size="sm" /><span>{{ firstName(c.full_name) }}</span>
         <span v-if="c.blocked || c.debt" class="p-kid-dot" :title="t('portal.debt')" />
       </button>
     </div>

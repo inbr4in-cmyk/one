@@ -1,5 +1,7 @@
 // Data shapes of the One English API v1 (portal, chats, store, compliance). Unknown fields are ignored.
 
+import '../util/format.dart' show givenName;
+
 typedef Json = Map<String, dynamic>;
 
 DateTime? _dt(Object? v) => v is String ? DateTime.tryParse(v) : null;
@@ -93,7 +95,7 @@ class Child {
   int coins;
   final List<GroupRef> groups;
 
-  String get firstName => fullName.split(' ').first;
+  String get firstName => givenName(fullName);
   GroupRef? get mainGroup => groups.isEmpty ? null : groups.first;
 }
 

@@ -29,6 +29,7 @@ class ScheduleScreen extends StatefulWidget {
 
 class _ScheduleScreenState extends State<ScheduleScreen> {
   DateTime _week = weekStart(schoolNow());
+  bool _clubOnly = false;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +41,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     return Column(children: [
       TabHeader(t.navSchedule, actions: [
         HeaderAction('cal', label: t.thisWeek, onTap: () => setState(() => _week = weekStart(schoolNow()))),
-        if (!s.isParent) avatarAction(context),
       ]),
       const ChildSwitcher(),
       if (c == null)
@@ -65,6 +65,14 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     icon: OeIcon('chev-r', color: context.oe.tint)),
               ]),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+              child: OeSegmented<bool>(
+                value: _clubOnly,
+                onChanged: (v) => setState(() => _clubOnly = v),
+                options: [(false, t.schedAll), (true, t.speakingClub)],
+              ),
+            ),
             Expanded(
               child: Loader<(List<Lesson>, Attendance?)>(
                 key: ValueKey('sch-${c.id}-$_week'),
@@ -82,7 +90,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
                   return (all, r[2] as Attendance?);
                 },
-                builder: (context, d, reload) => _Week(week: _week, lessons: d.$1, attendance: d.$2, child: c, reload: reload),
+                builder: (context, d, reload) => _Week(
+                    week: _week,
+                    lessons: _clubOnly ? d.$1.where((l) => l.club).toList() : d.$1,
+                    attendance: d.$2,
+                    child: c,
+                    clubOnly: _clubOnly,
+                    reload: reload),
               ),
             ),
           ]),
@@ -92,7 +106,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 }
 
 class _Week extends StatelessWidget {
-  const _Week({required this.week, required this.lessons, required this.attendance, required this.child, required this.reload});
+  const _Week({required this.week, required this.lessons, required this.attendance, required this.child, required this.reload, this.clubOnly = false});
+  final bool clubOnly;
   final DateTime week;
   final List<Lesson> lessons;
   final Attendance? attendance;
@@ -150,7 +165,7 @@ class _Week extends StatelessWidget {
           title: t.cancelledOn('${weekdayLong(l.startsAt, locale)}, ${dayMonth(l.startsAt, locale)}', hm(l.startsAt)),
           text: l.cancelReason,
         ),
-      if (order.isEmpty) EmptyState(icon: 'cal', title: t.noLessonsWeek),
+      if (order.isEmpty) EmptyState(icon: 'cal', title: clubOnly ? t.clubEmpty : t.noLessonsWeek),
       for (final d in order)
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(

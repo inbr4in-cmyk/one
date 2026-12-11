@@ -9,6 +9,7 @@ import 'screens/feedback.dart';
 import 'screens/games.dart';
 import 'screens/home.dart';
 import 'screens/homework.dart';
+import 'screens/more.dart';
 import 'screens/notifications.dart';
 import 'screens/payments.dart';
 import 'screens/pin.dart';
@@ -20,6 +21,7 @@ import 'screens/school.dart';
 import 'screens/shell.dart';
 import 'state/lock.dart';
 import 'state/session.dart';
+import 'ui/widgets.dart';
 
 final rootKey = GlobalKey<NavigatorState>();
 final _shellKey = GlobalKey<NavigatorState>();
@@ -61,6 +63,15 @@ void openLink(GoRouter router, Session s, LockController lock, String? link) {
 
 Page<void> _tab(Widget child) => NoTransitionPage(child: child);
 
+/// A former tab page opened over the tabs (coins from the home tile, games from coins).
+class _Pushed extends StatelessWidget {
+  const _Pushed(this.child);
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(body: SafeArea(child: ReadableWidth(child: child)));
+}
+
 GoRouter buildRouter(Session session, LockController lock) => GoRouter(
       navigatorKey: rootKey,
       initialLocation: '/splash',
@@ -83,14 +94,18 @@ GoRouter buildRouter(Session session, LockController lock) => GoRouter(
             GoRoute(path: '/home', pageBuilder: (_, st) => _tab(HomeScreen(childParam: int.tryParse(st.uri.queryParameters['child'] ?? '')))),
             GoRoute(path: '/schedule', pageBuilder: (_, _) => _tab(const ScheduleScreen())),
             GoRoute(path: '/homework', pageBuilder: (_, _) => _tab(const HomeworkListScreen())),
-            GoRoute(path: '/games', pageBuilder: (_, _) => _tab(const GamesScreen())),
             GoRoute(path: '/chats', pageBuilder: (_, _) => _tab(const ChatsScreen())),
-            GoRoute(path: '/coins', pageBuilder: (_, _) => _tab(const CoinsScreen())),
             GoRoute(path: '/payments', pageBuilder: (_, _) => _tab(const PaymentsScreen())),
             GoRoute(path: '/notifications', pageBuilder: (_, _) => _tab(const NotificationsScreen())),
             GoRoute(path: '/profile', pageBuilder: (_, _) => _tab(const ProfileScreen())),
           ],
         ),
+        GoRoute(path: '/coins', parentNavigatorKey: rootKey, builder: (_, _) => const BlockedGate(child: _Pushed(CoinsScreen()))),
+        GoRoute(path: '/games', parentNavigatorKey: rootKey, builder: (_, _) => const BlockedGate(child: _Pushed(GamesScreen()))),
+        GoRoute(path: '/help', parentNavigatorKey: rootKey, builder: (_, _) => const HelpScreen()),
+        GoRoute(path: '/school', parentNavigatorKey: rootKey, builder: (_, _) => const SchoolScreen()),
+        GoRoute(path: '/freeze', parentNavigatorKey: rootKey, builder: (_, _) => const FreezeScreen()),
+        GoRoute(path: '/password', parentNavigatorKey: rootKey, builder: (_, _) => const PasswordScreen()),
         GoRoute(
             path: '/homework/:id',
             parentNavigatorKey: rootKey,

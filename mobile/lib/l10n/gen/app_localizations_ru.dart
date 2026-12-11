@@ -151,8 +151,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get loginTitle => 'Вход';
 
   @override
-  String get loginText =>
-      'Введите номер телефона, который вы оставили в школе.';
+  String get loginText => 'Введите номер телефона и пароль.';
 
   @override
   String get phoneLabel => 'Номер телефона';
@@ -206,7 +205,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get pinCreateText =>
-      '4 цифры для быстрого входа. Без него вход — по коду из WhatsApp.';
+      '4 цифры для быстрого входа. Без него вход по номеру и паролю.';
 
   @override
   String get pinRepeat => 'Повторите PIN-код';
@@ -1337,7 +1336,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get logoutTitle => 'Выйти из аккаунта?';
 
   @override
-  String get logoutText => 'Чтобы войти снова, понадобится код из WhatsApp.';
+  String get logoutText => 'Чтобы войти снова, понадобятся номер и пароль.';
 
   @override
   String get devices => 'Устройства';
@@ -1584,4 +1583,168 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get speakingClub => 'Speaking Club';
+
+  @override
+  String get passwordLabel => 'Пароль';
+
+  @override
+  String get passwordHint =>
+      'Ученик: дата рождения, 8 цифр (22042012). Родитель: последние 6 цифр своего номера.';
+
+  @override
+  String get signIn => 'Войти';
+
+  @override
+  String get passwordRequired => 'Введите пароль';
+
+  @override
+  String get loginWrong => 'Неверный номер или пароль';
+
+  @override
+  String get helpTitle => 'Помощь';
+
+  @override
+  String get faqTitle => 'Частые вопросы';
+
+  @override
+  String get helpNoAnswer => 'Не нашли ответ?';
+
+  @override
+  String get writeAdmin => 'Написать администратору';
+
+  @override
+  String get faq1q => 'Как войти в приложение?';
+
+  @override
+  String get faq1a =>
+      'Ученик вводит свой номер и дату рождения восемью цифрами, например 22042012. Родитель вводит свой номер и последние 6 цифр этого номера.';
+
+  @override
+  String get faq2q => 'Можно ли заморозить абонемент?';
+
+  @override
+  String get faq2a =>
+      'Да. Откройте «Профиль», затем «Заморозка», укажите даты и причину. Заявку рассматривает администратор филиала, ответ придёт в уведомления.';
+
+  @override
+  String get faq3q => 'Где посмотреть оплаты и остаток уроков?';
+
+  @override
+  String get faq3a =>
+      'Остаток уроков виден на главной странице. Все оплаты и списания есть в разделе «Оплаты».';
+
+  @override
+  String get faq4q => 'Как заработать коины?';
+
+  @override
+  String get faq4a =>
+      'Коины начисляет учитель на уроке, их также дают за игры. Нажмите «Коины» на главной, затем «Заработать коины».';
+
+  @override
+  String get faq5q => 'Что делать, если забыл пароль?';
+
+  @override
+  String get faq5a =>
+      'Напишите администратору филиала: он сбросит пароль, и вход снова будет по дате рождения или по 6 цифрам номера.';
+
+  @override
+  String get schoolTitle => 'О школе';
+
+  @override
+  String get socialsTitle => 'Мы в соцсетях';
+
+  @override
+  String get roadmapRow => 'Дорожная карта';
+
+  @override
+  String get newsRow => 'Новости и объявления';
+
+  @override
+  String get aboutRow => 'Информация о школе';
+
+  @override
+  String get earnCoins => 'Заработать коины';
+
+  @override
+  String get freezeTitle => 'Заморозка';
+
+  @override
+  String get freezeAsk => 'Запросить заморозку';
+
+  @override
+  String get freezeFrom => 'С какого числа';
+
+  @override
+  String get freezeTo => 'Первый день после заморозки';
+
+  @override
+  String get freezeReason => 'Причина';
+
+  @override
+  String get freezeSend => 'Отправить заявку';
+
+  @override
+  String get freezeSent => 'Заявка отправлена';
+
+  @override
+  String get freezePending => 'Ждёт ответа администратора';
+
+  @override
+  String get freezeApproved => 'Одобрена';
+
+  @override
+  String get freezeDeclined => 'Отказано';
+
+  @override
+  String get freezeNone => 'Сейчас заморозку оформить нельзя';
+
+  @override
+  String freezeMax(int n) {
+    return 'Не дольше $n дней';
+  }
+
+  @override
+  String get freezePickDates => 'Выберите даты';
+
+  @override
+  String get freezeReasonShort => 'Напишите причину';
+
+  @override
+  String get freezeAnswer => 'Ответ';
+
+  @override
+  String get freezeRequest => 'Заявка на заморозку';
+
+  @override
+  String get pickDate => 'Выбрать';
+
+  @override
+  String get schedMine => 'Мои уроки';
+
+  @override
+  String get schedAll => 'Все';
+
+  @override
+  String get clubEmpty => 'На этой неделе Speaking Club нет';
+
+  @override
+  String get pwdTitle => 'Свой пароль';
+
+  @override
+  String get pwdSub => 'Вместо даты рождения или цифр номера';
+
+  @override
+  String get pwdOld => 'Текущий пароль';
+
+  @override
+  String get pwdNew => 'Новый пароль, не короче 6 символов';
+
+  @override
+  String get pwdSaved => 'Пароль изменён';
+
+  @override
+  String get pwdShort => 'Пароль не короче 6 символов';
+
+  @override
+  String get pwdSave => 'Сохранить';
 }

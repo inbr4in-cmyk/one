@@ -12,6 +12,8 @@ import { useToastStore } from '@/stores/toast'
 const { t } = useI18n()
 const toast = useToastStore()
 const docs = ref<AboutDoc[] | null>(null)
+const socials = ref<{ kind: string; url: string }[]>([])
+const socialName: Record<string, string> = { telegram: 'Telegram', instagram: 'Instagram', tiktok: 'TikTok' }
 const canEdit = ref(false)
 const current = ref<number | null>(null)
 const busy = ref(false)
@@ -24,6 +26,7 @@ const newTitle = ref('')
 async function load() {
   const r = await schoolApi.about().catch(() => null)
   docs.value = r?.docs ?? []
+  socials.value = r?.socials ?? []
   canEdit.value = !!r?.can_edit
   if (!docs.value.some((d) => d.id === current.value)) current.value = docs.value[0]?.id ?? null
 }
@@ -118,6 +121,11 @@ async function rename() {
     <button v-for="d in docs" :key="d.id" type="button" role="tab" :aria-selected="d.id === current" :class="{ on: d.id === current }" @click="current = d.id">{{ d.title }}</button>
   </div>
 
+  <div v-if="socials.length" class="ab-soc" data-testid="about-socials">
+    <b>{{ t('nv.fz.socials') }}</b>
+    <a v-for="x in socials" :key="x.kind" :href="x.url" target="_blank" rel="noopener noreferrer" class="btn">{{ socialName[x.kind] ?? x.kind }}</a>
+  </div>
+
   <div v-if="!docs" class="card" style="padding: 18px"><UiSkeleton :lines="8" /></div>
   <UiEmptyState v-else-if="!view" large icon="file" :title="t('nv.sch.aboutEmpty')" />
   <article v-else class="ab">
@@ -166,6 +174,7 @@ async function rename() {
 </template>
 
 <style scoped>
+.ab-soc { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px }
 .ab { max-width: 980px; display: grid; gap: 16px }
 .ab-act { display: flex; gap: 8px; flex-wrap: wrap }
 .ab-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px }

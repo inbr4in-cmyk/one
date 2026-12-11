@@ -41,8 +41,7 @@ class PaymentsScreen extends StatelessWidget {
           t.navPayments,
           actions: [
             HeaderAction('book', label: t.myBooks, onTap: () => context.push('/books')),
-            if (!s.isParent) avatarAction(context),
-          ],
+              ],
         ),
         if (kids.isEmpty)
           const Expanded(child: NoChild())

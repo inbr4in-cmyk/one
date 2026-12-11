@@ -101,3 +101,71 @@ async def test_plain_group_test_is_one_page_of_questions_answered_in_any_order(c
     assert st["stage"]["nav"][0]["done"] == 2 and st["stage"]["draft"] == {str(q[0]): [1], str(q[2]): [1]}
     st = await save({}, finish=True)
     assert st["stage"] is None and st["attempt"]["status"] == "done" and st["attempt"]["score"] == 2
+
+
+async def test_parent_signs_in_with_six_digits_and_a_freeze_is_asked_from_the_cabinet(client, db, owner_h):
+    from app.models import Student, StudentGuardian, Task, User
+    from app.models.identity import UserKind
+    from app.models.learning import Freeze
+    from tests.conftest import branch_id
+
+    bid = await branch_id(db, "Север")
+    s = await _student(db, client, owner_h, bid, "Заморозка Айша", "+77052227611")
+    p = User(kind=UserKind.PARENT, phone="+77771234500", full_name="Заморозка Мама")
+    db.add(p)
+    await db.flush()
+    db.add(StudentGuardian(student_id=s["id"], user_id=p.id, relation="mother"))
+    await db.commit()
+    bad = await client.post("/api/auth/portal/login", json={"phone": "+77771234500", "password": "234501"})
+    assert bad.status_code == 401
+    r = await client.post("/api/auth/portal/login", json={"phone": "+77771234500", "password": "234500"}, headers={"x-client": "mobile"})
+    assert r.status_code == 200, r.text
+    h = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    about = (await client.get("/api/about", headers=h)).json()
+    assert {"kind": "telegram", "url": "https://t.me/+oCiVflyEzFowMjBi"} in about["socials"] and all(x["url"] for x in about["socials"])
+
+    d1, d2 = today() + timedelta(days=2), today() + timedelta(days=12)
+    st = (await client.get(f"/api/portal/students/{s['id']}/freeze-request", headers=h)).json()
+    assert st["request"] is None and st["can_ask"] and st["max_days"] == 31
+    ask = {"starts_on": d1.isoformat(), "ends_on": d2.isoformat(), "reason": "Уезжаем к бабушке"}
+    assert (await client.post(f"/api/portal/students/{s['id']}/freeze-request", headers=h, json={**ask, "ends_on": (d1 + timedelta(days=40)).isoformat()})).status_code == 400
+    r = await client.post(f"/api/portal/students/{s['id']}/freeze-request", headers=h, json=ask)
+    assert r.status_code == 201 and r.json()["request"]["status"] == "pending", r.text
+    assert (await client.post(f"/api/portal/students/{s['id']}/freeze-request", headers=h, json=ask)).status_code == 409
+    tid = r.json()["request"]["id"]
+    t = (await client.get(f"/api/tasks/{tid}", headers=owner_h)).json()
+    assert t["kind"] == "freeze" and t["freeze"]["student"] == "Заморозка Айша" and t["freeze"]["reason"] == "Уезжаем к бабушке"
+    # the parent cannot decide; a refusal needs a reason; the admin agrees with one day less
+    assert (await client.post(f"/api/tasks/{tid}/freeze-result", headers=h, json={"approve": True})).status_code in (401, 403)
+    assert (await client.post(f"/api/tasks/{tid}/freeze-result", headers=owner_h, json={"approve": False})).status_code == 400
+    d2b = d2 - timedelta(days=1)
+    r = await client.post(f"/api/tasks/{tid}/freeze-result", headers=owner_h, json={"approve": True, "ends_on": d2b.isoformat()})
+    assert r.status_code == 200 and r.json()["status"] == "done" and r.json()["freeze"]["status"] == "approved", r.text
+    db.expire_all()
+    f = await db.scalar(select(Freeze).where(Freeze.student_id == s["id"]))
+    assert f.starts_on == d1 and f.ends_on == d2b
+    st = (await client.get(f"/api/portal/students/{s['id']}/freeze-request", headers=h)).json()
+    assert st["request"]["status"] == "approved" and st["request"]["ends_on"] == d2b.isoformat()
+    notes = (await client.get("/api/notifications?limit=5", headers=h)).json()["items"]
+    assert notes[0]["title"] == "Заморозка одобрена"
+    assert (await client.post(f"/api/tasks/{tid}/freeze-result", headers=owner_h, json={"approve": True})).status_code == 400
+
+
+async def test_parent_replaces_the_six_digits_with_an_own_password(client, db, owner_h):
+    from app.models import StudentGuardian, User
+    from app.models.identity import UserKind
+    from tests.conftest import branch_id
+
+    s = await _student(db, client, owner_h, await branch_id(db, "Север"), "Пароль Дана", "+77052227711")
+    p = User(kind=UserKind.PARENT, phone="+77771239911", full_name="Пароль Папа")
+    db.add(p)
+    await db.flush()
+    db.add(StudentGuardian(student_id=s["id"], user_id=p.id, relation="father"))
+    await db.commit()
+    r = await client.post("/api/auth/portal/login", json={"phone": "+77771239911", "password": "239911"}, headers={"x-client": "mobile"})
+    h = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    assert (await client.post("/api/auth/password", headers=h, json={"old_password": "239911", "new_password": "771239"})).status_code == 400
+    assert (await client.post("/api/auth/password", headers=h, json={"old_password": "000000", "new_password": "Almaty-2026"})).status_code == 400
+    assert (await client.post("/api/auth/password", headers=h, json={"old_password": "239911", "new_password": "Almaty-2026"})).status_code == 204
+    assert (await client.post("/api/auth/portal/login", json={"phone": "+77771239911", "password": "239911"})).status_code == 401
+    assert (await client.post("/api/auth/portal/login", json={"phone": "+77771239911", "password": "Almaty-2026"})).status_code == 200

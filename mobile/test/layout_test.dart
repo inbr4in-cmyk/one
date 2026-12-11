@@ -117,8 +117,8 @@ Future<void> _visit(WidgetTester tester, _Demo d, void Function(String) at, List
   }
 }
 
-const _studentRoutes = ['/home', '/schedule', '/homework', '/chats', '/coins', '/notifications', '/profile', '/progress', '/coins/history', '/map', '/news', '/about'];
-const _parentRoutes = ['/home', '/payments', '/chats', '/notifications', '/profile', '/schedule', '/homework', '/coins', '/progress', '/security', '/map', '/news', '/about'];
+const _studentRoutes = ['/home', '/schedule', '/homework', '/chats', '/coins', '/games', '/notifications', '/profile', '/progress', '/coins/history', '/map', '/news', '/about', '/school', '/help', '/freeze', '/password'];
+const _parentRoutes = ['/home', '/payments', '/chats', '/notifications', '/profile', '/schedule', '/homework', '/coins', '/progress', '/security', '/map', '/news', '/about', '/school', '/help', '/freeze'];
 
 void main() {
   setUpAll(() async {

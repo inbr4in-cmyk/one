@@ -53,7 +53,7 @@
   "offlineTitle": "Нет подключения",
   "offlineText": "Не удалось связаться с сервером. Проверьте интернет и попробуйте снова.",
   "loginTitle": "Вход",
-  "loginText": "Введите номер телефона, который вы оставили в школе.",
+  "loginText": "Введите номер телефона и пароль.",
   "phoneLabel": "Номер телефона",
   "phoneInvalid": "Введите номер полностью: +7 и 10 цифр",
   "codeChannel": "Куда прислать код",
@@ -83,7 +83,7 @@
   },
   "codeResent": "Код отправлен ещё раз",
   "pinCreate": "Придумайте PIN-код",
-  "pinCreateText": "4 цифры для быстрого входа. Без него вход — по коду из WhatsApp.",
+  "pinCreateText": "4 цифры для быстрого входа. Без него вход по номеру и паролю.",
   "pinRepeat": "Повторите PIN-код",
   "pinMismatch": "Коды не совпадают. Попробуйте ещё раз.",
   "pinWeak": "Слишком простой код. Не используйте 1111, 1234 или год рождения.",
@@ -829,7 +829,7 @@
   "securitySub": "PIN-код, биометрия, устройства",
   "logout": "Выйти",
   "logoutTitle": "Выйти из аккаунта?",
-  "logoutText": "Чтобы войти снова, понадобится код из WhatsApp.",
+  "logoutText": "Чтобы войти снова, понадобятся номер и пароль.",
   "devices": "Устройства",
   "devicesHint": "Если видите незнакомое устройство — завершите его сеанс и напишите менеджеру.",
   "thisDevice": "Это устройство",
@@ -897,19 +897,61 @@
   "mapTitle": "Карта обучения",
   "mapEmpty": "Курс ещё не выбран",
   "mapStage": "Этап {n} из {all}",
-  "@mapStage": {"placeholders": {"n": {"type": "int"}, "all": {"type": "int"}}},
+  "@mapStage": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "all": {
+        "type": "int"
+      }
+    }
+  },
   "mapFinishAll": "Финиш всего пути: {d}",
-  "@mapFinishAll": {"placeholders": {"d": {"type": "String"}}},
+  "@mapFinishAll": {
+    "placeholders": {
+      "d": {
+        "type": "String"
+      }
+    }
+  },
   "mapDone": "Пройден",
   "mapNow": "Сейчас здесь",
   "mapLessons": "Уроков: {done} из {all}",
-  "@mapLessons": {"placeholders": {"done": {"type": "int"}, "all": {"type": "int"}}},
+  "@mapLessons": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "all": {
+        "type": "int"
+      }
+    }
+  },
   "mapLessonsAll": "Уроков: {n}",
-  "@mapLessonsAll": {"placeholders": {"n": {"type": "int"}}},
+  "@mapLessonsAll": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "mapFinish": "Закончит курс: {d}",
-  "@mapFinish": {"placeholders": {"d": {"type": "String"}}},
+  "@mapFinish": {
+    "placeholders": {
+      "d": {
+        "type": "String"
+      }
+    }
+  },
   "mapUntil": "до: {d}",
-  "@mapUntil": {"placeholders": {"d": {"type": "String"}}},
+  "@mapUntil": {
+    "placeholders": {
+      "d": {
+        "type": "String"
+      }
+    }
+  },
   "mapGoal": "Финиш",
   "newsTitle": "Новости и объявления",
   "newsShort": "Новости",
@@ -918,5 +960,64 @@
   "kindAnnouncement": "Объявление",
   "aboutTitle": "О нас",
   "aboutEmpty": "Страница пока пустая",
-  "speakingClub": "Speaking Club"
+  "speakingClub": "Speaking Club",
+  "passwordLabel": "Пароль",
+  "passwordHint": "Ученик: дата рождения, 8 цифр (22042012). Родитель: последние 6 цифр своего номера.",
+  "signIn": "Войти",
+  "passwordRequired": "Введите пароль",
+  "loginWrong": "Неверный номер или пароль",
+  "helpTitle": "Помощь",
+  "faqTitle": "Частые вопросы",
+  "helpNoAnswer": "Не нашли ответ?",
+  "writeAdmin": "Написать администратору",
+  "faq1q": "Как войти в приложение?",
+  "faq1a": "Ученик вводит свой номер и дату рождения восемью цифрами, например 22042012. Родитель вводит свой номер и последние 6 цифр этого номера.",
+  "faq2q": "Можно ли заморозить абонемент?",
+  "faq2a": "Да. Откройте «Профиль», затем «Заморозка», укажите даты и причину. Заявку рассматривает администратор филиала, ответ придёт в уведомления.",
+  "faq3q": "Где посмотреть оплаты и остаток уроков?",
+  "faq3a": "Остаток уроков виден на главной странице. Все оплаты и списания есть в разделе «Оплаты».",
+  "faq4q": "Как заработать коины?",
+  "faq4a": "Коины начисляет учитель на уроке, их также дают за игры. Нажмите «Коины» на главной, затем «Заработать коины».",
+  "faq5q": "Что делать, если забыл пароль?",
+  "faq5a": "Напишите администратору филиала: он сбросит пароль, и вход снова будет по дате рождения или по 6 цифрам номера.",
+  "schoolTitle": "О школе",
+  "socialsTitle": "Мы в соцсетях",
+  "roadmapRow": "Дорожная карта",
+  "newsRow": "Новости и объявления",
+  "aboutRow": "Информация о школе",
+  "earnCoins": "Заработать коины",
+  "freezeTitle": "Заморозка",
+  "freezeAsk": "Запросить заморозку",
+  "freezeFrom": "С какого числа",
+  "freezeTo": "Первый день после заморозки",
+  "freezeReason": "Причина",
+  "freezeSend": "Отправить заявку",
+  "freezeSent": "Заявка отправлена",
+  "freezePending": "Ждёт ответа администратора",
+  "freezeApproved": "Одобрена",
+  "freezeDeclined": "Отказано",
+  "freezeNone": "Сейчас заморозку оформить нельзя",
+  "freezeMax": "Не дольше {n} дней",
+  "freezePickDates": "Выберите даты",
+  "freezeReasonShort": "Напишите причину",
+  "freezeAnswer": "Ответ",
+  "freezeRequest": "Заявка на заморозку",
+  "pickDate": "Выбрать",
+  "schedMine": "Мои уроки",
+  "schedAll": "Все",
+  "clubEmpty": "На этой неделе Speaking Club нет",
+  "pwdTitle": "Свой пароль",
+  "pwdSub": "Вместо даты рождения или цифр номера",
+  "pwdOld": "Текущий пароль",
+  "pwdNew": "Новый пароль, не короче 6 символов",
+  "pwdSaved": "Пароль изменён",
+  "pwdShort": "Пароль не короче 6 символов",
+  "@freezeMax": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "pwdSave": "Сохранить"
 }

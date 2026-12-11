@@ -79,8 +79,9 @@ class ProfileScreen extends StatelessWidget {
             link('book', t.myBooks, '/books', subtitle: c?.level, bg: oe.ok100, fg: oe.ok),
             if (!s.isParent) link('wallet', t.navPayments, '/payments'),
             if (!s.isParent) link('bell', t.navNotifications, '/notifications'),
-            link('bell', t.newsTitle, '/news'),
-            link('globe', t.aboutTitle, '/about'),
+            link('globe', t.schoolTitle, '/school', subtitle: t.newsRow),
+            link('clock', t.freezeTitle, '/freeze'),
+            link('headset', t.helpTitle, '/help'),
             link('flag', t.feedback, '/feedback', bg: oe.warn100, fg: oe.warn),
             link('file', t.rulesTitle, '/rules'),
             link('lock', t.blockedUsers, '/blocked'),
@@ -111,7 +112,7 @@ class ProfileScreen extends StatelessWidget {
               ),
             ),
             link('shield', t.security, '/security', subtitle: t.securitySub, bg: oe.ok100, fg: oe.ok),
-            link('headset', t.writeManager, '/chats/new'),
+            link('lock', t.pwdTitle, '/password', subtitle: t.pwdSub),
           ]),
           OeButton(t.logout, key: const Key('logout'), kind: BtnKind.ghost, icon: 'logout', onPressed: () async {
             if (await confirm(context, title: t.logoutTitle, text: t.logoutText, ok: t.logout, danger: true)) {

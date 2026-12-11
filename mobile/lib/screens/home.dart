@@ -133,7 +133,7 @@ class _StudentHome extends StatelessWidget {
           await s.reloadPortal();
           await reload();
         }, children: [
-          _Hello(line: todayLine(locale), hello: t.helloStudent(s.me!.fullName.split(' ').first)),
+          _Hello(line: todayLine(locale), hello: t.helloStudent(givenName(s.me!.fullName))),
           ..._alerts(context, c, d),
           _NextLessonCard(lesson: d.next),
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -156,6 +156,9 @@ class _StudentHome extends StatelessWidget {
               ]),
             ),
           if (d.attendance != null && d.attendance!.monthRate != null) _AttendanceCard(a: d.attendance!, locale: locale),
+          OeList(children: [
+            OeRow(leading: const IconTile('globe'), title: t.schoolTitle, subtitle: t.newsRow, chevron: true, onTap: () => context.push('/school')),
+          ]),
           OeList(children: [
             OeRow(
                 leading: IconTile('level', bg: context.oe.info100, fg: context.oe.info),
@@ -210,7 +213,6 @@ class _Hello extends StatelessWidget {
           ]),
         ),
         if (bell) const BellAction(),
-        avatarAction(context),
       ]),
     );
   }
@@ -379,7 +381,7 @@ class _CoinsTile extends StatelessWidget {
     final t = context.t;
     final oe = context.oe;
     return OeCard(
-      onTap: () => context.go('/coins'),
+      onTap: () => context.push('/coins'),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(t.navCoins, style: TextStyle(fontSize: 13, color: oe.muted, fontWeight: FontWeight.w500)),
         const SizedBox(height: 8),
@@ -513,7 +515,7 @@ class _ParentHome extends StatelessWidget {
           await s.reloadPortal();
           await reload();
         }, children: [
-          _Hello(line: todayLine(locale), hello: t.helloParent(s.me!.fullName.split(' ').first), bell: false),
+          _Hello(line: todayLine(locale), hello: t.helloParent(givenName(s.me!.fullName)), bell: false),
           const ChildSwitcher(cards: true),
           if (d.latest != null)
             Banner2(
@@ -552,7 +554,7 @@ class _ParentHome extends StatelessWidget {
                 _QuickTile(icon: 'cal', label: t.navSchedule, onTap: () => context.go('/schedule')),
                 _QuickTile(icon: 'task', label: t.navHomework, onTap: () => context.go('/homework')),
                 _QuickTile(icon: 'chart', label: t.progress, onTap: () => context.push('/progress')),
-                _QuickTile(icon: 'coin', label: t.navCoins, onTap: () => context.go('/coins')),
+                _QuickTile(icon: 'coin', label: t.navCoins, onTap: () => context.push('/coins')),
                 _QuickTile(icon: 'level', label: s.isParent ? t.mapTitle : t.myStages, onTap: () => context.push('/map')),
                 _QuickTile(icon: 'bell', label: t.newsShort, onTap: () => context.push('/news')),
                 _QuickTile(icon: 'book', label: t.myBooks, onTap: () => context.push('/books')),

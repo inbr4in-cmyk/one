@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 import 'screens_test.dart' show signedIn;
 import 'support/app_harness.dart';
@@ -28,7 +29,10 @@ void main() {
     be.overrides['POST /portal/games/rounds/9/finish'] = (_) => {
           'won': true, 'coins': 1, 'correct': 2, 'total': 2, 'seconds': 12, 'earned_today': 2, 'per_day': 5, 'balance': 8, 'answers': ['cat', 'dog']
         };
-    await tester.tap(find.byKey(const Key('tab/games')));
+    // games are opened from «Коины»: the home tile, then «Заработать коины»
+    GoRouter.of(tester.element(find.byKey(const Key('tab/home')))).push('/coins');
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('earn-coins')));
     await settle(tester);
     expect(find.text('1 из 5 коинов'), findsOneWidget);
     expect(find.text('Слово дня'), findsOneWidget);
@@ -71,7 +75,10 @@ void main() {
       choice = (jsonDecode(r.body) as Map)['choice'] as int?;
       return {'accepted': true};
     };
-    await tester.tap(find.byKey(const Key('tab/games')));
+    // games are opened from «Коины»: the home tile, then «Заработать коины»
+    GoRouter.of(tester.element(find.byKey(const Key('tab/home')))).push('/coins');
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('earn-coins')));
     await settle(tester);
     await tester.ensureVisible(find.byKey(const Key('quiz-code')));
     await tester.enterText(find.byKey(const Key('quiz-code')), '123456');

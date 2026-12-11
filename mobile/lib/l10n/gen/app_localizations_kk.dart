@@ -151,7 +151,7 @@ class AppLocalizationsKk extends AppLocalizations {
   String get loginTitle => 'Кіру';
 
   @override
-  String get loginText => 'Мектепке берген телефон нөміріңізді енгізіңіз.';
+  String get loginText => 'Телефон нөмірі мен құпиясөзді енгізіңіз.';
 
   @override
   String get phoneLabel => 'Телефон нөмірі';
@@ -205,7 +205,7 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String get pinCreateText =>
-      'Жылдам кіру үшін 4 сан. Онсыз WhatsApp кодымен кіресіз.';
+      'Жылдам кіру үшін 4 сан. Онсыз нөмір мен құпиясөз арқылы кіресіз.';
 
   @override
   String get pinRepeat => 'PIN-кодты қайталаңыз';
@@ -1253,7 +1253,7 @@ class AppLocalizationsKk extends AppLocalizations {
   String get logoutTitle => 'Аккаунттан шығу керек пе?';
 
   @override
-  String get logoutText => 'Қайта кіру үшін WhatsApp коды қажет болады.';
+  String get logoutText => 'Қайта кіру үшін нөмір мен құпиясөз қажет болады.';
 
   @override
   String get devices => 'Құрылғылар';
@@ -1500,4 +1500,168 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String get speakingClub => 'Speaking Club';
+
+  @override
+  String get passwordLabel => 'Құпиясөз';
+
+  @override
+  String get passwordHint =>
+      'Оқушы: туған күні, 8 сан (22042012). Ата-ана: өз нөмірінің соңғы 6 саны.';
+
+  @override
+  String get signIn => 'Кіру';
+
+  @override
+  String get passwordRequired => 'Құпиясөзді енгізіңіз';
+
+  @override
+  String get loginWrong => 'Нөмір немесе құпиясөз қате';
+
+  @override
+  String get helpTitle => 'Көмек';
+
+  @override
+  String get faqTitle => 'Жиі қойылатын сұрақтар';
+
+  @override
+  String get helpNoAnswer => 'Жауап таппадыңыз ба?';
+
+  @override
+  String get writeAdmin => 'Әкімшіге жазу';
+
+  @override
+  String get faq1q => 'Қосымшаға қалай кіруге болады?';
+
+  @override
+  String get faq1a =>
+      'Оқушы өз нөмірін және туған күнін сегіз санмен енгізеді, мысалы 22042012. Ата-ана өз нөмірін және осы нөмірдің соңғы 6 санын енгізеді.';
+
+  @override
+  String get faq2q => 'Абонементті тоқтата тұруға бола ма?';
+
+  @override
+  String get faq2a =>
+      'Иә. «Профиль», одан кейін «Тоқтата тұру» бөлімін ашып, күндері мен себебін көрсетіңіз. Өтінімді филиал әкімшісі қарайды, жауап хабарландыруларға келеді.';
+
+  @override
+  String get faq3q => 'Төлемдер мен қалған сабақтарды қайдан көруге болады?';
+
+  @override
+  String get faq3a =>
+      'Қалған сабақтар басты бетте көрінеді. Барлық төлемдер мен есептен шығарулар «Төлемдер» бөлімінде.';
+
+  @override
+  String get faq4q => 'Коинді қалай жинауға болады?';
+
+  @override
+  String get faq4a =>
+      'Коинді сабақта мұғалім береді, ойындар үшін де беріледі. Басты беттегі «Коиндер», одан кейін «Коин жинау» түймесін басыңыз.';
+
+  @override
+  String get faq5q => 'Құпиясөзді ұмытсам не істеймін?';
+
+  @override
+  String get faq5a =>
+      'Филиал әкімшісіне жазыңыз: ол құпиясөзді қалпына келтіреді, кіру қайтадан туған күн немесе нөмірдің 6 саны арқылы болады.';
+
+  @override
+  String get schoolTitle => 'Мектеп туралы';
+
+  @override
+  String get socialsTitle => 'Біз әлеуметтік желілерде';
+
+  @override
+  String get roadmapRow => 'Жол картасы';
+
+  @override
+  String get newsRow => 'Жаңалықтар мен хабарландырулар';
+
+  @override
+  String get aboutRow => 'Мектеп туралы ақпарат';
+
+  @override
+  String get earnCoins => 'Коин жинау';
+
+  @override
+  String get freezeTitle => 'Тоқтата тұру';
+
+  @override
+  String get freezeAsk => 'Тоқтата тұруды сұрау';
+
+  @override
+  String get freezeFrom => 'Қай күннен';
+
+  @override
+  String get freezeTo => 'Тоқтатудан кейінгі бірінші күн';
+
+  @override
+  String get freezeReason => 'Себебі';
+
+  @override
+  String get freezeSend => 'Өтінім жіберу';
+
+  @override
+  String get freezeSent => 'Өтінім жіберілді';
+
+  @override
+  String get freezePending => 'Әкімшінің жауабын күтуде';
+
+  @override
+  String get freezeApproved => 'Мақұлданды';
+
+  @override
+  String get freezeDeclined => 'Бас тартылды';
+
+  @override
+  String get freezeNone => 'Қазір тоқтата тұруды рәсімдеу мүмкін емес';
+
+  @override
+  String freezeMax(int n) {
+    return '$n күннен аспайды';
+  }
+
+  @override
+  String get freezePickDates => 'Күндерді таңдаңыз';
+
+  @override
+  String get freezeReasonShort => 'Себебін жазыңыз';
+
+  @override
+  String get freezeAnswer => 'Жауап';
+
+  @override
+  String get freezeRequest => 'Тоқтата тұру өтінімі';
+
+  @override
+  String get pickDate => 'Таңдау';
+
+  @override
+  String get schedMine => 'Менің сабақтарым';
+
+  @override
+  String get schedAll => 'Барлығы';
+
+  @override
+  String get clubEmpty => 'Бұл аптада Speaking Club жоқ';
+
+  @override
+  String get pwdTitle => 'Өз құпиясөзім';
+
+  @override
+  String get pwdSub => 'Туған күн немесе нөмір сандарының орнына';
+
+  @override
+  String get pwdOld => 'Қазіргі құпиясөз';
+
+  @override
+  String get pwdNew => 'Жаңа құпиясөз, кемінде 6 таңба';
+
+  @override
+  String get pwdSaved => 'Құпиясөз өзгертілді';
+
+  @override
+  String get pwdShort => 'Құпиясөз кемінде 6 таңба';
+
+  @override
+  String get pwdSave => 'Сақтау';
 }

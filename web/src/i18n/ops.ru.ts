@@ -674,7 +674,7 @@ export default {
   },
   settingsPage: {
     subtitle: 'Правила списаний, уведомлений и ставки зарплаты',
-    group: { attendance: 'Посещаемость и списания', balance: 'Баланс, блокировка, заморозка', crm: 'CRM', coins: 'Автоначисления коинов', other: 'Прочее' },
+    group: { school: 'О школе: соцсети', attendance: 'Посещаемость и списания', balance: 'Баланс, блокировка, заморозка', crm: 'CRM', coins: 'Автоначисления коинов', other: 'Прочее' },
     key: {
       charge_unexcused_absence: 'Списывать урок за пропуск без уважительной причины',
       charge_late: 'Списывать урок при опоздании',
@@ -692,6 +692,7 @@ export default {
       lead_first_reply_warn_min: 'Лид без ответа: предупреждать через, мин',
       lead_stale_hours: 'Лид «завис» через, часов',
       debt_task_days: 'Задача по должнику: через сколько дней долга (-1 = выключено)',
+      social_telegram: 'Ссылка на Telegram школы', social_instagram: 'Ссылка на Instagram школы', social_tiktok: 'Ссылка на TikTok школы',
       trial_remind_hours: 'За сколько часов напомнить о пробном (0 = выключено)',
       trial_remind_client: 'Отправлять клиенту напоминание о пробном в WhatsApp',
       trial_remind_text: 'Текст напоминания о пробном',

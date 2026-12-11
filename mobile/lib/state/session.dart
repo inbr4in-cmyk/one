@@ -97,9 +97,19 @@ class Session extends ChangeNotifier {
 
   Future<void> requestCode(String phone) => api.otpRequest(phone);
 
+  /// Phone and password (birth date / six digits of the number / own password).
+  Future<void> signIn(String phone, String password) async {
+    await api.portalLogin(phone, password);
+    await _enter();
+  }
+
   /// Verify the WhatsApp code and load the cabinet. Staff accounts are signed out again.
   Future<void> verifyCode(String phone, String code) async {
     await api.otpVerify(phone, code);
+    await _enter();
+  }
+
+  Future<void> _enter() async {
     try {
       await _load();
     } catch (_) {

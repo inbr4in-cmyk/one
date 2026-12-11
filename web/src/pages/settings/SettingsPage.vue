@@ -19,6 +19,7 @@ const GROUPS: Record<string, string[]> = {
   balance: ['low_balance_lessons', 'nonpayment_block_days', 'freeze_max_days', 'freeze_max_per_course', 'left_after_days', 'debt_task_days'],
   crm: ['lead_first_reply_warn_min', 'lead_stale_hours', 'trial_remind_hours', 'trial_remind_client', 'trial_remind_text', 'ig_comment_lead_words', 'phone_names'],
   coins: ['coins'],
+  school: ['social_telegram', 'social_instagram', 'social_tiktok'],
 }
 const { t, te, locale } = useI18n()
 const auth = useAuthStore()

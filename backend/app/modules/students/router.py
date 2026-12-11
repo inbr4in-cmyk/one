@@ -889,11 +889,8 @@ def _current_freeze(student_id: int, d: date):
                                 func.coalesce(Freeze.ended_early_on, Freeze.ends_on) > d)
 
 
-@router.post("/{student_id}/freeze", response_model=StudentOut)
-async def freeze(student_id: int, body: FreezeIn, db: DB, actor: Actor = require("students", "transfer")) -> StudentOut:
-    """By request, at most a month per course. No payment and no group are needed (owner, 18.11.2026). ends_on is
-    the first day back."""
-    s = await get_student_scoped(db, actor, student_id, "students", "transfer", lock=True)
+async def apply_freeze(db: DB, s: Student, body: "FreezeIn", actor_id: int, ip: str | None, owner: bool) -> None:
+    """The freeze itself with all its rules; also used when a branch admin approves a request sent from the cabinet."""
     d = today()
     if body.starts_on < d - timedelta(days=FREEZE_BACKDATE_DAYS):
         raise bad_request(f"Заморозку можно оформить не раньше чем {FREEZE_BACKDATE_DAYS} дней назад")
@@ -913,25 +910,33 @@ async def freeze(student_id: int, body: FreezeIn, db: DB, actor: Actor = require
     max_count = int(await setting(db, "freeze_max_per_course") or 1)
     used = await db.scalar(select(func.count()).select_from(Freeze).where(Freeze.student_id == s.id,
                                                                           Freeze.created_at >= s.created_at))
-    if used >= max_count and not actor.is_owner:
+    if used >= max_count and not owner:
         raise forbidden(f"Лимит заморозок за курс: {max_count}")
     # A freeze entered late: lessons already taken from the balance on the frozen days come back.
     late = (await db.execute(
         select(Attendance, Lesson.starts_at).join(Lesson, Lesson.id == Attendance.lesson_id)
         .where(Attendance.student_id == s.id, Attendance.charged.is_(True), Attendance.status.not_in(("present", "late")),
                Lesson.starts_at >= at_local(body.starts_on, time(0)), Lesson.starts_at < at_local(body.ends_on, time(0))))).all()
-    f = Freeze(student_id=s.id, starts_on=body.starts_on, ends_on=body.ends_on, reason=body.reason, created_by=actor.id)
+    f = Freeze(student_id=s.id, starts_on=body.starts_on, ends_on=body.ends_on, reason=body.reason, created_by=actor_id)
     db.add(f)
     if body.starts_on <= d < body.ends_on:
         s.status = StudentStatus.FROZEN
     returned = len(late)
     for a, at in late:
         await bal.apply(db, s, "lesson", lessons=1, price=s.balance_lesson_price, ref=("attendance", a.lesson_id),
-                        actor_id=actor.id, counts_as_done=True, note=f"Возврат урока {local(at):%d.%m}: заморозка")
+                        actor_id=actor_id, counts_as_done=True, note=f"Возврат урока {local(at):%d.%m}: заморозка")
         a.charged = False
-    await write_audit(db, actor_id=actor.id, action="student.freeze", entity="student", entity_id=s.id,
-                      branch_id=s.branch_id, ip=actor.ip, after={"from": body.starts_on.isoformat(), "to": body.ends_on.isoformat()},
+    await write_audit(db, actor_id=actor_id, action="student.freeze", entity="student", entity_id=s.id,
+                      branch_id=s.branch_id, ip=ip, after={"from": body.starts_on.isoformat(), "to": body.ends_on.isoformat()},
                       note=" ".join(x for x in (body.reason, f"Возвращено уроков: {returned}" if returned else None) if x) or None)
+
+
+@router.post("/{student_id}/freeze", response_model=StudentOut)
+async def freeze(student_id: int, body: FreezeIn, db: DB, actor: Actor = require("students", "transfer")) -> StudentOut:
+    """By request, at most a month per course. No payment and no group are needed (owner, 18.11.2026). ends_on is
+    the first day back."""
+    s = await get_student_scoped(db, actor, student_id, "students", "transfer", lock=True)
+    await apply_freeze(db, s, body, actor.id, actor.ip, actor.is_owner)
     await db.commit()
     return await card(db, s, actor)
 

@@ -51,7 +51,7 @@ class _HomeworkListScreenState extends State<HomeworkListScreen> {
     final s = context.watch<Session>();
     final c = s.child;
     return Column(children: [
-      TabHeader(t.navHomework, actions: [if (!s.isParent) avatarAction(context)]),
+      TabHeader(t.navHomework),
       const ChildSwitcher(),
       if (c == null)
         const Expanded(child: NoChild())
