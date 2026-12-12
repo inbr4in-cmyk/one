@@ -667,15 +667,22 @@ async def auto_coins(db: AsyncSession) -> int:
     return n
 
 
-async def ads_sync(db: AsyncSession) -> dict:
+async def ads_sync(db: AsyncSession, days: int = 7) -> dict:
     """Facebook / Instagram ads statistics of the last week. A refusal of Meta never stops the other night jobs."""
     from app.services import ads
 
     try:
-        return await ads.sync(db)
+        return await ads.sync(db, days=min(max(days, 1), 90))
     except RuntimeError as e:
         log.warning("ads sync refused: %s", e)
         return {"ok": False, "reason": str(e)[:200]}
+
+
+async def ads_sync_cli(db: AsyncSession, days: int = 7) -> dict:
+    """`python -m app.jobs ads-sync [days]`: the same reading, saved at once (up to 90 days back)."""
+    out = await ads_sync(db, days)
+    await db.commit()
+    return out
 
 
 async def nightly(db: AsyncSession) -> dict:
@@ -795,7 +802,7 @@ if __name__ == "__main__":
     else:
         print(asyncio.run(_run({"minutely": minutely, "nightly": nightly, "leave-followups": leave_followups,
                                  "close-left-members": close_left_members, "review-account": review_account,
-                                 "instagram-names": instagram_names, "ads-sync": ads_sync, "binotel-sync": binotel_sync, "birthdays": birthdays,
+                                 "instagram-names": instagram_names, "ads-sync": lambda db: ads_sync_cli(db, int(sys.argv[2]) if len(sys.argv) > 2 else 7), "binotel-sync": binotel_sync, "birthdays": birthdays,
                                  "test-bpt2": lambda db: __import__("app.services.test_data", fromlist=["seed_bpt2"]).seed_bpt2(db),
                                  "about-add": lambda db: about_add(db, sys.argv[2]),
                                  "tests-import-preview": lambda db: __import__("app.services.test_import", fromlist=["run"]).run(db, sys.argv[2], False),
