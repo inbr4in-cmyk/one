@@ -180,6 +180,21 @@ class AdInsight(IdMixin, Base):
     synced_at: Mapped[DT]
 
 
+class AdAgeInsight(IdMixin, Base):
+    """The whole ad account by day and age group (owner, 12.12.2026: «Аудитория по возрасту» on the dashboard)."""
+
+    __tablename__ = "ad_age_insights"
+    __table_args__ = (UniqueConstraint("day", "age"),)
+
+    day: Mapped[D]
+    age: Mapped[str] = mapped_column(String(16))
+    spend: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0)
+    impressions: Mapped[Int]
+    clicks: Mapped[Int]
+    results: Mapped[Int]
+    synced_at: Mapped[DT]
+
+
 class PhoneCall(IdMixin, Base):
     """A call read from the Binotel telephony (owner, 28.11.2026). One row per call, so a call is never taken twice."""
 

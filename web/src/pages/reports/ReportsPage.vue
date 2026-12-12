@@ -9,6 +9,7 @@ import { useToastStore } from '@/stores/toast'
 import type { Locale } from '@/i18n'
 import { dmy, isoDate, money, schoolNow } from '@/utils/dates'
 import { keptRef } from '@/utils/kept'
+import StState from '@/components/reports/StudentStateChip.vue'
 
 const { t, locale } = useI18n()
 const loc = computed(() => locale.value as Locale)
@@ -114,10 +115,12 @@ const kpis = computed(() => (tab.value === 'managers' ? ['new', 'worked', 'paid'
       <UiCard flush>
         <div class="scroll-x">
           <table v-if="tkOpen === 'leave' && tk.leave.rows.length" class="tkt" :class="{ dim: loading }">
-            <thead><tr><th>{{ t('nv.dec4.rep.student') }}</th><th>{{ t('nv.dec4.rep.result') }}</th><th>{{ t('nv.dec4.rep.leftOn') }}</th><th>{{ t('nv.dec4.rep.reason') }}</th><th>{{ t('nv.dec4.rep.responsible') }}</th></tr></thead>
+            <thead><tr><th>{{ t('nv.dec4.rep.student') }}</th><th>{{ t('nv.rpst.status') }}</th><th>{{ t('nv.rpst.task') }}</th><th>{{ t('nv.dec4.rep.result') }}</th><th>{{ t('nv.dec4.rep.leftOn') }}</th><th>{{ t('nv.dec4.rep.reason') }}</th><th>{{ t('nv.dec4.rep.responsible') }}</th></tr></thead>
             <tbody>
               <tr v-for="r in tk.leave.rows" :key="r.student_id">
                 <td><RouterLink :to="`/students/${r.student_id}`">{{ r.name }}</RouterLink></td>
+                <td><StState :r="r" /></td>
+                <td class="num">{{ r.task_on ? dmy(r.task_on, loc) : '—' }}</td>
                 <td><span class="chip xs" :class="r.state === 'left' ? 'red' : r.state === 'open' ? 'warn' : 'ok'">{{ t(`nv.dec4.rep.state.${r.state}`) }}</span></td>
                 <td class="num">{{ r.left_on ? dmy(r.left_on, loc) : '—' }}</td>
                 <td class="wrap">{{ r.reason ?? '—' }}</td>
@@ -126,10 +129,12 @@ const kpis = computed(() => (tab.value === 'managers' ? ['new', 'worked', 'paid'
             </tbody>
           </table>
           <table v-else-if="tkOpen === 'absence' && tk.absence.rows.length" class="tkt" :class="{ dim: loading }">
-            <thead><tr><th>{{ t('nv.dec4.rep.student') }}</th><th class="r">{{ t('nv.dec4.rep.misses') }}</th><th>{{ t('nv.dec4.rep.reason') }}</th><th>{{ t('nv.dec4.rep.responsible') }}</th></tr></thead>
+            <thead><tr><th>{{ t('nv.dec4.rep.student') }}</th><th>{{ t('nv.rpst.status') }}</th><th>{{ t('nv.rpst.task') }}</th><th class="r">{{ t('nv.dec4.rep.misses') }}</th><th>{{ t('nv.dec4.rep.reason') }}</th><th>{{ t('nv.dec4.rep.responsible') }}</th></tr></thead>
             <tbody>
               <tr v-for="r in tk.absence.rows" :key="r.student_id">
                 <td><RouterLink :to="`/students/${r.student_id}`">{{ r.name }}</RouterLink></td>
+                <td><StState :r="r" /></td>
+                <td class="num">{{ r.task_on ? dmy(r.task_on, loc) : '—' }}</td>
                 <td class="r num"><b>{{ r.misses }}</b></td>
                 <td class="wrap">{{ r.reason ?? (r.open ? t('nv.dec4.rep.noReasonYet') : '—') }}</td>
                 <td>{{ r.responsible || '—' }}</td>

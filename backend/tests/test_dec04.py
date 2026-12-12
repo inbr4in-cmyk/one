@@ -122,6 +122,12 @@ async def test_leave_date_in_the_past_and_the_report_by_tasks(client, db, owner_
     rep = (await client.get("/api/reports/tasks", headers=owner_h)).json()
     row = next(x for x in rep["leave"]["rows"] if x["student_id"] == ids[1])
     assert row["state"] == "left" and row["left_on"] == (today() - timedelta(days=2)).isoformat() and row["responsible"]
+    # owner, 12.12.2026: the status now and since when; the first student's row carries the day of his task
+    assert row["status"] == "left" and row["status_since"] == (today() - timedelta(days=2)).isoformat()
+    first = next(x for x in rep["leave"]["rows"] if x["student_id"] == ids[0])
+    assert first["status"] == "left" and first["status_since"] == since.isoformat() and first["task_on"] == today().isoformat()
+    x = await client.get("/api/reports/tasks.xlsx?kind=leave", headers=owner_h)
+    assert x.status_code == 200 and x.content[:2] == b"PK"
     assert (await client.get("/api/reports/tasks", headers=th)).status_code == 403
     x = await client.get("/api/reports/tasks.xlsx?kind=absence", headers=owner_h)
     assert x.status_code == 200 and x.content[:2] == b"PK"

@@ -3,7 +3,7 @@
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { UiIcon } from '@/components/ui'
 
-const props = defineProps<{ label: string; value: number; icon: string; tone?: 'navy' | 'ok' | 'red' | 'warn' | 'info'; hint?: string; lead?: boolean; suffix?: string; plain?: boolean }>()
+const props = defineProps<{ label: string; value: number; icon: string; tone?: 'navy' | 'ok' | 'red' | 'warn' | 'info'; hint?: string; lead?: boolean; suffix?: string; plain?: boolean; compact?: boolean }>()
 defineEmits<{ open: [] }>()
 
 const shown = ref(0)
@@ -28,7 +28,12 @@ const fmt = (n: number) => (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('ru
 </script>
 
 <template>
-  <component :is="plain ? 'div' : 'button'" :type="plain ? undefined : 'button'" class="st" :class="[`t-${tone ?? 'navy'}`, { lead, plain }]" @click="!plain && $emit('open')">
+  <component :is="plain ? 'div' : 'button'" v-if="compact" :type="plain ? undefined : 'button'" class="st cp" :class="[`t-${tone ?? 'navy'}`, { lead, plain }]" :title="hint" @click="!plain && $emit('open')">
+    <span class="st-glow" aria-hidden="true" />
+    <span class="st-ico"><UiIcon :name="icon" :size="18" /></span>
+    <span class="cp-t"><span class="st-v num">{{ fmt(shown) }}<small v-if="suffix">{{ suffix }}</small></span><span class="st-k">{{ label }}<template v-if="hint"> · {{ hint }}</template></span></span>
+  </component>
+  <component :is="plain ? 'div' : 'button'" v-else :type="plain ? undefined : 'button'" class="st" :class="[`t-${tone ?? 'navy'}`, { lead, plain }]" @click="!plain && $emit('open')">
     <span class="st-glow" aria-hidden="true" />
     <span class="st-top"><span class="st-ico"><UiIcon :name="icon" :size="20" /></span><UiIcon v-if="!plain" name="arrow" :size="16" class="st-go" /></span>
     <span class="st-v num">{{ fmt(shown) }}<small v-if="suffix">{{ suffix }}</small></span>
@@ -66,6 +71,12 @@ const fmt = (n: number) => (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('ru
 .st.lead .st-k, .st.lead .st-h { color: rgba(255, 255, 255, .78) }
 .st.lead .st-ico { background: rgba(255, 255, 255, .16); color: #fff } .st.lead .st-glow { background: rgba(255, 255, 255, .09) }
 .st.lead .st-go { color: #fff } .st.lead::after { background: var(--red) ; opacity: 1 }
+.st.cp { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; min-height: 68px }
+.st.cp .st-glow { width: 96px; height: 96px; right: -34px; top: -40px }
+.st.cp .st-ico { flex: none; width: 36px; height: 36px; border-radius: 11px }
+.cp-t { position: relative; display: grid; gap: 3px; min-width: 0 }
+.st.cp .st-v { font-size: 22px; line-height: 1 }
+.st.cp .st-k { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 @media (max-width: 640px) { .st { padding: 14px } .st-v { font-size: 24px } }
 @media (prefers-reduced-motion: reduce) { .st, .st::after, .st-glow, .st-ico, .st-go { transition: none } .st:hover { transform: none } }
 </style>

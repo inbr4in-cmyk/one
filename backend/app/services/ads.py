@@ -6,7 +6,7 @@ from decimal import Decimal, InvalidOperation
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import AdInsight
+from app.models import AdAgeInsight, AdInsight
 from app.services import meta
 from app.services.clock import now, today
 
@@ -55,4 +55,35 @@ async def sync(db: AsyncSession, days: int = 7, since: date | None = None) -> di
         x.synced_at = now()
         n += 1
     await db.flush()
-    return {"ok": True, "rows": n, "since": since.isoformat(), "until": until.isoformat()}
+    out = {"ok": True, "rows": n, "since": since.isoformat(), "until": until.isoformat()}
+    try:  # the age split is extra: a refusal here never loses the campaign numbers above
+        out["ages"] = await _sync_ages(db, since, until)
+    except RuntimeError as e:
+        out["ages_error"] = str(e)[:200]
+    return out
+
+
+async def _sync_ages(db: AsyncSession, since: date, until: date) -> int:
+    rows = await meta.ads_insights(since, until, by_age=True)
+    have = {(x.day, x.age): x for x in await db.scalars(select(AdAgeInsight).where(AdAgeInsight.day >= since, AdAgeInsight.day <= until))}
+    n = 0
+    for r in rows:
+        try:
+            day = date.fromisoformat(str(r.get("date_start")))
+        except ValueError:
+            continue
+        age = str(r.get("age") or "")[:16]
+        if not age:
+            continue
+        actions = {str(a.get("action_type")): _int(a.get("value")) for a in r.get("actions") or [] if isinstance(a, dict)}
+        x = have.get((day, age))
+        if x is None:
+            x = AdAgeInsight(day=day, age=age)
+            db.add(x)
+            have[(day, age)] = x
+        x.spend, x.impressions, x.clicks = _money(r.get("spend")), _int(r.get("impressions")), _int(r.get("clicks"))
+        x.results = sum(actions.get(k, 0) for k in meta.RESULT_ACTIONS)
+        x.synced_at = now()
+        n += 1
+    await db.flush()
+    return n

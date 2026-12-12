@@ -113,6 +113,7 @@ DEFAULT_SETTINGS = {
     "freeze_prepaid_lessons": 12,
     "absence_notice_hours": 3,
     "vocab_pass_percent": 80,
+    "ads_usd_rate": 0,  # ₸ for 1 unit of the ad account currency; 0 = not set (owner types it, 12.12.2026)
     "coins": {"attendance": 5, "homework": 5, "vocab": 0, "perfect_month": 50, "final_test": 100, "birthday": 50, "referral": 200},
 }
 

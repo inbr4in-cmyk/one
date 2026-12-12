@@ -8,6 +8,7 @@ import SourceTiles from '@/components/dashboard/SourceTiles.vue'
 import { financeApi, type Dashboard, type DayReport } from '@/api/finance'
 import StatTile from '@/components/dashboard/StatTile.vue'
 import PlanTiles from '@/components/dashboard/PlanTiles.vue'
+import AdsBlock from '@/components/dashboard/AdsBlock.vue'
 import { crmApi, type Analytics } from '@/api/crm'
 import { useAuthStore } from '@/stores/auth'
 import { useBranchStore } from '@/stores/branch'
@@ -153,19 +154,20 @@ async function exportExcel() {
     <template v-else>
       <h2 class="dd-h">{{ t('nv.dd.rowStudents') }}</h2>
       <div class="dd-row five stagger" data-testid="dash-students">
-        <StatTile lead icon="graduation" :label="t('nv.dd.active')" :value="rep.students?.active ?? data.students_active ?? 0" :hint="t('nv.dd.now')" @open="router.push({ path: '/students', query: { status: 'active' } })" />
-        <StatTile tone="ok" icon="add" :label="t('nv.dd.newStudents')" :value="rep.students?.new.count ?? 0" :hint="spanLabel" @open="show('students')" />
-        <StatTile tone="red" icon="refusal" :label="t('dash.k.left')" :value="rep.gone?.left ?? 0" :hint="spanLabel" @open="showGone('left')" />
-        <StatTile tone="info" icon="clock" :label="t('dash.k.paused')" :value="rep.gone?.frozen ?? 0" :hint="spanLabel" @open="showGone('frozen')" />
-        <StatTile tone="warn" icon="groups" :label="t('nv.dd.waitGroup')" :value="rep.gone?.waiting ?? 0" :hint="t('nv.dd.now')" @open="showGone('waiting')" />
+        <StatTile compact lead icon="graduation" :label="t('nv.dd.active')" :value="rep.students?.active ?? data.students_active ?? 0" :hint="t('nv.dd.now')" @open="router.push({ path: '/students', query: { status: 'active' } })" />
+        <StatTile compact tone="ok" icon="add" :label="t('nv.dd.newStudents')" :value="rep.students?.new.count ?? 0" :hint="spanLabel" @open="show('students')" />
+        <StatTile compact tone="red" icon="refusal" :label="t('dash.k.left')" :value="rep.gone?.left ?? 0" :hint="spanLabel" @open="showGone('left')" />
+        <StatTile compact tone="info" icon="clock" :label="t('dash.k.paused')" :value="rep.gone?.frozen ?? 0" :hint="spanLabel" @open="showGone('frozen')" />
+        <StatTile compact tone="warn" icon="groups" :label="t('nv.dd.waitGroup')" :value="rep.gone?.waiting ?? 0" :hint="t('nv.dd.now')" @open="showGone('waiting')" />
       </div>
       <h2 v-if="rep.leads" class="dd-h">CRM</h2>
       <div v-if="rep.leads" class="dd-row four stagger" data-testid="dash-crm">
         <template v-if="rep.leads">
-          <StatTile v-for="x in leadTiles" :key="x.key" :tone="x.tone" :icon="x.icon" :label="t(`nv.dd.${x.key}`)" :value="x.n" :hint="x.key === 'stale' ? t('nv.dd.now') : spanLabel" @open="show(x.key)" />
-          <StatTile v-if="rep.conversion" tone="ok" icon="funnel" :label="t('nv.dd.conv')" :value="rep.conversion.percent" suffix="%" :hint="t('nv.dd.convOf', { paid: rep.conversion.paid, base: rep.conversion.base })" data-testid="dash-conv" @open="convModal = true" />
+          <StatTile compact v-for="x in leadTiles" :key="x.key" :tone="x.tone" :icon="x.icon" :label="t(`nv.dd.${x.key}`)" :value="x.n" :hint="x.key === 'stale' ? t('nv.dd.now') : spanLabel" @open="show(x.key)" />
+          <StatTile compact v-if="rep.conversion" tone="ok" icon="funnel" :label="t('nv.dd.conv')" :value="rep.conversion.percent" suffix="%" :hint="t('nv.dd.convOf', { paid: rep.conversion.paid, base: rep.conversion.base })" data-testid="dash-conv" @open="convModal = true" />
         </template>
       </div>
+      <AdsBlock v-if="auth.can('finance.view')" />
       <template v-if="rep.unmarked || rep.overdue">
         <h2 class="dd-h">{{ t('nv.dd.rowControl') }}</h2>
         <div class="dd-ctl" data-testid="dash-control">

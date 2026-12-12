@@ -15,7 +15,7 @@ from app.models.compliance import (
     UserDocAccept,
 )
 from app.models.crm import (
-    AdInsight, Conversation, ExternalContact, ExternalMessage, Lead, LeadEvent, LeadStage, LeadStageAccess, PhoneCall, Pipeline,
+    AdAgeInsight, AdInsight, Conversation, ExternalContact, ExternalMessage, Lead, LeadEvent, LeadStage, LeadStageAccess, PhoneCall, Pipeline,
 )
 from app.models.plan import PlanStudents, SalesPlan, SalesPlanNorm  # noqa: F401
 from app.models.vocab import HomeworkVocab, VocabAttempt, VocabTopic  # noqa: F401

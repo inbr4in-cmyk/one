@@ -220,6 +220,53 @@ async def teachers(db: DB, actor: Actor = require(*ADMIN), date_from: date | Non
     return await teachers_data(db, actor, date_from, date_to, branch_id, teacher_id)
 
 
+STATUS_RU = {"lead": "Лид", "trial": "Пробный", "active": "Учится", "waiting": "Ждёт группу", "frozen": "На паузе",
+             "finished": "Закончил", "left": "Ушёл"}
+
+
+async def student_states(db, studs: dict) -> dict[int, dict]:
+    """Owner, 12.12.2026: the student's status now and since when. «Ушёл» = the leave day; «На паузе» = the running
+    freeze (from–to); any other status = the day it was last set by hand (audit log), unknown for old cards."""
+    from app.models import AuditLog, Freeze
+    from app.models.learning import StudentStatus
+    from app.services.clock import local
+
+    out: dict[int, dict] = {}
+    if not studs:
+        return out
+    ids = list(studs)
+    set_on: dict[int, date] = {}
+    for sid, at in await db.execute(select(AuditLog.entity_id, AuditLog.at).where(
+            AuditLog.entity == "student", AuditLog.entity_id.in_(ids), AuditLog.action.in_(("student.update", "student.leave_decision")),
+            AuditLog.after.has_key("status")).order_by(AuditLog.id)):
+        set_on[sid] = local(at).date()
+    d = today()
+    frz: dict[int, tuple[date, date]] = {}
+    for f in await db.scalars(select(Freeze).where(Freeze.student_id.in_(ids), Freeze.starts_on <= d, Freeze.ends_on >= d,
+                                                   Freeze.ended_early_on.is_(None)).order_by(Freeze.id)):
+        frz[f.student_id] = (f.starts_on, f.ends_on)
+    for sid, s in studs.items():
+        since = until = None
+        if s.status == StudentStatus.LEFT and s.left_at:
+            since = local(s.left_at).date()
+        elif s.status == StudentStatus.FROZEN and sid in frz:
+            since, until = frz[sid]
+        else:
+            since = set_on.get(sid)
+        out[sid] = {"status": s.status, "status_since": since.isoformat() if since else None,
+                    "status_until": until.isoformat() if until else None}
+    return out
+
+
+def status_text(r: dict) -> str:
+    t = STATUS_RU.get(r.get("status"), r.get("status") or "")
+    if r.get("status_since"):
+        t += " с " + date.fromisoformat(r["status_since"]).strftime("%d.%m.%Y")
+    if r.get("status_until"):
+        t += " по " + date.fromisoformat(r["status_until"]).strftime("%d.%m.%Y")
+    return t
+
+
 async def tasks_data(db, actor: Actor, date_from, date_to, branch_id) -> dict:
     """Owner, 04.12.2026: the follow-up tasks of the period by kind. «Хочет уйти»: who was reported as leaving or left
     (when he left, why, who was responsible). «Пропускал урок»: who had a task about missed lessons (how many lessons
@@ -283,6 +330,7 @@ async def tasks_data(db, actor: Actor, date_from, date_to, branch_id) -> dict:
     def people(task_list, m) -> str:
         return ", ".join(dict.fromkeys(names.get(u, "") for t in task_list for u in m.get(t.id, []) if names.get(u)))
 
+    states = await student_states(db, studs)
     leave_rows = []
     for sid in ids:
         s = studs.get(sid)
@@ -295,7 +343,8 @@ async def tasks_data(db, actor: Actor, date_from, date_to, branch_id) -> dict:
             "student_id": s.id, "name": s.full_name, "state": "left" if is_left else "open" if open_ else "stays",
             "left_on": local(s.left_at).date().isoformat() if is_left and s.left_at else None,
             "reason": (s.leave_reason if is_left else None) or next((res[t.id] for t in reversed(ts) if t.id in res), None),
-            "responsible": people(ts, who) or names.get(decided.get(sid), ""), "task_id": ts[-1].id if ts else None})
+            "responsible": people(ts, who) or names.get(decided.get(sid), ""), "task_id": ts[-1].id if ts else None,
+            "task_on": local(ts[-1].created_at).date().isoformat() if ts else None, **states.get(sid, {})})
     leave_rows.sort(key=lambda r: (r["left_on"] or "9", r["name"]))
 
     # ---- «Пропускал урок»
@@ -308,6 +357,7 @@ async def tasks_data(db, actor: Actor, date_from, date_to, branch_id) -> dict:
                        Lesson.status != LessonStatus.CANCELLED, Lesson.starts_at >= start, Lesson.starts_at < end)
                 .group_by(Attendance.student_id)):
             misses[sid] = n
+    a_states = await student_states(db, a_studs)
     absence_rows = []
     for sid, ts in absent.items():
         s = a_studs.get(sid)
@@ -317,7 +367,8 @@ async def tasks_data(db, actor: Actor, date_from, date_to, branch_id) -> dict:
             "student_id": s.id, "name": s.full_name, "misses": misses.get(sid, 0),
             "reason": "; ".join(dict.fromkeys(a_res[t.id] for t in ts if t.id in a_res)) or None,
             "open": any(t.status not in (TaskStatus.DONE, TaskStatus.CANCELLED) for t in ts),
-            "responsible": people(ts, a_who), "task_id": ts[-1].id})
+            "responsible": people(ts, a_who), "task_id": ts[-1].id,
+            "task_on": local(ts[-1].created_at).date().isoformat(), **a_states.get(sid, {})})
     absence_rows.sort(key=lambda r: (-r["misses"], r["name"]))
     return {"period": [d1, d2], "leave": {"count": len(leave_rows), "rows": leave_rows},
             "absence": {"count": len(absence_rows), "rows": absence_rows}}
@@ -335,11 +386,13 @@ async def tasks_xlsx(db: DB, actor: Actor = require(*ADMIN), date_from: date | N
     data = await tasks_data(db, actor, date_from, date_to, branch_id)
     d1, d2 = data["period"]
     if kind == "absence":
-        return _xlsx("Пропускал урок", ["Ученик", "Пропусков", "Причина", "Ответственный"],
-                     [[r["name"], r["misses"], r["reason"] or "", r["responsible"]] for r in data["absence"]["rows"]], f"absences-{d1}-{d2}.xlsx")
+        return _xlsx("Пропускал урок", ["Ученик", "Статус", "Задача от", "Пропусков", "Причина", "Ответственный"],
+                     [[r["name"], status_text(r), r["task_on"] or "", r["misses"], r["reason"] or "", r["responsible"]]
+                      for r in data["absence"]["rows"]], f"absences-{d1}-{d2}.xlsx")
     state = {"left": "Ушёл", "open": "Решение не принято", "stays": "Остался"}
-    return _xlsx("Хочет уйти", ["Ученик", "Итог", "Когда ушёл", "Причина", "Ответственный"],
-                 [[r["name"], state[r["state"]], r["left_on"] or "", r["reason"] or "", r["responsible"]] for r in data["leave"]["rows"]],
+    return _xlsx("Хочет уйти", ["Ученик", "Статус", "Задача от", "Итог", "Когда ушёл", "Причина", "Ответственный"],
+                 [[r["name"], status_text(r), r["task_on"] or "", state[r["state"]], r["left_on"] or "", r["reason"] or "", r["responsible"]]
+                  for r in data["leave"]["rows"]],
                  f"leaving-{d1}-{d2}.xlsx")
 
 

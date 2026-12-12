@@ -729,8 +729,10 @@ async def test_ads_statistics_are_read_from_meta_and_joined_with_crm(client, db,
     assert (await client.post("/api/ads/sync", headers=owner_h)).status_code == 400
     calls = []
 
-    async def fake(since, until):
+    async def fake(since, until, by_age=False):
         calls.append((since, until))
+        if by_age:
+            return []
         return [{"date_start": today().isoformat(), "campaign_id": "111", "campaign_name": "Kids", "account_currency": "USD",
                  "spend": "12.50", "impressions": "1000", "reach": "800", "clicks": "50", "inline_link_clicks": "40",
                  "actions": [{"action_type": "lead", "value": "3"}, {"action_type": "onsite_conversion.messaging_conversation_started_7d", "value": "2"},
@@ -752,7 +754,7 @@ async def test_ads_statistics_are_read_from_meta_and_joined_with_crm(client, db,
     assert [c["name"] for c in r["campaigns"]] == ["Kids", "IELTS"] and len(r["days"]) == 1
     assert r["crm"]["leads"] >= 1 and r["crm"]["cost_per_lead"] == round(20.0 / r["crm"]["leads"], 2)
 
-    async def refused(since, until):
+    async def refused(since, until, by_age=False):
         raise RuntimeError("(#200) Ad account owner has NOT grant ads_read permission")
 
     monkeypatch.setattr(meta, "ads_insights", refused)

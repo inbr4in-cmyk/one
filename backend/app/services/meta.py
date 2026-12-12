@@ -239,9 +239,9 @@ def ads_ready() -> bool:
     return bool(s.ads_access_token and s.ads_account_id)
 
 
-async def ads_insights(since, until) -> list[dict]:
-    """Statistics of every campaign of the ad account by day. Raises RuntimeError with Meta's own words on a refusal
-    (never with the token)."""
+async def ads_insights(since, until, by_age: bool = False) -> list[dict]:
+    """Statistics of every campaign of the ad account by day (by_age: the whole account by day and age group).
+    Raises RuntimeError with Meta's own words on a refusal (never with the token)."""
     import json
 
     s = get_settings()
@@ -251,6 +251,8 @@ async def ads_insights(since, until) -> list[dict]:
         "level": "campaign", "time_increment": 1, "limit": 500,
         "time_range": json.dumps({"since": since.isoformat(), "until": until.isoformat()}),
         "fields": "campaign_id,campaign_name,account_currency,spend,impressions,reach,clicks,inline_link_clicks,actions"}
+    if by_age:
+        params.update(level="account", breakdowns="age", fields="spend,impressions,clicks,actions")
     out: list[dict] = []
     async with httpx.AsyncClient(timeout=30) as client:
         for _ in range(40):  # pages

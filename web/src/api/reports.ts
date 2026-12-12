@@ -11,8 +11,9 @@ export interface TeacherRow {
 }
 export interface Report<R> { period: [string, string]; rows: R[]; total: Partial<R>; people: { id: number; name: string }[] }
 
-export interface LeaveRow { student_id: number; name: string; state: 'left' | 'open' | 'stays'; left_on: string | null; reason: string | null; responsible: string; task_id: number | null }
-export interface AbsenceRow { student_id: number; name: string; misses: number; reason: string | null; open: boolean; responsible: string; task_id: number }
+export interface StudentState { status?: string; status_since?: string | null; status_until?: string | null; task_on?: string | null }
+export interface LeaveRow extends StudentState { student_id: number; name: string; state: 'left' | 'open' | 'stays'; left_on: string | null; reason: string | null; responsible: string; task_id: number | null }
+export interface AbsenceRow extends StudentState { student_id: number; name: string; misses: number; reason: string | null; open: boolean; responsible: string; task_id: number }
 export interface TasksReport { period: [string, string]; leave: { count: number; rows: LeaveRow[] }; absence: { count: number; rows: AbsenceRow[] } }
 
 /** «Отчёты»: administrators only (the server checks) */

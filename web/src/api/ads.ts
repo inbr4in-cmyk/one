@@ -19,3 +19,28 @@ export const adsApi = {
   report: (p: { date_from: string; date_to: string }) => http.get<AdsReport>(`/ads/report${qs(p)}`),
   sync: () => http.post<{ ok: boolean; rows?: number }>('/ads/sync'),
 }
+
+export interface AdSum { spend: number; impressions: number; clicks: number; results: number; cpl: number | null }
+export interface AdCrm { leads: number; trial_booked: number; trial_visited: number; paid: number; revenue: number }
+export interface AdsDashboard {
+  configured: boolean
+  period: [string, string]
+  prev: [string, string]
+  days: 1 | 7 | 30
+  currency: string
+  /** tenge per one unit of the ad currency; null while not set */
+  rate: number | null
+  synced_at: string | null
+  total: AdSum & { roas: number | null; revenue: number }
+  prev_total: AdSum & { roas: number | null; revenue: number }
+  crm: AdCrm
+  crm_prev: AdCrm
+  series: (AdSum & { day: string })[]
+  by_day: (AdSum & { day: string })[]
+  ages: { age: string; impressions: number; clicks: number; results: number; spend: number; share: number }[]
+  campaigns: (AdSum & { id: string; name: string })[]
+}
+
+export const adsDashApi = {
+  get: (p: { day?: string; days: number }) => http.get<AdsDashboard>(`/ads/dashboard${qs(p)}`),
+}
