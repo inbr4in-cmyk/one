@@ -120,21 +120,43 @@ async def dashboard(db: DB, actor: Actor = require("finance", "view"), day: date
     cur = [x for x in rows if d1 <= x.day <= d2]
     prev = [x for x in rows if p1 <= x.day <= p2]
     currency = next((x.currency for x in sorted(rows, key=lambda r: r.day, reverse=True) if x.currency), "")
-    rate = float(await setting(db, "ads_usd_rate") or 0)
+    from app.services import fx
+
+    lo = min(p1, s1)
+    fx_day = None
     if currency == "KZT":
-        rate = 1.0
+        day_rate = {lo + timedelta(days=i): 1.0 for i in range((d2 - lo).days + 1)}
+    else:
+        if currency in ("", "USD") and meta.ads_ready():
+            await fx.ensure_today(db)
+        day_rate = await fx.rates(db, lo, d2) if currency in ("", "USD") else {}
+        if day_rate:
+            from app.models import FxRate
+            fx_day = await db.scalar(select(FxRate.day).where(FxRate.code == "USD", FxRate.day <= d2).order_by(FxRate.day.desc()).limit(1))
+        else:  # no bank rate known: the rate typed in by hand, if any
+            manual = float(await setting(db, "ads_usd_rate") or 0)
+            day_rate = {lo + timedelta(days=i): manual for i in range((d2 - lo).days + 1)} if manual > 0 else {}
+    rate = day_rate.get(d2) or None
     crm_now, crm_prev = await _crm(db, d1, d2), await _crm(db, p1, p2)
 
+    def kzt(items) -> dict:
+        """spend and cost per lead in tenge, each day at that day's rate"""
+        if not day_rate:
+            return {"spend_kzt": None, "cpl_kzt": None}
+        v = sum(float(x.spend) * day_rate.get(x.day, 0) for x in items)
+        res = sum(x.results for x in items)
+        return {"spend_kzt": round(v), "cpl_kzt": round(v / res) if res else None}
+
     def roas(t: dict, c: dict) -> float | None:
-        cost = t["spend"] * rate
+        cost = t.get("spend_kzt") or 0
         return round(c["revenue"] / cost, 2) if cost > 0 else None
 
-    t_now, t_prev = _sum(cur), _sum(prev)
+    t_now, t_prev = {**_sum(cur), **kzt(cur)}, {**_sum(prev), **kzt(prev)}
     series = []
     x = s1
     while x <= d2:
         items = [r for r in rows if r.day == x]
-        series.append({"day": x, **_sum(items)})
+        series.append({"day": x, **_sum(items), **kzt(items)})
         x += timedelta(days=1)
     ages = {}
     for a in await db.scalars(select(AdAgeInsight).where(AdAgeInsight.day >= d1, AdAgeInsight.day <= d2)):
@@ -152,12 +174,12 @@ async def dashboard(db: DB, actor: Actor = require("finance", "view"), day: date
         by_c.setdefault(r.campaign_id, []).append(r)
     return {
         "configured": meta.ads_ready(), "period": [d1, d2], "prev": [p1, p2], "days": days, "currency": currency,
-        "rate": rate or None, "synced_at": max((r.synced_at for r in rows), default=None),
+        "rate": rate, "rate_day": fx_day, "rate_source": "nbk" if fx_day else ("manual" if rate and currency != "KZT" else None), "synced_at": max((r.synced_at for r in rows), default=None),
         "total": {**t_now, "roas": roas(t_now, crm_now), "revenue": crm_now["revenue"]},
         "prev_total": {**t_prev, "roas": roas(t_prev, crm_prev), "revenue": crm_prev["revenue"]},
         "crm": crm_now, "crm_prev": crm_prev, "series": series,
         "by_day": [s for s in series if d1 <= s["day"] <= d2] if days > 1 else [],
         "ages": sorted(ages.values(), key=lambda g: g["age"]),
-        "campaigns": sorted(({"id": k, "name": sorted(v, key=lambda r: r.day)[-1].campaign_name, **_sum(v)} for k, v in by_c.items()),
+        "campaigns": sorted(({"id": k, "name": sorted(v, key=lambda r: r.day)[-1].campaign_name, **_sum(v), **kzt(v)} for k, v in by_c.items()),
                             key=lambda r: -r["spend"]),
     }

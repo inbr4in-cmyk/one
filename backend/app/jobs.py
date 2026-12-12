@@ -427,6 +427,11 @@ async def minutely(db: AsyncSession) -> dict:
         from app.modules.work import debt
         out["debt"] = await debt.control(db)
         await db.commit()
+    from app.services import meta as _meta
+    if _meta.ads_ready() and await once("ads-hourly", 3600):  # owner 12.12: today's ads and the dollar rate during the day, not only at night
+        out["ads"] = await ads_sync(db, 2)
+        await db.commit()
+        out["fx"] = await fx_sync(db, 3)
     out["wa_retried"] = await retry_failed(db)
     await db.commit()
     out["calls"] = await binotel_sync(db)
@@ -678,6 +683,20 @@ async def ads_sync(db: AsyncSession, days: int = 7) -> dict:
         return {"ok": False, "reason": str(e)[:200]}
 
 
+async def fx_sync(db: AsyncSession, days: int = 1) -> dict:
+    """The National Bank's dollar rate of the last days; a failed request never stops the other jobs."""
+    from app.services import fx
+
+    try:
+        out = await fx.sync(db, days)
+        await db.commit()
+        return out
+    except Exception as e:  # noqa: BLE001 — a rate is a nicety, never a reason to stop the night
+        await db.rollback()
+        log.warning("fx sync failed: %s", e)
+        return {"ok": False}
+
+
 async def ads_sync_cli(db: AsyncSession, days: int = 7) -> dict:
     """`python -m app.jobs ads-sync [days]`: the same reading, saved at once (up to 90 days back)."""
     out = await ads_sync(db, days)
@@ -707,6 +726,8 @@ async def nightly(db: AsyncSession) -> dict:
     await db.commit()
     out["ads"] = await ads_sync(db)
     await db.commit()
+    if meta.ads_ready():
+        out["fx"] = await fx_sync(db, 40)  # the first night fills the last weeks, later nights read only what is missing
     return out
 
 
@@ -802,7 +823,7 @@ if __name__ == "__main__":
     else:
         print(asyncio.run(_run({"minutely": minutely, "nightly": nightly, "leave-followups": leave_followups,
                                  "close-left-members": close_left_members, "review-account": review_account,
-                                 "instagram-names": instagram_names, "ads-sync": lambda db: ads_sync_cli(db, int(sys.argv[2]) if len(sys.argv) > 2 else 7), "binotel-sync": binotel_sync, "birthdays": birthdays,
+                                 "instagram-names": instagram_names, "ads-sync": lambda db: ads_sync_cli(db, int(sys.argv[2]) if len(sys.argv) > 2 else 7), "fx-sync": lambda db: fx_sync(db, int(sys.argv[2]) if len(sys.argv) > 2 else 40), "binotel-sync": binotel_sync, "birthdays": birthdays,
                                  "test-bpt2": lambda db: __import__("app.services.test_data", fromlist=["seed_bpt2"]).seed_bpt2(db),
                                  "about-add": lambda db: about_add(db, sys.argv[2]),
                                  "tests-import-preview": lambda db: __import__("app.services.test_import", fromlist=["run"]).run(db, sys.argv[2], False),

@@ -160,6 +160,18 @@ class ExternalMessage(IdMixin, Base):
     sender_id: Mapped[IntN]
 
 
+class FxRate(IdMixin, Base):
+    """The National Bank of Kazakhstan's official tenge rate of one day (owner, 12.12.2026: «доллар курс делай онлайн»)."""
+
+    __tablename__ = "fx_rates"
+    __table_args__ = (UniqueConstraint("day", "code"),)
+
+    day: Mapped[D]
+    code: Mapped[str] = mapped_column(String(8))
+    kzt: Mapped[Decimal] = mapped_column(Numeric(12, 4))
+    synced_at: Mapped[DT]
+
+
 class AdInsight(IdMixin, Base):
     """Facebook / Instagram ads statistics of one campaign for one day, read from Meta (owner, 28.11.2026).
     Money is in the ad account's currency, with cents: it is Meta's number, not our tenge ledger."""

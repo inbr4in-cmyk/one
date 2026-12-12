@@ -20,7 +20,7 @@ export const adsApi = {
   sync: () => http.post<{ ok: boolean; rows?: number }>('/ads/sync'),
 }
 
-export interface AdSum { spend: number; impressions: number; clicks: number; results: number; cpl: number | null }
+export interface AdSum { spend: number; impressions: number; clicks: number; results: number; cpl: number | null; spend_kzt?: number | null; cpl_kzt?: number | null }
 export interface AdCrm { leads: number; trial_booked: number; trial_visited: number; paid: number; revenue: number }
 export interface AdsDashboard {
   configured: boolean
@@ -30,6 +30,9 @@ export interface AdsDashboard {
   currency: string
   /** tenge per one unit of the ad currency; null while not set */
   rate: number | null
+  /** the day of the National Bank rate in use */
+  rate_day?: string | null
+  rate_source?: 'nbk' | 'manual' | null
   synced_at: string | null
   total: AdSum & { roas: number | null; revenue: number }
   prev_total: AdSum & { roas: number | null; revenue: number }

@@ -65,3 +65,32 @@ async def test_ads_dashboard_day_week_ages_funnel_and_payback(client, db, owner_
     assert w["rate"] == 500 and w["total"]["spend"] == 18.0 and len(w["by_day"]) == 7
     assert w["total"]["roas"] == round(w["crm"]["revenue"] / (18.0 * 500), 2)
     assert (await client.get("/api/ads/dashboard?days=30", headers=owner_h)).json()["days"] == 30
+
+    # owner 12.12 «доллар курс делай онлайн»: the National Bank's rate of each day wins over the typed one
+    from decimal import Decimal
+
+    from app.services import fx
+
+    async def bank(day, code="USD"):
+        return Decimal("500") if day == d else Decimal("400")
+
+    monkeypatch.setattr(fx, "fetch", bank)
+    out = await fx.sync(db, 2)
+    await db.commit()
+    assert out["read"] == 2
+    b = (await client.get("/api/ads/dashboard?days=7", headers=owner_h)).json()
+    assert b["rate"] == 500 and b["rate_source"] == "nbk" and b["rate_day"] == d.isoformat()
+    assert b["total"]["spend_kzt"] == 10 * 500 + 8 * 400 and b["total"]["cpl_kzt"] == round(8200 / 6)
+    assert b["total"]["roas"] == round(b["crm"]["revenue"] / 8200, 2)
+    assert (await fx.sync(db, 2))["read"] == 1  # a past day is not read again, today is
+
+
+def test_bank_file_is_read_without_an_xml_parser():
+    from decimal import Decimal
+
+    from app.services.fx import parse
+
+    xml = ("<rates><date>12.12.2026</date><item><fullname>ДОЛЛАР США</fullname><title>USD</title><description>520.13</description>"
+           "<quant>1</quant></item><item><title>JPY</title><description>34.5</description><quant>10</quant></item></rates>")
+    assert parse(xml) == Decimal("520.13") and parse(xml, "JPY") == Decimal("3.45")
+    assert parse("<rates></rates>") is None and parse("<item><title>USD</title><description>x</description></item>") is None

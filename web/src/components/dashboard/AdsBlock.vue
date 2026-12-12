@@ -46,7 +46,8 @@ async function saveRate() {
 
 const cur = computed(() => (d.value?.currency === 'USD' ? '$' : d.value?.currency ?? ''))
 const money = (n: number | null | undefined) => n == null ? '—' : `${cur.value}${n.toLocaleString('ru-RU', { maximumFractionDigits: 2 })}`
-const tenge = (n: number | null | undefined) => (n == null || !d.value?.rate || d.value.currency === 'KZT') ? '' : `≈ ${Math.round(n * d.value.rate).toLocaleString('ru-RU').replace(/,/g, ' ')} ₸`
+/** the server converts each day at that day's rate of the National Bank */
+const tenge = (n: number | null | undefined) => (n == null || d.value?.currency === 'KZT') ? '' : `≈ ${Math.round(n).toLocaleString('ru-RU')} ₸`
 const int = (n: number) => n.toLocaleString('ru-RU').replace(/,/g, ' ')
 
 function delta(now: number | null, prev: number | null, lowerIsBetter = false) {
@@ -69,8 +70,8 @@ const tiles = computed(() => {
   if (!x) return []
   return [
     { key: 'leads', icon: 'users', tone: 'navy', v: int(x.total.results), sub: '', dl: delta(x.total.results, x.prev_total.results), line: spark('results') },
-    { key: 'cpl', icon: 'funnel', tone: 'info', v: money(x.total.cpl), sub: tenge(x.total.cpl), dl: delta(x.total.cpl, x.prev_total.cpl, true), line: spark('cpl') },
-    { key: 'spend', icon: 'wallet', tone: 'red', v: money(x.total.spend), sub: tenge(x.total.spend), dl: delta(x.total.spend, x.prev_total.spend), line: spark('spend') },
+    { key: 'cpl', icon: 'funnel', tone: 'info', v: money(x.total.cpl), sub: tenge(x.total.cpl_kzt), dl: delta(x.total.cpl, x.prev_total.cpl, true), line: spark('cpl') },
+    { key: 'spend', icon: 'wallet', tone: 'red', v: money(x.total.spend), sub: tenge(x.total.spend_kzt), dl: delta(x.total.spend, x.prev_total.spend), line: spark('spend') },
     { key: 'roas', icon: 'trend', tone: 'ok', v: x.total.roas == null ? (x.rate ? '—' : t('nv.adsd.noRate')) : `${x.total.roas}×`,
       sub: x.crm.revenue ? t('nv.adsd.revenue', { s: `${int(Math.round(x.crm.revenue))} ₸` }) : '', dl: delta(x.total.roas, x.prev_total.roas), line: '' },
   ]
@@ -167,7 +168,10 @@ const canRate = computed(() => auth.can('settings.edit') && d.value && !d.value.
           </table>
         </div>
       </div>
-      <p v-if="d.synced_at" class="mut ab-sync">{{ t('nv.adsd.synced', { t: `${dmy(d.synced_at, loc)} ${hm(d.synced_at, loc)}` }) }}</p>
+      <p class="mut ab-sync">
+        <template v-if="d.synced_at">{{ t('nv.adsd.synced', { t: `${dmy(d.synced_at, loc)} ${hm(d.synced_at, loc)}` }) }}</template>
+        <template v-if="d.rate && d.currency !== 'KZT'"> · {{ d.rate_source === 'nbk' && d.rate_day ? t('nv.adsd.nbk', { d: dmy(d.rate_day, loc), r: d.rate.toLocaleString('ru-RU', { maximumFractionDigits: 2 }) }) : t('nv.adsd.manual', { r: d.rate.toLocaleString('ru-RU', { maximumFractionDigits: 2 }) }) }}</template>
+      </p>
     </div>
   </section>
 </template>

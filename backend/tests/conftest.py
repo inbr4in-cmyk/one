@@ -43,6 +43,17 @@ def no_daily_norm(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_bank_rates(monkeypatch):
+    """The tests never call the National Bank: no rate unless a test gives one."""
+    from app.services import fx
+
+    async def none(day, code="USD"):
+        return None
+
+    monkeypatch.setattr(fx, "fetch", none)
+
+
+@pytest.fixture(autouse=True)
 def support_in_timetable(monkeypatch):
     """A support lesson is made only through a task since 10.12.2026; the older tests still make one directly."""
     from app.modules.academics import router as academics
