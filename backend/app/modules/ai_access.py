@@ -1,0 +1,279 @@
+"""«Доступ для Claude» (owner, 07.12.2026): the owner's own AI assistant reads the programme.
+
+The owner makes a key in the settings and adds its address to his assistant as a connector (MCP over HTTP).
+The assistant then asks for data with two tools: the list of what can be read, and one reading. A reading is an
+ordinary GET of this API made in the owner's name, so it shows what the owner sees and nothing can be changed:
+only GET is ever sent, only the sections listed below, and the database session of such a request is read only.
+Every reading is written to the audit log. The key is kept as a hash; ending its session or «Отключить» closes it.
+"""
+import json
+import re
+import secrets
+from datetime import UTC, datetime, timedelta
+
+import httpx
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse, Response
+from pydantic import Field
+from sqlalchemy import select
+
+from app.core.audit import write_audit
+from app.core.db import READ_ONLY
+from app.core.deps import DB, CurrentActor, ensure_staff_mfa
+from app.core.errors import bad_request, forbidden, not_found
+from app.core.ratelimit import client_ip, hit
+from app.core.schemas import In
+from app.core.security import create_access_token, sha256
+from app.models import AiKey, AuthSession, User
+
+router = APIRouter(tags=["ai-access"])
+
+MAX_KEYS = 3
+KEY_YEARS = 5
+MAX_TEXT = 60_000
+PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
+
+# What the assistant may read: the first part of the path after /api.
+SECTIONS = {
+    "about", "ads", "audit", "books", "branches", "checkins", "coins", "complaints", "crm", "daily-report",
+    "daily-reports", "dashboard", "debtors", "expense-categories", "expenses", "finance", "forms", "form-responses", "groups",
+    "homework", "lesson-surveys", "lessons", "levels", "news", "packages", "payments", "payroll", "plans", "profiles", "rates",
+    "reports", "roles", "search", "shop", "staff", "staff-directory", "students", "tasks", "test-sessions", "training",
+}
+# Never: files and pictures, Excel, QR codes, videos of answers, and anything that is not plain data.
+DENIED = re.compile(r"(\.xlsx$|/export|/qr$|/video|/content$|/template|/files?(/|$)|/stage-access$|/trial-slots$|/move-options$|^/training/tests/[^/]+$|/review$)")  # the key of a staff test stays closed too
+SAFE_PATH = re.compile(r"^/[A-Za-z0-9_\-/.]{1,200}$")
+
+INSTRUCTIONS = (
+    "One English — школа английского языка в Шымкенте (филиалы «Янги шахар» и «Север»). Это подключение даёт "
+    "чтение данных программы школы от имени владельца: ученики, группы, расписание и посещаемость, оплаты, финансы, "
+    "зарплата, лиды CRM, задачи, отчёты. Изменить ничего нельзя. Сначала вызовите school_sections, чтобы увидеть "
+    "список разделов и их параметры, затем school_read с нужным путём. Суммы в тенге (₸), время школы UTC+5, даты в "
+    "параметрах в виде ГГГГ-ММ-ДД. Большие списки сужайте фильтрами и поиском. Данные личные: не публикуйте их."
+)
+
+
+def allowed(path: str) -> bool:
+    if not SAFE_PATH.match(path) or ".." in path or "//" in path:
+        return False
+    return path.strip("/").split("/")[0] in SECTIONS and not DENIED.search(path)
+
+
+_catalog: dict[int, str] = {}
+
+
+def catalog(app) -> str:
+    """The readable sections with what they take, from the API's own description."""
+    if id(app) in _catalog:
+        return _catalog[id(app)]
+    lines = []
+    for path, ops in sorted(app.openapi()["paths"].items()):
+        op = ops.get("get")
+        short = path.removeprefix("/api")
+        if op is None or not allowed(re.sub(r"\{[^}]+\}", "1", short)):
+            continue
+        params = [p["name"] for p in op.get("parameters", []) if p.get("in") == "query"]
+        about = (op.get("description") or op.get("summary") or "").strip().split("\n")[0][:160]
+        lines.append(f"{short}" + (f" ?{','.join(params)}" if params else "") + (f" — {about}" if about else ""))
+    _catalog[id(app)] = "\n".join(lines)
+    return _catalog[id(app)]
+
+
+TOOLS = [
+    {
+        "name": "school_sections",
+        "title": "Разделы программы One English",
+        "description": "Список того, что можно прочитать из программы школы: путь раздела, его параметры (после «?») "
+                       "и короткое описание. Вызывайте первым, чтобы выбрать путь для school_read.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "school_read",
+        "title": "Прочитать данные One English",
+        "description": "Читает один раздел программы школы и возвращает данные в JSON. path — путь из school_sections, "
+                       "например /dashboard/day, /students, /students/15, /payments, /crm/board, /reports/teachers. "
+                       "params — параметры раздела, например {\"date\": \"2026-12-07\"} или {\"q\": \"Айша\"}. "
+                       "Только чтение.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Путь раздела, начинается с /"},
+                "params": {"type": "object", "description": "Параметры раздела", "additionalProperties": True},
+            },
+            "required": ["path"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+]
+
+
+# ---------- the keys (the owner's settings) ----------
+def _owner(actor) -> None:
+    ensure_staff_mfa(actor)
+    if not actor.is_staff or not actor.is_owner:
+        raise forbidden()
+
+
+def _live(k: AiKey, sess: AuthSession | None, t: datetime) -> bool:
+    return k.revoked_at is None and sess is not None and sess.is_live(t)
+
+
+@router.get("/ai-access")
+async def keys(db: DB, actor: CurrentActor) -> dict:
+    _owner(actor)
+    t = datetime.now(UTC)
+    rows = (await db.execute(select(AiKey, AuthSession).outerjoin(AuthSession, AuthSession.id == AiKey.session_id)
+                             .where(AiKey.user_id == actor.id).order_by(AiKey.id.desc()).limit(20))).all()
+    return {"max": MAX_KEYS,
+            "items": [{"id": k.id, "name": k.name, "created_at": k.created_at, "last_used_at": k.last_used_at,
+                       "calls": k.calls, "active": _live(k, s, t)} for k, s in rows]}
+
+
+class KeyIn(In):
+    name: str = Field(default="Claude", min_length=1, max_length=100)
+
+
+@router.post("/ai-access", status_code=201)
+async def make_key(body: KeyIn, db: DB, actor: CurrentActor) -> dict:
+    """A new key. Its address is given once, here; later only «Отключить» is possible."""
+    _owner(actor)
+    t = datetime.now(UTC)
+    rows = (await db.execute(select(AiKey, AuthSession).outerjoin(AuthSession, AuthSession.id == AiKey.session_id)
+                             .where(AiKey.user_id == actor.id, AiKey.revoked_at.is_(None)))).all()
+    if sum(1 for k, s in rows if _live(k, s, t)) >= MAX_KEYS:
+        raise bad_request(f"Уже есть {MAX_KEYS} действующих ключа: отключите лишний")
+    key = secrets.token_urlsafe(32)
+    # its own session, which nobody can refresh: the refresh hash is of a value that is thrown away
+    sess = AuthSession(user_id=actor.id, refresh_hash=sha256(secrets.token_urlsafe(48)), user_agent=f"Доступ для Claude: {body.name}"[:255],
+                       ip=actor.ip, mfa_passed=True, created_at=t, last_used_at=t, expires_at=t + timedelta(days=365 * KEY_YEARS))
+    db.add(sess)
+    await db.flush()
+    k = AiKey(user_id=actor.id, session_id=sess.id, name=body.name.strip(), key_hash=sha256(key), created_at=t)
+    db.add(k)
+    await db.flush()
+    await write_audit(db, actor_id=actor.id, action="ai.key_create", entity="ai_key", entity_id=k.id, ip=actor.ip, after={"name": k.name})
+    await db.commit()
+    return {"id": k.id, "name": k.name, "path": f"/api/mcp/{key}"}
+
+
+@router.delete("/ai-access/{key_id}", status_code=204)
+async def revoke_key(key_id: int, db: DB, actor: CurrentActor) -> None:
+    _owner(actor)
+    k = await db.get(AiKey, key_id)
+    if k is None or k.user_id != actor.id:
+        raise not_found()
+    t = datetime.now(UTC)
+    k.revoked_at = k.revoked_at or t
+    sess = await db.get(AuthSession, k.session_id)
+    if sess is not None and sess.revoked_at is None:
+        sess.revoked_at, sess.revoke_reason = t, "ai_key_revoked"
+    await write_audit(db, actor_id=actor.id, action="ai.key_revoke", entity="ai_key", entity_id=k.id, ip=actor.ip)
+    await db.commit()
+
+
+# ---------- the connector (MCP, streamable HTTP, answers as plain JSON) ----------
+def _result(rid, result: dict) -> dict:
+    return {"jsonrpc": "2.0", "id": rid, "result": result}
+
+
+def _error(rid, code: int, message: str) -> dict:
+    return {"jsonrpc": "2.0", "id": rid, "error": {"code": code, "message": message}}
+
+
+def _text(text: str, error: bool = False) -> dict:
+    return {"content": [{"type": "text", "text": text}], "isError": error}
+
+
+async def _read(request: Request, db: DB, k: AiKey, sess: AuthSession, args: dict) -> dict:
+    path = str(args.get("path") or "").split("?")[0].strip()
+    path = "/" + path.strip("/").removeprefix("api/") if path else ""
+    if not allowed(path):
+        return _text("Этот раздел недоступен для чтения. Список разделов: school_sections.", True)
+    params = args.get("params") or {}
+    if not isinstance(params, dict) or len(params) > 30:
+        return _text("params должен быть объектом с параметрами раздела.", True)
+    query = {str(a)[:60]: ("true" if b is True else "false" if b is False else str(b)[:300])
+             for a, b in params.items() if b is not None and not isinstance(b, (dict, list))}
+    token = create_access_token(k.user_id, sess.id, True)
+    mark = READ_ONLY.set(True)
+    try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=request.app), base_url="http://ai.internal") as c:
+            r = await c.get(f"/api{path}", params=query, headers={"Authorization": f"Bearer {token}", "X-Real-IP": client_ip(request)})
+    finally:
+        READ_ONLY.reset(mark)
+    await write_audit(db, actor_id=k.user_id, action="ai.read", entity="ai_key", entity_id=k.id, ip=client_ip(request),
+                      note=(path + ("?" + "&".join(sorted(query)) if query else ""))[:250], after={"status": r.status_code})
+    if "json" not in r.headers.get("content-type", ""):
+        return _text("Этот раздел отдаёт не данные, а файл: прочитать его нельзя.", True)
+    if r.status_code >= 400:
+        try:
+            detail = r.json().get("detail")
+        except Exception:
+            detail = None
+        return _text(f"Ошибка {r.status_code}: {detail if isinstance(detail, str) else 'проверьте путь и параметры (school_sections)'}", True)
+    text = json.dumps(r.json(), ensure_ascii=False, separators=(",", ":"), default=str)
+    if len(text) > MAX_TEXT:
+        text = text[:MAX_TEXT] + "\n… [ответ обрезан: он слишком большой. Сузьте запрос фильтрами, датами или поиском]"
+    return _text(text)
+
+
+async def _handle(request: Request, db: DB, k: AiKey, sess: AuthSession, msg) -> dict | None:
+    if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0" or not isinstance(msg.get("method"), str):
+        return _error(msg.get("id") if isinstance(msg, dict) else None, -32600, "Invalid request")
+    rid, method, params = msg.get("id"), msg["method"], msg.get("params") or {}
+    if "id" not in msg:
+        return None  # a notification: nothing to answer
+    if method == "initialize":
+        asked = params.get("protocolVersion") if isinstance(params, dict) else None
+        return _result(rid, {"protocolVersion": asked if asked in PROTOCOLS else PROTOCOLS[0],
+                             "capabilities": {"tools": {"listChanged": False}},
+                             "serverInfo": {"name": "one-english", "title": "One English", "version": "1.0.0"},
+                             "instructions": INSTRUCTIONS})
+    if method == "ping":
+        return _result(rid, {})
+    if method == "tools/list":
+        return _result(rid, {"tools": TOOLS})
+    if method in ("resources/list", "prompts/list"):
+        return _result(rid, {method.split("/")[0]: []})
+    if method == "tools/call":
+        name, args = (params.get("name"), params.get("arguments") or {}) if isinstance(params, dict) else (None, {})
+        if name == "school_sections":
+            return _result(rid, _text(catalog(request.app)))
+        if name == "school_read" and isinstance(args, dict):
+            return _result(rid, await _read(request, db, k, sess, args))
+        return _error(rid, -32602, "Unknown tool")
+    return _error(rid, -32601, "Method not found")
+
+
+@router.post("/mcp/{key}", include_in_schema=False)
+async def mcp(key: str, request: Request, db: DB) -> Response:
+    await hit(f"mcp-ip:{client_ip(request)}", 300, 60)
+    k = await db.scalar(select(AiKey).where(AiKey.key_hash == sha256(key))) if 20 <= len(key) <= 100 else None
+    sess = await db.get(AuthSession, k.session_id) if k is not None else None
+    user = await db.get(User, k.user_id) if k is not None else None
+    if k is None or not _live(k, sess, datetime.now(UTC)) or user is None or not user.is_active or user.archived_at is not None:
+        return JSONResponse({"detail": "Ключ не действует"}, status_code=404)
+    await hit(f"mcp-key:{k.id}", 120, 60)
+    try:
+        body = json.loads(await request.body() or b"null")
+    except ValueError:
+        return JSONResponse(_error(None, -32700, "Parse error"), status_code=400)
+    many = isinstance(body, list)
+    if many and not 0 < len(body) <= 20:
+        return JSONResponse(_error(None, -32600, "Invalid request"), status_code=400)
+    answers = [a for a in [await _handle(request, db, k, sess, m) for m in (body if many else [body])] if a is not None]
+    t = datetime.now(UTC)
+    k.last_used_at, k.calls, sess.last_used_at = t, k.calls + 1, t
+    await db.commit()
+    if not answers:
+        return Response(status_code=202)
+    return JSONResponse(answers if many else answers[0])
+
+
+@router.get("/mcp/{key}", include_in_schema=False)
+@router.delete("/mcp/{key}", include_in_schema=False)
+async def mcp_no_stream(key: str) -> Response:
+    """No server-to-client stream and no sessions here: every answer comes back on the POST."""
+    return Response(status_code=405, headers={"Allow": "POST"})

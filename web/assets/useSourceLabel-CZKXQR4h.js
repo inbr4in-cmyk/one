@@ -1,0 +1,1 @@
+import{n as e}from"./vue-i18n-CkFR3iFQ.js";import{t}from"./sources-DYOzwWvi.js";function n(){let{t:n,te:r}=e(),i=t();return i.load(),e=>{var t,a;return e?(t=(a=i.byCode.get(e))==null?void 0:a.name)==null?r(`crm.source.${e}`)?n(`crm.source.${e}`):e:t:``}}export{n as t};
