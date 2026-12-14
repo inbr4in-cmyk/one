@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { onBeforeRouteLeave } from 'vue-router'
-import { UiAvatar, UiButton, UiChip, UiEmptyState, UiField, UiIcon, UiInput, UiSelect, UiSkeleton, UiTextarea } from '@/components/ui'
+import { UiAvatar, UiButton, UiChip, UiEmptyState, UiField, UiIcon, UiInput, UiSegmented, UiSelect, UiSkeleton, UiTextarea } from '@/components/ui'
 import { academicsApi, type AttendanceStatus, type Homework, type Roster, type RosterRow } from '@/api/academics'
 import LessonPayCard from '@/components/attendance/LessonPayCard.vue'
 import HomeworkDrawer from '@/components/homework/HomeworkDrawer.vue'
@@ -39,6 +39,24 @@ const loc = computed(() => locale.value as Locale)
 const roster = ref<Roster | null>(null)
 const rows = ref<Row[]>([])
 const topic = ref('')
+// Speaking Club (owner 14.12): the methodist's topic; after the lesson the speaker says whether it was done
+const planTopic = ref('')
+const onPlan = ref<boolean | null>(null)
+const offNote = ref('')
+const isClub = computed(() => lesson.value?.kind === 'club')
+const onPlanPick = computed<string>({
+  get: () => (onPlan.value === null ? '' : onPlan.value ? 'yes' : 'no'),
+  set: (v) => { onPlan.value = v === 'yes'; dirty.value = true },
+})
+async function savePlanTopic() {
+  try {
+    const l = await academicsApi.planTopic(id.value, planTopic.value.trim() || null)
+    if (roster.value) roster.value = { ...roster.value, lesson: { ...roster.value.lesson, plan_topic: l.plan_topic } }
+    toast.ok(t('attendance.saved'))
+  } catch (e) {
+    if (e instanceof ApiError) error.value = e.detail
+  }
+}
 /** the lesson of the level's plan that was taught: required when the level has a plan */
 const planId = ref(0)
 const planOptions = computed(() => [{ value: 0, label: t('nv.plan.pick') }, ...(roster.value?.plan ?? []).map((p) => ({ value: p.id, label: `${t('nv.plan.monthNo', { m: p.month, n: p.num })} · ${p.title}` }))])
@@ -76,6 +94,9 @@ function fill(r: Roster) {
   roster.value = r
   rows.value = r.rows.map((x) => ({ ...x, key: x.student_id ? `s${x.student_id}` : `l${x.lead_id}`, open: false }))
   topic.value = r.lesson.topic ?? ''
+  planTopic.value = r.lesson.plan_topic ?? ''
+  onPlan.value = r.lesson.on_plan ?? null
+  offNote.value = r.lesson.off_plan_note ?? ''
   planId.value = r.plan?.some((p) => p.id === r.lesson.plan_item_id) ? (r.lesson.plan_item_id as number) : 0
   dirty.value = false
 }
@@ -151,7 +172,8 @@ async function save() {
   }
   busy.value = true
   try {
-    fill(await academicsApi.mark(id.value, { marks, reason: reason.value.trim() || null, topic: topic.value.trim() || null, plan_item_id: planId.value || null }))
+    fill(await academicsApi.mark(id.value, { marks, reason: reason.value.trim() || null, topic: topic.value.trim() || null, plan_item_id: planId.value || null,
+      ...(isClub.value && onPlan.value !== null ? { on_plan: onPlan.value, off_plan_note: onPlan.value ? null : offNote.value.trim() || null } : {}) }))
     if (hwTitle.value.trim() && lesson.value?.group_id && auth.can('homework.manage')) {
       try {
         await academicsApi.addHomework(lesson.value.group_id, { title: hwTitle.value.trim(), lesson_id: id.value })
@@ -250,12 +272,29 @@ onBeforeRouteLeave(() => (dirty.value && editable.value ? window.confirm(t('atte
         <UiButton v-if="auth.can('homework.manage')" size="sm" variant="ghost" icon="plus" @click="newHw">{{ t('groups.hw.new') }}</UiButton>
       </div>
 
+      <div v-if="isClub && (roster.can_plan_topic || lesson.plan_topic)" class="att-extra-form club-plan">
+        <template v-if="roster.can_plan_topic">
+          <UiInput v-model="planTopic" :label="t('nv.club.plan')" :placeholder="t('nv.club.planPh')" :maxlength="255" />
+          <UiButton size="sm" variant="ghost" icon="ok" @click="savePlanTopic">{{ t('common.save') }}</UiButton>
+        </template>
+        <p v-else class="m0"><span class="muted">{{ t('nv.club.plan') }}:</span> <b>{{ lesson.plan_topic }}</b></p>
+        <p v-if="lesson.on_plan !== null && lesson.on_plan !== undefined && lesson.attendance_marked_at" class="m0">
+          <span :class="['chip', 'xs', lesson.on_plan ? 'ok' : 'warn']">{{ lesson.on_plan ? t('nv.club.yes') : t('nv.club.no') }}</span>
+          <span v-if="lesson.off_plan_note" class="muted"> {{ lesson.off_plan_note }}</span>
+        </p>
+      </div>
       <div v-if="editable" class="att-extra-form">
+        <template v-if="isClub && lesson.plan_topic">
+          <UiField :label="t('nv.club.onPlan', { t: lesson.plan_topic })">
+            <UiSegmented v-model="onPlanPick" size="sm" :options="[{ value: 'yes', label: t('nv.club.yes') }, { value: 'no', label: t('nv.club.no') }]" />
+          </UiField>
+          <UiTextarea v-if="onPlan === false" v-model="offNote" :label="t('nv.club.why')" :rows="2" :maxlength="500" @update:model-value="dirty = true" />
+        </template>
         <template v-if="roster.plan?.length">
           <UiField :label="t('attendance.topic')"><UiSelect v-model="planId" :options="planOptions" :label="t('attendance.topic')" block @update:model-value="dirty = true" /></UiField>
           <UiTextarea v-model="topic" :label="t('nv.plan.note')" :rows="2" :maxlength="255" @update:model-value="dirty = true" />
         </template>
-        <UiInput v-else v-model="topic" :label="t('nv.plan.note')" :placeholder="t('attendance.topicPh')" @update:model-value="dirty = true" />
+        <UiInput v-else v-model="topic" :label="isClub ? t('nv.club.done') : t('nv.plan.note')" :placeholder="t('attendance.topicPh')" @update:model-value="dirty = true" />
         <div v-if="auth.can('homework.manage') && lesson.group_id && !lessonHw.length" class="hw-quick">
           <UiInput v-model="hwTitle" :label="t('attendance.hw')" :placeholder="t('attendance.hwPh')" />
           <UiButton size="sm" variant="ghost" @click="newHw">{{ t('hw.withDetails') }}</UiButton>

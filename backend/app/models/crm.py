@@ -192,6 +192,25 @@ class AdInsight(IdMixin, Base):
     synced_at: Mapped[DT]
 
 
+class AdAdInsight(IdMixin, Base):
+    """One ad (a video or a picture) of a campaign for one day (owner, 14.12.2026: «какое видео сколько клик»)."""
+
+    __tablename__ = "ad_ad_insights"
+    __table_args__ = (UniqueConstraint("day", "ad_id"),)
+
+    day: Mapped[D]
+    ad_id: Mapped[str] = mapped_column(String(64))
+    ad_name: Mapped[str] = mapped_column(String(255), default="")
+    adset_name: Mapped[str] = mapped_column(String(255), default="")
+    campaign_id: Mapped[str] = mapped_column(String(64), index=True)
+    spend: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0)
+    impressions: Mapped[Int]
+    clicks: Mapped[Int]
+    link_clicks: Mapped[Int]
+    results: Mapped[Int]
+    synced_at: Mapped[DT]
+
+
 class AdAgeInsight(IdMixin, Base):
     """The whole ad account by day and age group (owner, 12.12.2026: «Аудитория по возрасту» on the dashboard)."""
 

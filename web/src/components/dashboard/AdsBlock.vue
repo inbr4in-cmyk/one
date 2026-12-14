@@ -20,6 +20,13 @@ const d = ref<AdsDashboard | null>(null)
 const busy = ref(false)
 const syncing = ref(false)
 const rateIn = ref('')
+const open = ref(new Set<string>())
+function toggle(id: string) {
+  const n = new Set(open.value)
+  if (n.has(id)) n.delete(id)
+  else n.add(id)
+  open.value = n
+}
 
 async function load() {
   busy.value = true
@@ -155,7 +162,18 @@ const canRate = computed(() => auth.can('settings.edit') && d.value && !d.value.
           <table class="ab-t">
             <thead><tr><th>{{ t('nv.adsd.camp') }}</th><th>{{ t('nv.adsd.spend') }}</th><th>{{ t('nv.adsd.clicks') }}</th><th>{{ t('nv.adsd.lfa') }}</th><th>{{ t('nv.adsd.cpl') }}</th></tr></thead>
             <tbody>
-              <tr v-for="c in d.campaigns" :key="c.id"><td class="nm">{{ c.name }}</td><td class="num">{{ money(c.spend) }}</td><td class="num">{{ int(c.clicks) }}</td><td class="num">{{ c.results }}</td><td class="num">{{ money(c.cpl) }}</td></tr>
+              <template v-for="c in d.campaigns" :key="c.id">
+                <tr :class="{ 'ab-open': c.ads?.length }" @click="c.ads?.length && toggle(c.id)">
+                  <td class="nm"><UiIcon v-if="c.ads?.length" name="down" :size="11" class="ab-car" :class="{ on: open.has(c.id) }" />{{ c.name }}</td>
+                  <td class="num">{{ money(c.spend) }}</td><td class="num">{{ int(c.clicks) }}</td><td class="num">{{ c.results }}</td><td class="num">{{ money(c.cpl) }}</td>
+                </tr>
+                <template v-if="open.has(c.id)">
+                  <tr v-for="a in c.ads" :key="a.id" class="ab-ad">
+                    <td class="nm" :title="a.adset ? `${a.adset} · ${a.name}` : a.name"><UiIcon name="video" :size="11" /> {{ a.name }}<small v-if="a.ctr != null"> · CTR {{ a.ctr }}%</small></td>
+                    <td class="num">{{ money(a.spend) }}</td><td class="num">{{ int(a.clicks) }}</td><td class="num">{{ a.results }}</td><td class="num">{{ money(a.cpl) }}</td>
+                  </tr>
+                </template>
+              </template>
               <tr v-if="!d.campaigns.length"><td colspan="5" class="mut">—</td></tr>
             </tbody>
           </table>
@@ -229,6 +247,12 @@ const canRate = computed(() => auth.can('settings.edit') && d.value && !d.value.
 .ab-t tr:last-child td { border-bottom: 0 }
 .ab-t .nm { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .ab-sync { margin: 0 }
+.ab-open { cursor: pointer }
+.ab-open:hover td { background: var(--navy-50) }
+.ab-car { margin-right: 4px; transform: rotate(-90deg); transition: transform .15s; vertical-align: middle }
+.ab-car.on { transform: none }
+.ab-ad td { background: var(--paper); color: var(--muted); font-size: 11.5px }
+.ab-ad .nm { padding-left: 28px }
 @media (max-width: 1100px) { .ab-row { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 @media (max-width: 900px) { .ab-grid { grid-template-columns: 1fr } }
 @media (max-width: 640px) { .ab-row { gap: 10px } .ab-sp { display: none } }

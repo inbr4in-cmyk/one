@@ -150,8 +150,9 @@ const weeks = computed(() => {
       <template v-if="teacher">
         <b class="tp-h">{{ t('nv.trial.groups') }}</b>
         <div class="tp-groups">
-          <button v-for="g in teacherGroups" :key="g.id" type="button" class="tp-group" :class="{ sel: group?.id === g.id }" :aria-pressed="group?.id === g.id" @click="pickGroup(g)">
-            <b>{{ g.name }}</b><span>{{ g.members }}/{{ g.capacity }}</span>
+          <button v-for="g in teacherGroups" :key="g.id" type="button" class="tp-group" :class="{ sel: group?.id === g.id, full: g.capacity && g.members >= g.capacity }" :aria-pressed="group?.id === g.id"
+                  :disabled="!!g.capacity && g.members >= g.capacity" @click="pickGroup(g)">
+            <b>{{ g.name }}</b><span>{{ g.capacity && g.members >= g.capacity ? t('nv.trial.full', { n: g.members, c: g.capacity }) : `${g.members}/${g.capacity}` }}</span>
           </button>
         </div>
       </template>
@@ -185,6 +186,7 @@ const weeks = computed(() => {
 .tp-groups { display: flex; flex-wrap: wrap; gap: 6px }
 .tp-group { display: flex; gap: 8px; align-items: baseline; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 7px 10px; font: inherit; cursor: pointer; color: inherit }
 .tp-group span { font-size: 12px; color: var(--muted) }
+.tp-group.full { opacity: .5; cursor: not-allowed }
 .tp-group.sel { border-color: var(--btn-navy); box-shadow: inset 0 0 0 1px var(--btn-navy) }
 .tp-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px }
 .tp-wd { font-size: 11px; text-align: center; color: var(--muted); text-transform: capitalize }

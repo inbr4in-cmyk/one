@@ -15,7 +15,14 @@ async def test_ads_dashboard_day_week_ages_funnel_and_payback(client, db, owner_
     d = today()
     y = d - timedelta(days=1)
 
-    async def fake(since, until, by_age=False):
+    async def fake(since, until, by_age=False, by_ad=False):
+        if by_ad:
+            return [{"date_start": d.isoformat(), "ad_id": "a1", "ad_name": "Видео 1", "adset_name": "Мамы", "campaign_id": "1",
+                     "spend": "7", "impressions": "700", "clicks": "20", "inline_link_clicks": "15",
+                     "actions": [{"action_type": "lead", "value": "3"}]},
+                    {"date_start": d.isoformat(), "ad_id": "a2", "ad_name": "Видео 2", "adset_name": "Мамы", "campaign_id": "1",
+                     "spend": "3", "impressions": "300", "clicks": "10", "inline_link_clicks": "8",
+                     "actions": [{"action_type": "lead", "value": "1"}]}]
         if by_age:
             return [{"date_start": d.isoformat(), "age": "18-24", "spend": "4", "impressions": "300", "clicks": "9",
                      "actions": [{"action_type": "lead", "value": "1"}]},
@@ -59,6 +66,8 @@ async def test_ads_dashboard_day_week_ages_funnel_and_payback(client, db, owner_
     assert a["crm"]["revenue"] >= 25000 and a["total"]["roas"] is None and a["rate"] is None  # no rate typed: no payback
     assert [g["age"] for g in a["ages"]] == ["18-24", "25-34"] and [g["share"] for g in a["ages"]] == [30, 70]
     assert len(a["series"]) == 14 and a["by_day"] == [] and a["campaigns"][0]["name"] == "Kids"
+    vids = a["campaigns"][0]["ads"]  # owner 14.12: each video of the campaign
+    assert [v["name"] for v in vids] == ["Видео 1", "Видео 2"] and vids[0]["results"] == 3 and vids[0]["ctr"] == round(100 * 20 / 700, 2)
 
     assert (await client.put("/api/settings/ads_usd_rate", headers=owner_h, json={"value": 500})).status_code == 204
     w = (await client.get("/api/ads/dashboard?days=7", headers=owner_h)).json()

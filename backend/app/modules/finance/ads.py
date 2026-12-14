@@ -172,6 +172,20 @@ async def dashboard(db: DB, actor: Actor = require("finance", "view"), day: date
     by_c: dict = {}
     for r in cur:
         by_c.setdefault(r.campaign_id, []).append(r)
+    from app.models import AdAdInsight
+
+    by_ad: dict = {}  # owner 14.12: each video (ad) inside its campaign
+    for x in await db.scalars(select(AdAdInsight).where(AdAdInsight.day >= d1, AdAdInsight.day <= d2)):
+        by_ad.setdefault(x.campaign_id, {}).setdefault(x.ad_id, []).append(x)
+
+    def ads_of(cid: str) -> list[dict]:
+        out = []
+        for aid, items in by_ad.get(cid, {}).items():
+            last = sorted(items, key=lambda r: r.day)[-1]
+            t = _sum(items)
+            out.append({"id": aid, "name": last.ad_name or aid, "adset": last.adset_name, **t, **kzt(items),
+                        "ctr": round(100 * t["clicks"] / t["impressions"], 2) if t["impressions"] else None})
+        return sorted(out, key=lambda r: -r["spend"])
     return {
         "configured": meta.ads_ready(), "period": [d1, d2], "prev": [p1, p2], "days": days, "currency": currency,
         "rate": rate, "rate_day": fx_day, "rate_source": "nbk" if fx_day else ("manual" if rate and currency != "KZT" else None), "synced_at": max((r.synced_at for r in rows), default=None),
@@ -180,6 +194,6 @@ async def dashboard(db: DB, actor: Actor = require("finance", "view"), day: date
         "crm": crm_now, "crm_prev": crm_prev, "series": series,
         "by_day": [s for s in series if d1 <= s["day"] <= d2] if days > 1 else [],
         "ages": sorted(ages.values(), key=lambda g: g["age"]),
-        "campaigns": sorted(({"id": k, "name": sorted(v, key=lambda r: r.day)[-1].campaign_name, **_sum(v), **kzt(v)} for k, v in by_c.items()),
+        "campaigns": sorted(({"id": k, "name": sorted(v, key=lambda r: r.day)[-1].campaign_name, **_sum(v), **kzt(v), "ads": ads_of(k)} for k, v in by_c.items()),
                             key=lambda r: -r["spend"]),
     }

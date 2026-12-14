@@ -169,6 +169,11 @@ class Lesson(IdMixin, TimestampMixin, Base):
     is_support: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # Individual trial lesson created for a lead from the CRM (the lead is its trial visitor)
     is_trial: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # Speaking Club (owner, 14.12.2026): the methodist sets the topic beforehand; the speaker says after the lesson
+    # what was done (topic), whether it went by that plan, and why not
+    plan_topic: Mapped[str | None] = mapped_column(String(255), default=None)
+    on_plan: Mapped[bool | None] = mapped_column(Boolean, default=None)
+    off_plan_note: Mapped[str | None] = mapped_column(String(500), default=None)
 
 
 class LessonStudent(IdMixin, Base):

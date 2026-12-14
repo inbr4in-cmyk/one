@@ -82,6 +82,10 @@ export interface Lesson {
   cancel_reason: string | null
   attendance_marked_at: string | null
   topic: string | null
+  /** Speaking Club: the methodist's topic, and the speaker's report after the lesson */
+  plan_topic?: string | null
+  on_plan?: boolean | null
+  off_plan_note?: string | null
   group_name: string | null
   kind?: LessonKind
   teacher_name: string | null
@@ -128,6 +132,7 @@ export interface Roster {
   plan?: { id: number; no: number; month: number; num: number; title: string; kind: string }[]
   /** only an ordinary group must pick the plan lesson; duo and individual may leave it empty */
   plan_required?: boolean
+  can_plan_topic?: boolean
   /** teacher's pay of the lesson and its corrections: only administrators get it */
   pay?: LessonPay | null
 }
@@ -235,7 +240,8 @@ export const academicsApi = {
   substitute: (id: number, teacher_id: number) => http.post<Lesson>(`/lessons/${id}/substitute`, { teacher_id }, { silent: true }),
   fixPay: (lessonId: number, body: { amount: number | null; reason: string }) => http.put<LessonPay>(`/lessons/${lessonId}/pay`, body),
   roster: (lessonId: number) => http.get<Roster>(`/lessons/${lessonId}/attendance`),
-  mark: (lessonId: number, body: { marks: MarkIn[]; reason?: string | null; topic?: string | null; plan_item_id?: number | null }) =>
+  planTopic: (lessonId: number, topic: string | null) => http.put<Lesson>(`/lessons/${lessonId}/plan-topic`, { topic }),
+  mark: (lessonId: number, body: { marks: MarkIn[]; reason?: string | null; topic?: string | null; plan_item_id?: number | null; on_plan?: boolean | null; off_plan_note?: string | null }) =>
     http.put<Roster>(`/lessons/${lessonId}/attendance`, body),
   homework: (groupId: number) => http.get<Homework[]>(`/groups/${groupId}/homework`, { silent: true }),
   addHomework: (groupId: number, body: Partial<HomeworkIn> & { title: string }) =>

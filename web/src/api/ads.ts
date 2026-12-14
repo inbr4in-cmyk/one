@@ -41,7 +41,7 @@ export interface AdsDashboard {
   series: (AdSum & { day: string })[]
   by_day: (AdSum & { day: string })[]
   ages: { age: string; impressions: number; clicks: number; results: number; spend: number; share: number }[]
-  campaigns: (AdSum & { id: string; name: string })[]
+  campaigns: (AdSum & { id: string; name: string; ads?: (AdSum & { id: string; name: string; adset: string; ctr: number | null })[] })[]
 }
 
 export const adsDashApi = {

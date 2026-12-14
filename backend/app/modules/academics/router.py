@@ -657,6 +657,10 @@ class LessonOut(ORM):
     cancel_reason: str | None
     attendance_marked_at: datetime | None
     topic: str | None
+    # Speaking Club: the methodist's topic, and the speaker's «by the plan or not» after the lesson
+    plan_topic: str | None = None
+    on_plan: bool | None = None
+    off_plan_note: str | None = None
     group_name: str | None = None
     # group | duo | individual: lessons of an individual student (no group) are «individual»
     kind: str = "group"
@@ -1123,6 +1127,8 @@ class Roster(BaseModel):
     plan_required: bool = False
     # the teacher's pay of the lesson with its corrections: only for who may correct it (administrators)
     pay: dict | None = None
+    # Speaking Club: this person may set the planned topic (methodist, administrators)
+    can_plan_topic: bool = False
 
 
 async def _edit_rights(db: DB, actor: Actor, lesson: Lesson) -> tuple[bool, bool]:
@@ -1187,7 +1193,8 @@ async def roster(lesson_id: int, db: DB, actor: Actor = require("attendance", "v
     return Roster(lesson=(await _lesson_outs(db, [lesson], guess=sees_plan(actor)))[0], can_edit=can_edit, needs_reason=needs_reason, rows=rows,
                   plan=plan.numbered(await plan.items(db, lesson.level_id)) if plan.plannable(lesson) else [],
                   plan_required=await _plan_required(db, lesson),
-                  pay=await _pay_info(db, lesson) if actor.can("students", "archive") else None)
+                  pay=await _pay_info(db, lesson) if actor.can("students", "archive") else None,
+                  can_plan_topic=await _club(db, lesson) and await _may_plan_topic(db, actor))
 
 
 async def _plan_required(db, lesson: Lesson) -> bool:
@@ -1212,6 +1219,36 @@ class MarksIn(In):
     reason: str | None = Field(default=None, max_length=255)
     topic: str | None = Field(default=None, max_length=255)
     plan_item_id: int | None = Field(default=None, ge=1)
+    on_plan: bool | None = None  # Speaking Club: was the methodist's topic done
+    off_plan_note: str | None = Field(default=None, max_length=500)
+
+
+async def _club(db, lesson: Lesson) -> bool:
+    return bool(lesson.group_id) and await db.scalar(select(Group.kind).where(Group.id == lesson.group_id)) == "club"
+
+
+async def _may_plan_topic(db, actor: Actor) -> bool:
+    return actor.can("students", "archive") or await retention.is_methodist(db, actor.id)
+
+
+class PlanTopicIn(In):
+    topic: str | None = Field(default=None, max_length=255)
+
+
+@router.put("/lessons/{lesson_id}/plan-topic", response_model=LessonOut)
+async def set_plan_topic(lesson_id: int, body: PlanTopicIn, db: DB, actor: Actor = require("schedule", "view")) -> LessonOut:
+    """Owner, 14.12.2026: the methodist writes the topic of a Speaking Club lesson beforehand."""
+    lesson = await _get_lesson(db, actor, lesson_id)
+    if not await _club(db, lesson):
+        raise bad_request("Тема по плану задаётся для Speaking Club")
+    if not await _may_plan_topic(db, actor):
+        raise forbidden("Тему по плану задаёт методист или администратор")
+    before = lesson.plan_topic
+    lesson.plan_topic = (body.topic or "").strip() or None
+    await write_audit(db, actor_id=actor.id, action="lesson.plan_topic", entity="lesson", entity_id=lesson.id,
+                      branch_id=lesson.branch_id, ip=actor.ip, before={"plan_topic": before}, after={"plan_topic": lesson.plan_topic})
+    await db.commit()
+    return (await _lesson_outs(db, [lesson]))[0]
 
 
 MISSED = (AttendanceStatus.ABSENT, AttendanceStatus.EXCUSED)
@@ -1338,6 +1375,16 @@ async def mark(lesson_id: int, body: MarksIn, db: DB, actor: Actor = require("at
     # Owner, 05.12.2026: no attendance without the description of the lesson (what was done, why not by the plan).
     if not needs_reason and not lesson.is_support and len((body.topic or lesson.topic or "").strip()) < 3:
         raise bad_request("Напишите описание урока")
+    club = await _club(db, lesson)
+    if club and lesson.plan_topic and not needs_reason:
+        # Owner, 14.12.2026: after a Speaking Club the speaker says whether the methodist's topic was done, and why not
+        if body.on_plan is None and lesson.on_plan is None:
+            raise bad_request("Отметьте, прошли ли тему по плану")
+        if body.on_plan is False and len((body.off_plan_note or "").strip()) < 5:
+            raise bad_request("Напишите, почему тема не по плану")
+    if club and body.on_plan is not None:
+        lesson.on_plan = body.on_plan
+        lesson.off_plan_note = None if body.on_plan else (body.off_plan_note or "").strip() or None
     charge_absent = bool(await setting(db, "charge_unexcused_absence"))
     charge_late = bool(await setting(db, "charge_late"))
     trial_counts = await trial_counts_in_n(db, lesson)

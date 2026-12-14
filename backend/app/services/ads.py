@@ -6,7 +6,7 @@ from decimal import Decimal, InvalidOperation
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import AdAgeInsight, AdInsight
+from app.models import AdAdInsight, AdAgeInsight, AdInsight
 from app.services import meta
 from app.services.clock import now, today
 
@@ -60,7 +60,40 @@ async def sync(db: AsyncSession, days: int = 7, since: date | None = None) -> di
         out["ages"] = await _sync_ages(db, since, until)
     except RuntimeError as e:
         out["ages_error"] = str(e)[:200]
+    try:  # each ad of a campaign: extra too
+        out["ads"] = await _sync_ads(db, since, until)
+    except RuntimeError as e:
+        out["ads_error"] = str(e)[:200]
     return out
+
+
+async def _sync_ads(db: AsyncSession, since: date, until: date) -> int:
+    rows = await meta.ads_insights(since, until, by_ad=True)
+    have = {(x.day, x.ad_id): x for x in await db.scalars(select(AdAdInsight).where(AdAdInsight.day >= since, AdAdInsight.day <= until))}
+    n = 0
+    for r in rows:
+        try:
+            day = date.fromisoformat(str(r.get("date_start")))
+        except ValueError:
+            continue
+        aid = str(r.get("ad_id") or "")[:64]
+        if not aid:
+            continue
+        actions = {str(a.get("action_type")): _int(a.get("value")) for a in r.get("actions") or [] if isinstance(a, dict)}
+        x = have.get((day, aid))
+        if x is None:
+            x = AdAdInsight(day=day, ad_id=aid)
+            db.add(x)
+            have[(day, aid)] = x
+        x.ad_name, x.adset_name = str(r.get("ad_name") or "")[:255], str(r.get("adset_name") or "")[:255]
+        x.campaign_id = str(r.get("campaign_id") or "")[:64]
+        x.spend, x.impressions = _money(r.get("spend")), _int(r.get("impressions"))
+        x.clicks, x.link_clicks = _int(r.get("clicks")), _int(r.get("inline_link_clicks"))
+        x.results = sum(actions.get(k, 0) for k in meta.RESULT_ACTIONS)
+        x.synced_at = now()
+        n += 1
+    await db.flush()
+    return n
 
 
 async def _sync_ages(db: AsyncSession, since: date, until: date) -> int:

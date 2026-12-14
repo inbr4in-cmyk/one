@@ -13,7 +13,7 @@ from app.core.permissions import NETWORK
 from app.core.schemas import In, ORM
 from app.core.security import mask_phone, normalize_phone
 from app.models import (
-    Attendance, Attempt, Conversation, ExternalContact, GroupMember, Lead, LeadEvent, LeadStage, LeadStageAccess, Lesson, Pipeline, Room,
+    Attendance, Attempt, Conversation, ExternalContact, Group, GroupMember, Lead, LeadEvent, LeadStage, LeadStageAccess, Lesson, Pipeline, Room,
     Student, User, UserBranch,
 )
 from app.models.identity import Role, RolePermission, UserKind, UserRole
@@ -648,6 +648,10 @@ async def book_trial(lead_id: int, body: TrialIn, db: DB, actor: Actor = require
     trials = await db.scalar(select(func.count()).select_from(Lead).where(Lead.trial_lesson_id == lesson.id, Lead.id != lead.id))
     if room and lesson.starts_at > now() and members + trials + 1 > room.capacity:  # a past lesson has already been held
         raise conflict(f"В кабинете нет мест: {members + trials}/{room.capacity}")
+    group = await db.get(Group, lesson.group_id) if lesson.group_id else None
+    if group and group.capacity and lesson.starts_at > now() and members + trials + 1 > group.capacity:
+        # owner 14.12: a full group (12 of 12) takes no trial visitors
+        raise conflict(f"В группе нет мест: {members + trials}/{group.capacity}")
     await _book_trial(db, actor, lead, lesson, body.notify)
     await db.commit()
     return (await _cards(db, actor, [lead]))[0]
