@@ -34,8 +34,8 @@ class Consent(IdMixin, Base):
 
 
 class UserDoc(IdMixin, TimestampMixin, Base):
-    """A file (rules, instructions) for one kind of user: a staff role, parents or students. Up to two live files per
-    audience; each person of the audience reads and accepts it once (owner, 21.11.2026)."""
+    """A file (rules, instructions) for one kind of user: a staff role, parents or students. Any number of live files per
+    audience (owner 14.12; it was two); each person of the audience reads and accepts it once (owner, 21.11.2026)."""
 
     __tablename__ = "user_docs"
 

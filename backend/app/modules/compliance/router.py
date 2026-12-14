@@ -140,7 +140,7 @@ async def consent_status(db: DB, actor: Actor = require("students", "view"), bra
 
 
 # ---------- files for kinds of users (owner, 21.11.2026) ----------
-MAX_USER_DOCS = 2
+MAX_USER_DOCS = 1000  # owner 14.12: «без ограничения» (only a guard against a runaway script)
 PORTAL_AUDIENCES = {"parent": "Родители", "student": "Ученики"}
 
 

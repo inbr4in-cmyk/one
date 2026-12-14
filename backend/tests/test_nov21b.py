@@ -192,8 +192,6 @@ async def test_files_for_a_kind_of_users_are_accepted_once_and_kept_in_the_journ
         r = await client.post("/api/user-docs", headers=owner_h, json={"audience": "teacher", "title": f"Правила учителя {i}",
                                                                       "file_key": keys[i], "file_name": f"rules{i}.pdf"})
         assert r.status_code == 201, r.text
-    r = await client.post("/api/user-docs", headers=owner_h, json={"audience": "teacher", "title": "Третий", "file_key": keys[2], "file_name": "x.pdf"})
-    assert r.status_code == 400  # two files per kind of user
     assert (await client.post("/api/user-docs", headers=th, json={"audience": "teacher", "title": "Сам себе", "file_key": keys[2],
                                                                   "file_name": "x.pdf"})).status_code == 403
     mine = (await client.get("/api/user-docs/pending", headers=th)).json()
