@@ -270,7 +270,7 @@ export default {
     },
     fs: {
       cashflow: 'Движение денег', turnover: 'Оборотка', line: 'Статья', total: 'Итого', opening: 'Сальдо на начало', closing: 'Сальдо на конец',
-      in: 'Поступления', inTotal: 'Всего поступило', out: 'Выплаты', outTotal: 'Всего выплачено', refunds: 'Возвраты ученикам',
+      in: 'Поступления', inTotal: 'Всего поступило', inPay: 'Оплата (обучение)', inBook: 'Книги', inOther: 'Другое', byMethod: 'Способ оплаты', out: 'Выплаты', outTotal: 'Всего выплачено', refunds: 'Возвраты ученикам',
       money: 'Деньги школы', staff: 'Сотрудники', students: 'Ученики', debtOnly: 'Только должники · {n}',
       who: { money: 'Филиал', staff: 'Сотрудник', students: 'Ученик' },
       debit: { money: 'Приход', staff: 'Начислено', students: 'Оплачено уроков' }, credit: { money: 'Расход', staff: 'Выплачено', students: 'Проведено уроков' },

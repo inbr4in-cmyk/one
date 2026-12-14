@@ -86,6 +86,9 @@ async def test_cash_flow_and_turnover_sheet(client, db, owner_h):
     row = rep["branches"][0]
     assert row["in"] == before["in"] + p["amount"] and row["in_by_method"]["Kaspi"] >= p["amount"]
     assert row["out"] == before["out"] + 5000 and row["out_by_category"]["Аренда"] >= 5000
+    # owner 14.12: lessons and books apart; together they are all the money in
+    assert row["in_split"]["pay"] == before["in_split"]["pay"] + p["amount"] and sum(row["in_split"].values()) == row["in"]
+    assert sum(rep["total"]["in_split"].values()) == rep["total"]["in"]
     assert row["closing"] == row["opening"] + row["in"] - row["out"] and row["opening"] == before["opening"]
     # tomorrow's opening balance is today's closing one
     nxt = (today() + timedelta(days=1)).isoformat()

@@ -62,8 +62,10 @@ async def cashflow(db: DB, branches: set[int] | None, s: date, e: date) -> dict:
 
         by_method: dict[str, int] = {}
         by_cat: dict[str, int] = {}
+        split = {"pay": 0, "book": 0, "other": 0}  # owner 14.12: «Оплата» (lessons) and «Книга» apart
         for b, method, cat, v in cur["pay"]:
             if b == key:
+                split["book" if cat == "book" else "pay" if cat in ("course", "subscription") else "other"] += v
                 by_method[METHODS.get(method, method)] = by_method.get(METHODS.get(method, method), 0) + v
                 by_cat[CATEGORIES.get(cat, cat)] = by_cat.get(CATEGORIES.get(cat, cat), 0) + v
         out_cat: dict[str, int] = {}
@@ -73,7 +75,7 @@ async def cashflow(db: DB, branches: set[int] | None, s: date, e: date) -> dict:
         opening, money_in = net(before), sum(by_method.values())
         refunds = cur["ref"].get(key, 0)
         money_out = refunds + sum(out_cat.values())
-        return {"branch_id": key, "branch": name, "opening": opening, "in": money_in, "in_by_method": by_method, "in_by_category": by_cat,
+        return {"branch_id": key, "branch": name, "opening": opening, "in": money_in, "in_by_method": by_method, "in_by_category": by_cat, "in_split": split,
                 "refunds": refunds, "out_by_category": out_cat, "out": money_out, "closing": opening + money_in - money_out}
 
     rows = [block(b.id, b.name) for b in bs]
@@ -82,7 +84,7 @@ async def cashflow(db: DB, branches: set[int] | None, s: date, e: date) -> dict:
         if shared["out"] or shared["opening"]:
             rows.append(shared)
     total = {k: sum(r[k] for r in rows) for k in ("opening", "in", "refunds", "out", "closing")}
-    for k in ("in_by_method", "in_by_category", "out_by_category"):
+    for k in ("in_by_method", "in_by_category", "in_split", "out_by_category"):
         acc: dict[str, int] = {}
         for r in rows:
             for name, v in r[k].items():
@@ -175,7 +177,11 @@ async def export_cashflow(db: DB, actor: Actor = require("finance", "export"), p
     rows: list[list] = []
     for r in [*rep["branches"], {**rep["total"], "branch": "Итого"}]:
         rows.append([r["branch"], "Остаток на начало", r["opening"]])
-        rows += [["", f"Поступление: {k}", v] for k, v in r["in_by_method"].items()]
+        sp = r["in_split"]
+        rows += [["", "Поступление: Оплата (обучение)", sp["pay"]], ["", "Поступление: Книги", sp["book"]]]
+        if sp.get("other"):
+            rows.append(["", "Поступление: Другое", sp["other"]])
+        rows += [["", f"Способ оплаты: {k}", v] for k, v in r["in_by_method"].items()]
         rows.append(["", "Всего поступило", r["in"]])
         rows.append(["", "Возвраты ученикам", -r["refunds"]])
         rows += [["", f"Расход: {k}", -v] for k, v in r["out_by_category"].items()]

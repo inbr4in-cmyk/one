@@ -71,6 +71,10 @@ async function exportXlsx() {
           <tbody>
             <tr class="hl"><td>{{ t('nv.fs.opening') }}</td><td v-for="c in cols" :key="c.branch_id ?? 0" class="r num"><b>{{ m(c.opening) }}</b></td></tr>
             <tr class="sec"><td :colspan="cols.length + 1">{{ t('nv.fs.in') }}</td></tr>
+            <tr><td class="sub"><b>{{ t('nv.fs.inPay') }}</b></td><td v-for="c in cols" :key="c.branch_id ?? 0" class="r num"><b>{{ m(c.in_split?.pay) }}</b></td></tr>
+            <tr><td class="sub"><b>{{ t('nv.fs.inBook') }}</b></td><td v-for="c in cols" :key="c.branch_id ?? 0" class="r num"><b>{{ m(c.in_split?.book) }}</b></td></tr>
+            <tr v-if="cols.some((c) => c.in_split?.other)"><td class="sub">{{ t('nv.fs.inOther') }}</td><td v-for="c in cols" :key="c.branch_id ?? 0" class="r num">{{ m(c.in_split?.other) }}</td></tr>
+            <tr class="mth"><td :colspan="cols.length + 1">{{ t('nv.fs.byMethod') }}</td></tr>
             <tr v-for="k in keys('in_by_method')" :key="k"><td class="sub">{{ k }}</td><td v-for="c in cols" :key="c.branch_id ?? 0" class="r num">{{ m(c.in_by_method[k]) }}</td></tr>
             <tr class="tot"><td>{{ t('nv.fs.inTotal') }}</td><td v-for="c in cols" :key="c.branch_id ?? 0" class="r num"><b>{{ m(c.in) }}</b></td></tr>
             <tr class="sec"><td :colspan="cols.length + 1">{{ t('nv.fs.out') }}</td></tr>
@@ -123,6 +127,7 @@ async function exportXlsx() {
 
 <style scoped>
 .fs { min-width: 620px }
+.fs tr.mth td { color: var(--muted); font-size: 11.5px; padding-top: 8px }
 .fs tr.sec td { font-weight: 700; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; padding-top: 14px }
 .fs td.sub { padding-left: 28px }
 .fs tr.hl td { background: color-mix(in srgb, var(--navy) 6%, transparent) }

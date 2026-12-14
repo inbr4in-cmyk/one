@@ -110,7 +110,7 @@ export interface GoneStudent { id: number; full_name: string; branch_id: number;
 
 export interface CashBlock {
   branch_id: number | null; branch: string; opening: number; in: number; refunds: number; out: number; closing: number
-  in_by_method: Record<string, number>; in_by_category: Record<string, number>; out_by_category: Record<string, number>
+  in_by_method: Record<string, number>; in_by_category: Record<string, number>; in_split: { pay: number; book: number; other: number }; out_by_category: Record<string, number>
 }
 export interface Cashflow { date_from: string; date_to: string; branches: CashBlock[]; total: Omit<CashBlock, 'branch_id' | 'branch'> }
 export interface TurnRow { name: string; opening: number; debit: number; credit: number; closing: number; student_id?: number; user_id?: number; branch?: string | null; position?: string | null }

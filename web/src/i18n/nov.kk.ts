@@ -269,7 +269,7 @@ export default {
     },
     fs: {
       cashflow: 'Ақша қозғалысы', turnover: 'Айналым ведомосі', line: 'Бап', total: 'Барлығы', opening: 'Басындағы сальдо', closing: 'Соңындағы сальдо',
-      in: 'Түсімдер', inTotal: 'Барлық түсім', out: 'Төлемдер', outTotal: 'Барлық төленген', refunds: 'Оқушыларға қайтару',
+      in: 'Түсімдер', inTotal: 'Барлық түсім', inPay: 'Төлем (оқу)', inBook: 'Кітаптар', inOther: 'Басқа', byMethod: 'Төлем тәсілі', out: 'Төлемдер', outTotal: 'Барлық төленген', refunds: 'Оқушыларға қайтару',
       money: 'Мектеп ақшасы', staff: 'Қызметкерлер', students: 'Оқушылар', debtOnly: 'Тек борышкерлер · {n}',
       who: { money: 'Филиал', staff: 'Қызметкер', students: 'Оқушы' },
       debit: { money: 'Кіріс', staff: 'Есептелді', students: 'Төленген сабақ' }, credit: { money: 'Шығыс', staff: 'Төленді', students: 'Өткізілген сабақ' },
