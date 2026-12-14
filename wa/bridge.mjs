@@ -8,7 +8,7 @@ import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 import { timingSafeEqual } from 'node:crypto'
-import makeWASocket, { Browsers, DisconnectReason, getContentType, jidDecode, normalizeMessageContent, useMultiFileAuthState } from 'baileys'
+import makeWASocket, { Browsers, DisconnectReason, fetchLatestBaileysVersion, getContentType, jidDecode, normalizeMessageContent, useMultiFileAuthState } from 'baileys'
 import pino from 'pino'
 
 const PORT = Number(process.env.OE_WA_BRIDGE_PORT || 8720)
@@ -44,6 +44,25 @@ function writeJson(file, value) {
 // ---------- to the API ----------
 let queue = readJson(SPOOL, [])
 let flushing = false
+// The WhatsApp Web version to present. WhatsApp refuses old ones with 405 and then no QR comes (14.12.2026),
+// so the current one is asked for (cached for 6 hours); if that request fails the library's own is used.
+let waVer = null
+let waVerAt = 0
+async function waVersion() {
+  if (waVer && Date.now() - waVerAt < 6 * 3600 * 1000) return waVer
+  try {
+    const r = await Promise.race([fetchLatestBaileysVersion(), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 8000))])
+    if (Array.isArray(r?.version) && r.version.length === 3) {
+      waVer = r.version
+      waVerAt = Date.now()
+      return waVer
+    }
+  } catch (e) {
+    console.log('wa version not read:', String(e?.message || e).slice(0, 120))
+  }
+  return undefined
+}
+
 async function flush() {
   if (flushing) return
   flushing = true
@@ -173,12 +192,13 @@ function makeLine(id) {
 
   async function connect() {
     if (sock) return
+    const version = await waVersion()
     wanted = true
     state = hasSession() ? 'connecting' : 'qr'
     qr = null
     const { state: auth, saveCreds } = await useMultiFileAuthState(AUTH)
     const s = makeWASocket({
-      auth, logger: quiet, browser: Browsers.ubuntu('One English'), markOnlineOnConnect: false, syncFullHistory: false,
+      auth, version, logger: quiet, browser: Browsers.ubuntu('One English'), markOnlineOnConnect: false, syncFullHistory: false,
       shouldSyncHistoryMessage: () => false, generateHighQualityLinkPreview: false,
       shouldIgnoreJid: (jid) => !isPerson(jid),
     })
@@ -218,6 +238,11 @@ function makeLine(id) {
         } else if (code === DisconnectReason.forbidden) {
           wanted = false
           state = 'banned'
+        } else if (code === 405) {
+          // WhatsApp refused the client version (owner 14.12: no QR at all): ask for a fresh version next time
+          waVer = null
+          wanted = false
+          state = 'off'
         } else if (code === DisconnectReason.connectionReplaced) {
           wanted = false
           state = 'off' // the same session was opened elsewhere: do not fight for it

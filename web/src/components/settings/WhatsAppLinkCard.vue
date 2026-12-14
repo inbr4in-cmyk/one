@@ -93,6 +93,7 @@ onBeforeUnmount(() => {
           </div>
           <p v-if="link.state === 'banned'" class="form-err" role="alert">{{ t('nv.wa.bannedNote') }}</p>
           <p v-else-if="link.state === 'unavailable' || link.state === 'disabled'" class="form-err" role="alert">{{ t('nv.wa.downNote') }}</p>
+          <p v-else-if="link.state === 'off' && link.last_close === 405" class="form-err" role="alert">{{ t('nv.wa.refused') }}</p>
           <div v-if="link.state === 'open' || link.state === 'connecting'">
             <UiButton icon="x" :loading="busy === link.line" @click="asking = link.line">{{ t('nv.wa.unlink') }}</UiButton>
           </div>
