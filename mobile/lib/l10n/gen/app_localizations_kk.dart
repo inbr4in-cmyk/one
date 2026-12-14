@@ -689,6 +689,19 @@ class AppLocalizationsKk extends AppLocalizations {
   String get onlineSoon => 'Онлайн төлем жақында болады';
 
   @override
+  String get payOnline => 'Төлеу';
+
+  @override
+  String get payKaspi => 'Kaspi арқылы төлеу';
+
+  @override
+  String get payKaspiText =>
+      'Kaspi филиалдың төлем бетін ашады: соманы енгізіп, төлеңіз. Филиал белгілегеннен кейін төлем қосымшада көрінеді.';
+
+  @override
+  String get payKaspiHint => 'Филиал белгілегеннен кейін төлем осында көрінеді';
+
+  @override
   String payFor(String name) {
     return '$name үшін төлем';
   }

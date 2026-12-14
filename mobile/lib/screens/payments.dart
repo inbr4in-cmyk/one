@@ -25,6 +25,10 @@ String methodLabel(BuildContext context, String m) {
   };
 }
 
+/// Opens a Kaspi Pay link in the Kaspi app (or the browser). Replaced in tests.
+@visibleForTesting
+Future<bool> Function(Uri) openPayLink = (u) => launchUrl(u, mode: LaunchMode.externalApplication);
+
 /// Screen 10a — what the family owes first, then lessons and money per child, then the history.
 /// Open while access is blocked: this is how a parent sees what to pay.
 class PaymentsScreen extends StatelessWidget {
@@ -114,14 +118,19 @@ class _Body extends StatelessWidget {
                     style: TextStyle(fontSize: 13, color: oe.muted),
                   ),
                 const SizedBox(height: 14),
-                OeButton(t.howToPay, kind: BtnKind.red, onPressed: () => _howToPay(context, debtors.first.$1)),
+                OeButton(debtors.first.$1.branch.payUrl != null ? t.payOnline : t.howToPay,
+                    key: const Key('pay-debt'), kind: BtnKind.red, onPressed: () => _howToPay(context, debtors.first.$1)),
                 const SizedBox(height: 8),
                 Center(
-                  child: Text(t.onlineSoon, style: TextStyle(fontSize: 12, color: oe.muted)),
+                  child: Text(debtors.first.$1.branch.payUrl != null ? t.payKaspiHint : t.onlineSoon,
+                      textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: oe.muted)),
                 ),
               ],
             ),
           ),
+        if (debtors.isEmpty && data.any((d) => d.$1.branch.payUrl != null))
+          OeButton(t.payKaspi, key: const Key('pay-kaspi'), kind: BtnKind.tonal, icon: 'kaspi-color',
+              onPressed: () => _payKaspi(context, [for (final d in data) d.$1])),
         OeList(
           children: [
             for (final d in data)
@@ -188,21 +197,44 @@ class _Body extends StatelessWidget {
   }
 }
 
-/// 10b — online payment isn't connected yet: call the branch or write to the manager.
+/// 10b — how to pay for a child: Kaspi when the branch has its Kaspi Pay link, otherwise call the branch or
+/// write to the manager.
 Future<void> _howToPay(BuildContext context, Child c) async {
   final t = context.t;
+  final pay = c.branch.payUrl;
   final r = await pickAction<String>(
     context,
     title: t.payFor(c.firstName),
-    message: t.payHowText,
-    options: [if (c.branch.phone != null) ('call', t.callBranch(c.branch.name), 'phone'), ('chat', t.writeManager, 'chat')],
+    message: pay != null ? t.payKaspiText : t.payHowText,
+    options: [
+      if (pay != null) ('kaspi', 'Kaspi.kz', 'kaspi-color'),
+      if (c.branch.phone != null) ('call', t.callBranch(c.branch.name), 'phone'),
+      ('chat', t.writeManager, 'chat'),
+    ],
   );
   if (!context.mounted) return;
-  if (r == 'call') {
+  if (r == 'kaspi') {
+    await openPayLink(Uri.parse(pay!));
+  } else if (r == 'call') {
     launchUrl(Uri.parse('tel:${c.branch.phone!.replaceAll(' ', '')}'));
   } else if (r == 'chat') {
     context.push('/chats/new');
   }
+}
+
+/// Paying ahead with nothing owed: one link opens at once; children of different branches pick the branch first.
+Future<void> _payKaspi(BuildContext context, List<Child> kids) async {
+  final links = <String, String>{}; // link → branch name
+  for (final k in kids) {
+    if (k.branch.payUrl != null) links.putIfAbsent(k.branch.payUrl!, () => k.branch.name);
+  }
+  var url = links.length == 1 ? links.keys.first : null;
+  url ??= await pickAction<String>(
+    context,
+    title: context.t.payKaspi,
+    options: [for (final e in links.entries) (e.key, e.value, 'kaspi-color')],
+  );
+  if (url != null) await openPayLink(Uri.parse(url));
 }
 
 /// Books bought at the school (from the payment history, category «book»).

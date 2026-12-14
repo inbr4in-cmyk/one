@@ -11,6 +11,9 @@ class FakeBackend {
   String? rulesAccepted;
   String? rulesVersion;
   bool blocked;
+
+  /// The branch's Kaspi Pay link sent in /portal/me.
+  String? payUrl;
   bool ownPassword;
   String access = 'a1';
   String refresh = 'r1';
@@ -25,7 +28,7 @@ class FakeBackend {
         'id': id,
         'full_name': name,
         'status': 'active',
-        'branch': {'id': 1, 'name': 'Самал', 'phone': '+77001002018'},
+        'branch': {'id': 1, 'name': 'Самал', 'phone': '+77001002018', 'pay_url': payUrl},
         'level': 'Pre-Intermediate',
         'lessons_left': blocked ? 0 : 5,
         'money_balance': 0,

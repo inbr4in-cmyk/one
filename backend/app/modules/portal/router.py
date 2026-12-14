@@ -45,7 +45,8 @@ async def me(db: DB, actor: CurrentActor) -> dict:
         branch = await db.get(Branch, s.branch_id)
         level = await db.get(Level, s.level_id) if s.level_id else None
         out.append({"id": s.id, "full_name": s.full_name, "photo_url": s.photo_url, "status": s.status,
-                    "branch": {"id": branch.id, "name": branch.name, "phone": branch.phone, "address": branch.address},
+                    "branch": {"id": branch.id, "name": branch.name, "phone": branch.phone, "address": branch.address,
+                               "pay_url": branch.pay_url},
                     "level": level.name if level else None, "lessons_left": s.lessons_left, "money_balance": s.money_balance,
                     "debt": s.lessons_left < 0, "blocked": s.access_blocked_at is not None, "stars": s.stars,
                     "coins": await coin_svc.balance(db, s.id), "groups": await _groups(db, s.id)})

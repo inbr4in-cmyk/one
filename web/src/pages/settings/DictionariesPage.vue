@@ -170,16 +170,16 @@ async function saveRoom() {
 }
 const branchModal = ref(false)
 const branchId = ref<number | null>(null)
-const bf = reactive({ name: '', address: '', phone: '', hours: '', gis: '' })
+const bf = reactive({ name: '', address: '', phone: '', hours: '', gis: '', pay: '' })
 function openBranch(b: Branch | null) {
   branchId.value = b?.id ?? null
-  Object.assign(bf, { name: b?.name ?? '', address: b?.address ?? '', phone: b?.phone ?? '', hours: b?.hours ?? '', gis: b?.gis_url ?? '' })
+  Object.assign(bf, { name: b?.name ?? '', address: b?.address ?? '', phone: b?.phone ?? '', hours: b?.hours ?? '', gis: b?.gis_url ?? '', pay: b?.pay_url ?? '' })
   branchModal.value = true
 }
 async function saveBranch() {
   if (bf.name.trim().length < 2) return toast.error(t('dict.nameMin'))
   const cur = branchId.value ? refs.branches.find((b) => b.id === branchId.value) : null
-  const body = { name: bf.name.trim(), address: bf.address.trim() || null, phone: bf.phone.trim() || null, hours: bf.hours.trim() || null, gis_url: bf.gis.trim() || null, admin_id: cur?.admin_id ?? null }
+  const body = { name: bf.name.trim(), address: bf.address.trim() || null, phone: bf.phone.trim() || null, hours: bf.hours.trim() || null, gis_url: bf.gis.trim() || null, pay_url: bf.pay.trim() || null, admin_id: cur?.admin_id ?? null }
   busy.value = true
   try {
     const saved = branchId.value ? await orgApi.updateBranch(branchId.value, body) : await orgApi.createBranch(body)
@@ -514,6 +514,7 @@ watch(tab, loadTab)
         <UiInput v-model="bf.hours" :label="t('dict.hours')" :placeholder="t('dict.hoursPh')" :maxlength="255" />
       </div>
       <UiInput v-model="bf.gis" :label="t('dict.gisUrl')" placeholder="https://2gis.kz/shymkent/firm/…" :maxlength="500" />
+      <UiInput v-model="bf.pay" :label="t('dict.payUrl')" :hint="t('dict.payUrlHint')" placeholder="https://pay.kaspi.kz/pay/…" :maxlength="500" />
     </form>
     <template #footer="{ close }">
       <UiButton @click="close">{{ t('common.cancel') }}</UiButton>
