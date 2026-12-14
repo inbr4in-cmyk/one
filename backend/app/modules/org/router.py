@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter
 from pydantic import Field
@@ -21,6 +22,7 @@ class BranchIn(In):
     phone: str | None = Field(default=None, max_length=32)
     hours: str | None = Field(default=None, max_length=255)
     gis_url: str | None = Field(default=None, max_length=500)  # left out = unchanged
+    pay_url: str | None = Field(default=None, max_length=500)  # Kaspi Pay link; left out = unchanged
     admin_id: int | None = None
 
 
@@ -31,6 +33,7 @@ class BranchOut(ORM):
     phone: str | None
     hours: str | None
     gis_url: str | None = None
+    pay_url: str | None = None
     admin_id: int | None
     archived_at: datetime | None
 
@@ -94,6 +97,15 @@ def _gis(body: BranchIn) -> None:
         raise bad_request("Ссылка 2ГИС должна быть вида https://2gis.kz/…/firm/номер")
 
 
+def _pay(body: BranchIn) -> None:
+    """Only a Kaspi Pay link: parents tap it to pay, so nothing else may stand in its place."""
+    body.pay_url = (body.pay_url or "").strip() or None
+    if body.pay_url:
+        u = urlsplit(body.pay_url)
+        if u.scheme != "https" or u.hostname not in ("pay.kaspi.kz", "kaspi.kz") or not u.path.strip("/"):
+            raise bad_request("Ссылка для оплаты должна быть ссылкой Kaspi Pay, например https://pay.kaspi.kz/pay/…")
+
+
 @router.get("/branches", response_model=list[BranchOut])
 async def branches(db: DB, actor: CurrentActor) -> list[BranchOut]:
     # Any signed-in staff sees the branch list (names are needed everywhere); students/parents don't need it.
@@ -106,6 +118,7 @@ async def create_branch(body: BranchIn, db: DB, actor: Actor = require("branches
     if actor.scope("branches", "create") != NETWORK:
         raise forbidden("Новый филиал создаёт только руководитель сети")
     _gis(body)
+    _pay(body)
     b = Branch(**body.model_dump())
     db.add(b)
     await db.flush()
@@ -122,10 +135,13 @@ async def update_branch(branch_id: int, body: BranchIn, db: DB, actor: Actor = r
         raise not_found("Филиал")
     actor.ensure_branch("branches", "edit", b.id)
     before = snapshot(b)
+    sent = set(body.model_fields_set)  # before _gis/_pay: assigning a field marks it as sent
     _gis(body)
+    _pay(body)
     data = body.model_dump()
-    if "gis_url" not in body.model_fields_set:
-        data.pop("gis_url")
+    for k in ("gis_url", "pay_url"):
+        if k not in sent:
+            data.pop(k)
     if actor.scope("branches", "edit") != NETWORK:
         data.pop("admin_id")  # who runs the branch is decided by the network owner
     for k, v in data.items():

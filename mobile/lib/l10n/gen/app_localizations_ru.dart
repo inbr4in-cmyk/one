@@ -748,6 +748,19 @@ class AppLocalizationsRu extends AppLocalizations {
   String get onlineSoon => 'Онлайн-оплата скоро появится';
 
   @override
+  String get payOnline => 'Оплатить';
+
+  @override
+  String get payKaspi => 'Оплатить через Kaspi';
+
+  @override
+  String get payKaspiText =>
+      'Kaspi откроет оплату филиала: введите сумму и оплатите. Оплата появится в приложении, когда филиал её отметит.';
+
+  @override
+  String get payKaspiHint => 'Оплата появится здесь, когда филиал её отметит';
+
+  @override
   String payFor(String name) {
     return 'Оплата за $name';
   }

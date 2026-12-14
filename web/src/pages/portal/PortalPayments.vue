@@ -19,6 +19,8 @@ watch(() => portal.child?.id, async (id) => {
 }, { immediate: true })
 const cat = (c: string) => (te(`fin.revCat.${c}`) ? t(`fin.revCat.${c}`) : c)
 const method = (m: string) => (te(`payments.method.${m}`) ? t(`payments.method.${m}`) : m)
+/** the branch's Kaspi Pay link, set in Справочники → Филиалы */
+const payUrl = computed(() => portal.child?.branch.pay_url || null)
 </script>
 
 <template>
@@ -35,6 +37,10 @@ const method = (m: string) => (te(`payments.method.${m}`) ? t(`payments.method.$
         <b>{{ data.blocked ? t('portal.blockedTitle') : t('portal.debtTitle') }}</b>
         <span>{{ t('portal.payHow', { sum: data.lesson_price ? money(data.lesson_price * data.debt_lessons, loc) : '—' }) }}</span>
       </div>
+    </div>
+    <div v-if="payUrl" class="card card-pad">
+      <a :href="payUrl" target="_blank" rel="noopener noreferrer" class="btn primary full" data-testid="pay-kaspi"><UiIcon name="wallet" :size="18" />{{ t('portal.payKaspi') }}</a>
+      <p class="muted" style="font-size: 12.5px; margin: 8px 0 0">{{ t('portal.payKaspiHint') }}</p>
     </div>
     <UiCard :title="t('portal.history')">
       <UiEmptyState v-if="!data.items.length" icon="wallet" :title="t('portal.noPayments')" />

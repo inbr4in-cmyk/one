@@ -7,6 +7,8 @@ export interface Branch {
   phone: string | null
   hours: string | null
   gis_url?: string | null
+  /** Kaspi Pay link: the parents' «Оплатить через Kaspi» button */
+  pay_url?: string | null
   admin_id: number | null
 }
 

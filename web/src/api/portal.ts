@@ -5,7 +5,7 @@ export interface PortalChild {
   full_name: string
   photo_url: string | null
   status: string
-  branch: { id: number; name: string; phone: string | null; address: string | null }
+  branch: { id: number; name: string; phone: string | null; address: string | null; pay_url?: string | null }
   level: string | null
   lessons_left: number
   money_balance: number

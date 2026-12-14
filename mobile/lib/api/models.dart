@@ -40,13 +40,16 @@ class AuthMe {
 }
 
 class Branch {
-  Branch({required this.id, required this.name, this.phone, this.address});
-  factory Branch.fromJson(Json j) =>
-      Branch(id: _i(j['id']), name: _s(j['name']) ?? '', phone: _s(j['phone']), address: _s(j['address']));
+  Branch({required this.id, required this.name, this.phone, this.address, this.payUrl});
+  factory Branch.fromJson(Json j) => Branch(
+      id: _i(j['id']), name: _s(j['name']) ?? '', phone: _s(j['phone']), address: _s(j['address']), payUrl: _s(j['pay_url']));
   final int id;
   final String name;
   final String? phone;
   final String? address;
+
+  /// The branch's Kaspi Pay link (set on the site, Справочники → Филиалы); null while it isn't set.
+  final String? payUrl;
 }
 
 class GroupRef {
