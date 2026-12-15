@@ -60,7 +60,14 @@ def _age(b: date | None) -> int | None:
     if not b:
         return None
     t = today()
-    return t.year - b.year - ((t.month, t.day) < (b.month, b.day))
+    age = t.year - b.year - ((t.month, t.day) < (b.month, b.day))
+    return age if age >= 0 else None  # a birth date typed in the future is a typo: no «-1 лет»
+
+
+def _birth_ok(b: date | None) -> None:
+    """Owner, 15.12.2026: a birth date in the future (a typo of the year) is not saved."""
+    if b and (b >= today() or b.year < 1920):
+        raise bad_request("Проверьте дату рождения: она в будущем или слишком давно")
 
 
 def _phone(actor: Actor, phone: str | None) -> str | None:
@@ -325,6 +332,7 @@ async def create_student(body: StudentIn, db: DB, actor: Actor = require("studen
     actor.ensure_branch("students", "create", body.branch_id)
     if body.status not in StudentStatus.ALL:
         raise bad_request("Неизвестный статус")
+    _birth_ok(body.birth_date)
     phone = normalize_phone(body.phone) if body.phone else None
     if phone and await db.scalar(select(Student).where(Student.phone == phone, Student.archived_at.is_(None))):
         raise conflict("Ученик с таким телефоном уже есть")
@@ -451,6 +459,8 @@ async def update_student(student_id: int, body: StudentPatch, db: DB, actor: Act
     fields = ["full_name", "birth_date", "phone", "level_id", "source", "notes", "photo_url", "contract_no", "contract_date", "status"]
     before = snapshot(s, fields)
     data = body.model_dump(exclude_unset=True)
+    if data.get("birth_date") and data["birth_date"] != s.birth_date:
+        _birth_ok(data["birth_date"])
     if "status" in data and (data["status"] is None or s.status == "frozen"):
         data.pop("status")  # a freeze is ended through «Снять заморозку»
     reason = (data.pop("leave_reason", None) or "").strip() or None
@@ -984,6 +994,33 @@ async def is_frozen_on(db: DB, student_id: int, d: date) -> bool:
     return await db.scalar(_current_freeze(student_id, d).with_only_columns(Freeze.id).limit(1)) is not None
 
 
+async def _absence_reasons(db: DB, student_id: int, marks: list) -> dict[int, str]:
+    """Owner, 15.12.2026: the reason of a miss on hover. It is what was written when the absence task («Узнать
+    причину пропуска» / «Связаться с родителями») was closed — the first such task made after that lesson."""
+    from app.models import Task, TaskComment
+
+    missed = [(a.lesson_id, at) for a, at in marks if a.status in ("absent", "excused")]
+    if not missed:
+        return {}
+    first = min(at for _, at in missed)
+    tasks = list(await db.scalars(select(Task).where(Task.link_type == "student", Task.link_id == student_id,
+                                                     Task.auto_kind.in_(("absence1", "absence2")), Task.created_at >= first)
+                                  .order_by(Task.created_at)))
+    res: dict[int, str] = {}
+    if tasks:
+        for tid, text in await db.execute(select(TaskComment.task_id, TaskComment.text).where(
+                TaskComment.task_id.in_([x.id for x in tasks]), TaskComment.text.like("Результат: %")).order_by(TaskComment.id)):
+            res[tid] = text.removeprefix("Результат: ").strip()
+    out: dict[int, str] = {}
+    for lid, at in missed:
+        later = [x for x in tasks if x.created_at >= at and res.get(x.id)]
+        day = f"{local(at):%d.%m}"  # the tasks name the missed day(s) in their text
+        t = next((x for x in later if day in (x.description or "")), None) or (later[0] if later else None)
+        if t is not None:
+            out[lid] = res[t.id]
+    return out
+
+
 @router.get("/{student_id}/attendance-month")
 async def student_attendance_month(student_id: int, db: DB, month: str = Query(pattern=r"^\d{4}-\d{2}$"),
                                    actor: Actor = require("students", "view")) -> dict:
@@ -1010,10 +1047,11 @@ async def student_attendance_month(student_id: int, db: DB, month: str = Query(p
         while d < last:
             frozen.add(d.isoformat())
             d += timedelta(days=1)
+    reasons = await _absence_reasons(db, s.id, [(a, at) for a, at, *_ in rows])
     return {"month": month,
             "marks": [{"lesson_id": a.lesson_id, "at": at, "date": local(at).date().isoformat(), "time": f"{local(at):%H:%M}",
                        "group": g, "status": a.status, "charged": a.charged, "grade": a.grade, "comment": a.comment,
-                       "support": sup, "topic": topic if sup else None}
+                       "support": sup, "topic": topic if sup else None, "reason": reasons.get(a.lesson_id)}
                       for a, at, g, sup, topic in rows],
             "frozen": sorted(frozen)}
 

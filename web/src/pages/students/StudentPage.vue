@@ -259,7 +259,7 @@ const canRefund = (p: Payment) => auth.can('payments.refund') && p.refunded < p.
         <div style="flex: 1; min-width: 220px">
           <h2>{{ s.full_name }}</h2>
           <div class="muted" style="margin-top: 2px">
-            <template v-if="s.birth_date">🎂 {{ s.birth_date.split('-').reverse().join('.') }}<template v-if="s.age !== null"> ({{ t('students.age', { n: s.age }) }})</template> · </template>
+            <template v-if="s.birth_date">🎂 {{ s.birth_date.split('-').reverse().join('.') }}<template v-if="s.age !== null && s.age >= 3"> ({{ t('students.age', { n: s.age }) }})</template><b v-else class="redc"> ({{ t('nv.attr.checkBirth') }})</b> · </template>
             <template v-else-if="s.age !== null">{{ t('students.age', { n: s.age }) }} · </template>
             <template v-if="s.phone">{{ formatPhone(s.phone) }} · </template>
             <template v-if="!s.limited">{{ t('students.since', { date: shortDate(s.created_at, loc) }) }}</template>

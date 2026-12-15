@@ -192,3 +192,45 @@ async def change_group_teacher(db: AsyncSession, group: Group, old_teacher_id: i
     if old_teacher_id != group.teacher_id:
         await remove_member(db, chat.id, old_teacher_id)
         await add_member(db, chat.id, group.teacher_id)
+
+
+STAFF_CHAT_KEY = "staff:all"
+STAFF_CHAT_TITLE = "Сотрудники One English"
+
+
+async def _sync_members(db: AsyncSession, key: str, title: str, people: set[int]) -> tuple[Chat, int, int]:
+    chat = await db.scalar(select(Chat).where(Chat.direct_key == key))
+    if chat is None:
+        chat = Chat(kind="group", title=title, direct_key=key, last_message_at=now())
+        db.add(chat)
+        await db.flush()
+    elif chat.title != title:
+        chat.title = title  # a branch was renamed
+    members = {m.user_id: m for m in await db.scalars(select(ChatMember).where(ChatMember.chat_id == chat.id))}
+    added = removed = 0
+    for uid in people:
+        m = members.get(uid)
+        if m is None or m.left_on is not None:
+            await add_member(db, chat.id, uid)
+            added += 1
+    for uid, m in members.items():
+        if uid not in people and m.left_on is None:
+            m.left_on = today()
+            removed += 1
+    return chat, added, removed
+
+
+async def sync_staff_chat(db: AsyncSession) -> dict:
+    """Owner, 15.12.2026: one common group chat of all the staff, and one per branch of its staff. Everyone working
+    joins; a dismissed or archived employee leaves (his messages stay). Run by the minutely job every 10 minutes."""
+    from app.models import Branch, UserBranch
+
+    working = (User.kind == UserKind.STAFF, User.is_active.is_(True), User.archived_at.is_(None))
+    chat, added, removed = await _sync_members(db, STAFF_CHAT_KEY, STAFF_CHAT_TITLE, set(await db.scalars(select(User.id).where(*working))))
+    out = {"chat_id": chat.id, "added": added, "removed": removed, "branches": {}}
+    for b in await db.scalars(select(Branch).where(Branch.archived_at.is_(None)).order_by(Branch.id)):
+        people = set(await db.scalars(select(User.id).join(UserBranch, UserBranch.user_id == User.id).where(UserBranch.branch_id == b.id, *working)))
+        c, a, r = await _sync_members(db, f"staff:branch:{b.id}", f"Сотрудники — {b.name}", people)
+        c.branch_id = b.id
+        out["branches"][b.id] = {"chat_id": c.id, "added": a, "removed": r}
+    return out

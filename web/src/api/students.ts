@@ -150,6 +150,8 @@ export interface AttendanceMark {
   comment: string | null
   support?: boolean
   topic?: string | null
+  /** why the student missed: written when the absence task was closed */
+  reason?: string | null
 }
 
 export interface StudentFilters {

@@ -62,7 +62,10 @@ const rate = computed(() => {
   const counted = (marks.value ?? []).filter((m) => m.status !== 'excused')
   return counted.length ? Math.round((counted.filter((m) => m.status === 'present' || m.status === 'late').length / counted.length) * 100) : null
 })
+const missed = (m: Mark) => m.status === 'absent' || m.status === 'excused'
+/** owner 15.12.2026: a miss shows its reason on hover (what was written when the absence task was closed) */
 const tip = (m: Mark) => `${m.time}${m.group ? ` · ${m.group}` : ''} · ${t(`students.att.${KEY[m.status]}`)}${m.grade ? ` · ${m.grade}` : ''}${m.comment ? ` · ${m.comment}` : ''}`
+  + (missed(m) ? `\n${m.reason ? t('nv.attr.reason', { r: m.reason }) : m.comment ? '' : t('nv.attr.noReason')}` : '')
 </script>
 
 <template>

@@ -33,7 +33,7 @@ const stage = computed(() => (current.value ? props.data.levels.indexOf(current.
         <div class="lm-stop">
           <div class="lm-h">
             <b>{{ x.name }}</b>
-            <span v-if="x.state === 'done'" class="lm-tag ok">{{ t('nv.sch.map.done') }}</span>
+            <span v-if="x.state === 'done'" class="lm-tag ok">{{ t('nv.sch.map.done') }}<template v-if="x.ended_on"> · {{ x.ended_on.split('-').reverse().join('.') }}</template></span>
             <span v-else-if="x.state === 'current'" class="lm-tag now">{{ t('nv.sch.map.now') }}</span>
           </div>
           <template v-if="x.state === 'current'">

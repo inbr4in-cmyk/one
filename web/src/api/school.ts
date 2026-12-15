@@ -41,6 +41,8 @@ export interface MapLevel {
   lessons: number
   lessons_done: number
   state: 'done' | 'current' | 'next'
+  /** the day a passed course was finished: the last lesson of it, or the Final Test */
+  ended_on?: string | null
   finish_on: string | null
   group?: string | null
 }

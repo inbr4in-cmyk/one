@@ -364,6 +364,24 @@ async def learning_map(db: DB, s: Student) -> dict:
                    Attendance.status.in_((AttendanceStatus.PRESENT, AttendanceStatus.LATE)))) or 0
     done = min(done, size[level.id])
 
+    # Owner, 15.12.2026: next to «Пройден» the day the course was finished: his last lesson of that level, else the
+    # day of his Final Test of it (old results typed in). A course before the student came to us has no date.
+    ended: dict[int, date] = {}
+    before = [x.id for x in path if x.id != level.id]
+    if before:
+        from app.models import OldTestScore
+        from app.services.clock import local
+
+        for lid, at in (await db.execute(
+                select(Lesson.level_id, func.max(Lesson.starts_at)).join(Attendance, Attendance.lesson_id == Lesson.id)
+                .where(Attendance.student_id == s.id, Lesson.level_id.in_(before), Lesson.is_support.is_(False),
+                       Attendance.status.in_((AttendanceStatus.PRESENT, AttendanceStatus.LATE))).group_by(Lesson.level_id))).all():
+            ended[lid] = local(at).date()
+        for lid, d in (await db.execute(select(OldTestScore.level_id, func.max(OldTestScore.taken_on)).where(
+                OldTestScore.student_id == s.id, OldTestScore.kind == "final", OldTestScore.level_id.in_(before))
+                .group_by(OldTestScore.level_id))).all():
+            ended[lid] = max(ended.get(lid, d), d)
+
     out, at, state = [], today(), "done"
     total = sum(size.values())
     passed = 0
@@ -381,7 +399,7 @@ async def learning_map(db: DB, s: Student) -> dict:
             continue
         if state == "done":
             passed += size[x.id]
-            row.update(state="done")
+            row.update(state="done", ended_on=ended.get(x.id))
         else:
             at = at + timedelta(days=math.ceil(size[x.id] / per_week * 7))
             row.update(state="next", lessons_done=0, finish_on=at)

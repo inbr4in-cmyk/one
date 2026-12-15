@@ -423,6 +423,10 @@ async def minutely(db: AsyncSession) -> dict:
            "overdue_tasks": await overdue_tasks(db), "lead_control": await lead_control(db), "complaints": await complaint_deadlines(db),
            "birthdays": await birthdays(db)}
     await db.commit()
+    if await once("staff-chat", 600):  # owner 15.12.2026: the common chat of all the staff
+        from app.services.chats import sync_staff_chat
+        out["staff_chat"] = await sync_staff_chat(db)
+        await db.commit()
     if await once("debt-control", 1800):  # twice an hour is enough
         from app.modules.work import debt
         out["debt"] = await debt.control(db)
@@ -704,6 +708,15 @@ async def ads_sync_cli(db: AsyncSession, days: int = 7) -> dict:
     return out
 
 
+async def staff_chat(db: AsyncSession) -> dict:
+    """`python -m app.jobs staff-chat`: make or refresh the common chat of the staff now (minutely does it every 10 min)."""
+    from app.services.chats import sync_staff_chat
+
+    out = await sync_staff_chat(db)
+    await db.commit()
+    return out
+
+
 async def nightly(db: AsyncSession) -> dict:
     out = {"lessons": await extend_all(db), "tasks": await spawn_recurring_tasks(db)}
     await db.commit()
@@ -822,7 +835,7 @@ if __name__ == "__main__":
         asyncio.run(loop())
     else:
         print(asyncio.run(_run({"minutely": minutely, "nightly": nightly, "leave-followups": leave_followups,
-                                 "close-left-members": close_left_members, "review-account": review_account,
+                                 "close-left-members": close_left_members, "staff-chat": staff_chat, "review-account": review_account,
                                  "instagram-names": instagram_names, "ads-sync": lambda db: ads_sync_cli(db, int(sys.argv[2]) if len(sys.argv) > 2 else 7), "fx-sync": lambda db: fx_sync(db, int(sys.argv[2]) if len(sys.argv) > 2 else 40), "binotel-sync": binotel_sync, "birthdays": birthdays,
                                  "test-bpt2": lambda db: __import__("app.services.test_data", fromlist=["seed_bpt2"]).seed_bpt2(db),
                                  "about-add": lambda db: about_add(db, sys.argv[2]),

@@ -710,6 +710,10 @@ async def test_first_absence_is_the_teachers_task_and_done_needs_a_result(db, cl
     assert (await client.patch(f"/api/tasks/{tid}", headers=owner_h, json={"status": "done", "result": "  "})).status_code == 400
     r = await client.patch(f"/api/tasks/{tid}", headers=owner_h, json={"status": "done", "result": "Болел"})
     assert r.status_code == 200 and r.json()["status"] == "done" and r.json()["kind"] == "absence"
+    # owner 15.12.2026: the reason shows on the red day of the card's calendar
+    from app.services.clock import local as _local
+    month = (await client.get(f"/api/students/{s['id']}/attendance-month?month={_local(l1.starts_at):%Y-%m}", headers=owner_h)).json()
+    assert next(x for x in month["marks"] if x["lesson_id"] == l1.id)["reason"] == "Болел"
     assert any(c["text"] == "Результат: Болел" for c in (await client.get(f"/api/tasks/{tid}/comments", headers=owner_h)).json())
     other = (await client.post("/api/tasks", headers=owner_h, json={"title": "Обычная задача", "assignee_ids": [teacher.id]})).json()
     ids = lambda kind: [x["id"] for x in (client_json[kind])["items"]]  # noqa: E731
