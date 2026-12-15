@@ -3,7 +3,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiField, UiInput, UiModal, UiSegmented, UiSelect, UiSkeleton, UiTextarea } from '@/components/ui'
 import { useRefsStore } from '@/stores/refs'
-import { packagesApi, paymentsApi, PAYMENT_METHODS, type PaymentMethod, type Quote, type SubscriptionPackage } from '@/api/payments'
+import { packagesApi, paymentsApi, PAYMENT_METHODS, type Payment, type PaymentMethod, type Quote, type SubscriptionPackage } from '@/api/payments'
 import type { Student } from '@/api/students'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
@@ -12,9 +12,10 @@ import { isoDate, money, schoolNow } from '@/utils/dates'
 import type { Locale } from '@/i18n'
 
 type By = 'amount' | 'lessons' | 'package'
-const props = defineProps<{ student: Student; mode?: By }>()
+/** amount/note: preset from a Kaspi payment task (owner, 15.12.2026) */
+const props = defineProps<{ student: Student; mode?: By; amount?: number | null; note?: string | null }>()
 const open = defineModel<boolean>('open', { required: true })
-const emit = defineEmits<{ paid: [] }>()
+const emit = defineEmits<{ paid: [payment: Payment] }>()
 const { t, locale } = useI18n()
 const auth = useAuthStore()
 const toast = useToastStore()
@@ -71,7 +72,7 @@ const body = computed(() => ({
 
 watch(open, (v) => {
   if (!v) return
-  Object.assign(form, { by: props.mode ?? 'amount', lessons: '12', amount: '', method: 'kaspi', discount: '', promo: '', note: '', paid_on: todayIso(), used: '', seller: 0 })
+  Object.assign(form, { by: props.mode ?? 'amount', lessons: '12', amount: props.amount ? String(props.amount) : '', method: 'kaspi', discount: '', promo: '', note: props.note ?? '', paid_on: todayIso(), used: '', seller: 0 })
   /* came from a lead: the manager who led it is offered as the seller */
   if (props.student.sales_user_id && props.student.sales_user_id !== auth.user?.id) form.seller = props.student.sales_user_id
   void refs.loadStaff()
@@ -136,10 +137,10 @@ async function submit() {
   if (!quote.value || busy.value) return
   busy.value = true
   try {
-    await paymentsApi.create(body.value, idemKey)
+    const p = await paymentsApi.create(body.value, idemKey)
     idemKey = newKey()
     toast.ok(t('payments.done', { sum: money(quote.value.to_pay, loc.value) }))
-    emit('paid')
+    emit('paid', p)
     open.value = false
   } catch {
     /* toast shown */

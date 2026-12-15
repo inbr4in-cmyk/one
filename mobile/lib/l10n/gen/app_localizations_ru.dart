@@ -1858,4 +1858,42 @@ class AppLocalizationsRu extends AppLocalizations {
   String vcDone(int x, int y) {
     return 'Сдано $x из $y';
   }
+
+  @override
+  String get kaspiAmount => 'Сумма, ₸';
+
+  @override
+  String get kaspiWarnTitle => 'Важно: после оплаты вернитесь в приложение';
+
+  @override
+  String kaspiWarn(String name) {
+    return 'Kaspi не сообщает школе, кто оплатил. После оплаты обязательно вернитесь сюда и нажмите «Да, оплатил» — так филиал поймёт, что это оплата за $name.';
+  }
+
+  @override
+  String get kaspiGo => 'Перейти в Kaspi';
+
+  @override
+  String get kaspiMin => 'Введите сумму от 100 ₸';
+
+  @override
+  String get kaspiWho => 'За кого оплата?';
+
+  @override
+  String kaspiPaidAsk(String sum, String name) {
+    return 'Вы оплатили $sum через Kaspi за $name?';
+  }
+
+  @override
+  String get kaspiPaidYes => 'Да, оплатил';
+
+  @override
+  String get kaspiPaidNo => 'Нет';
+
+  @override
+  String get kaspiThanks =>
+      'Спасибо! Филиал проверит поступление и отметит оплату.';
+
+  @override
+  String get kaspiLater => 'Хорошо, оплатить можно позже.';
 }

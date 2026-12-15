@@ -94,6 +94,20 @@ class OeApi {
   Future<Payments> payments(int studentId) async =>
       Payments.fromJson((await client.get('/portal/students/$studentId/payments')) as Json);
 
+  /// Kaspi does not tell the school who paid (owner, 15.12.2026): before Kaspi opens the branch gets a task with who pays for
+  /// whom and how much; returns the branch's Kaspi Pay link.
+  Future<String> kaspiStart(int studentId, int amount) async =>
+      ((await client.post('/portal/students/$studentId/kaspi-pay', {'amount': amount})) as Json)['pay_url'] as String;
+
+  /// A Kaspi payment opened in the last day and not yet confirmed: (id, amount), or null.
+  Future<(int, int)?> kaspiPending(int studentId) async {
+    final p = ((await client.get('/portal/students/$studentId/kaspi-pay')) as Json)['pending'];
+    return p is Map && p['id'] is int && p['amount'] is int ? (p['id'] as int, p['amount'] as int) : null;
+  }
+
+  /// «Вы оплатили?» — yes sends it to the branch admins to check, no closes it.
+  Future<void> kaspiAnswer(int id, bool paid) => client.post('/portal/kaspi-pay/$id/answer', {'paid': paid});
+
   Future<StudentBooks> books(int studentId) async =>
       StudentBooks.fromJson((await client.get('/students/$studentId/books')) as Json);
 

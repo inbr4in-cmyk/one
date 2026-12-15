@@ -1775,4 +1775,42 @@ class AppLocalizationsKk extends AppLocalizations {
   String vcDone(int x, int y) {
     return '$y сұрақтан $x дұрыс';
   }
+
+  @override
+  String get kaspiAmount => 'Сома, ₸';
+
+  @override
+  String get kaspiWarnTitle => 'Маңызды: төлегеннен кейін қосымшаға оралыңыз';
+
+  @override
+  String kaspiWarn(String name) {
+    return 'Kaspi мектепке кім төлегенін айтпайды. Төлегеннен кейін міндетті түрде осында оралып, «Иә, төледім» басыңыз — сонда филиал бұл $name үшін төлем екенін біледі.';
+  }
+
+  @override
+  String get kaspiGo => 'Kaspi-ге өту';
+
+  @override
+  String get kaspiMin => '100 ₸-ден бастап соманы енгізіңіз';
+
+  @override
+  String get kaspiWho => 'Кім үшін төлем?';
+
+  @override
+  String kaspiPaidAsk(String sum, String name) {
+    return '$name үшін Kaspi арқылы $sum төледіңіз бе?';
+  }
+
+  @override
+  String get kaspiPaidYes => 'Иә, төледім';
+
+  @override
+  String get kaspiPaidNo => 'Жоқ';
+
+  @override
+  String get kaspiThanks =>
+      'Рақмет! Филиал түсімді тексеріп, төлемді белгілейді.';
+
+  @override
+  String get kaspiLater => 'Жақсы, кейін төлеуге болады.';
 }

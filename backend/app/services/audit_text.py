@@ -54,7 +54,7 @@ ACTIONS = {
     "expense_category.archive": "Статья расходов удалена", "homework.create": "Создано домашнее задание", "homework.update": "Изменено домашнее задание",
     "inbox.reply": "Ответ клиенту", "inbox.update": "Изменён чат с клиентом", "inbox.link_student": "Чат привязан к ученику", "level.plan": "Изменён план уровня",
     "chat.monitor_view": "Просмотр чужого чата", "chat.denied": "Отказ в доступе к чату",
-    "chat.block": "Заблокировал(а) пользователя в чатах", "chat.unblock": "Разблокировал(а) пользователя в чатах", "ads.sync": "Обновлены данные рекламы",
+    "chat.block": "Заблокировал(а) пользователя в чатах", "kaspi.open": "Перешёл(ла) к оплате через Kaspi", "kaspi.answer": "Ответил(а), оплачено ли через Kaspi", "task.kaspi_result": "Решение по оплате Kaspi", "chat.unblock": "Разблокировал(а) пользователя в чатах", "ads.sync": "Обновлены данные рекламы",
     "auth.session_ended": "Сессия завершена", "auth.sessions_ended_others": "Завершены другие сессии", "security.session_ended": "Сессия сотрудника завершена",
     "auth.active_role": "Смена активной роли", "auth.refresh_reuse": "Повторное использование ключа входа", "auth.test_code": "Вход по тестовому коду",
     "training.course_create": "Создан курс обучения", "training.material_add": "Добавлен материал обучения", "lesson_survey.open": "Открыта оценка урока",

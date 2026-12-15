@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -89,6 +90,10 @@ class _Body extends StatelessWidget {
         await reload();
       },
       children: [
+        _KaspiPending(key: ValueKey('kaspi-${data.map((d) => d.$1.id).join(',')}'), kids: [
+          for (final d in data)
+            if (d.$1.branch.payUrl != null) d.$1,
+        ]),
         if (debtors.isNotEmpty)
           Container(
             padding: const EdgeInsets.all(16),
@@ -119,7 +124,7 @@ class _Body extends StatelessWidget {
                   ),
                 const SizedBox(height: 14),
                 OeButton(debtors.first.$1.branch.payUrl != null ? t.payOnline : t.howToPay,
-                    key: const Key('pay-debt'), kind: BtnKind.red, onPressed: () => _howToPay(context, debtors.first.$1)),
+                    key: const Key('pay-debt'), kind: BtnKind.red, onPressed: () => _howToPay(context, debtors.first.$1, debtors.first.$2.debtAmount)),
                 const SizedBox(height: 8),
                 Center(
                   child: Text(debtors.first.$1.branch.payUrl != null ? t.payKaspiHint : t.onlineSoon,
@@ -199,7 +204,7 @@ class _Body extends StatelessWidget {
 
 /// 10b — how to pay for a child: Kaspi when the branch has its Kaspi Pay link, otherwise call the branch or
 /// write to the manager.
-Future<void> _howToPay(BuildContext context, Child c) async {
+Future<void> _howToPay(BuildContext context, Child c, int? owed) async {
   final t = context.t;
   final pay = c.branch.payUrl;
   final r = await pickAction<String>(
@@ -214,7 +219,7 @@ Future<void> _howToPay(BuildContext context, Child c) async {
   );
   if (!context.mounted) return;
   if (r == 'kaspi') {
-    await openPayLink(Uri.parse(pay!));
+    await _kaspi(context, c, owed);
   } else if (r == 'call') {
     launchUrl(Uri.parse('tel:${c.branch.phone!.replaceAll(' ', '')}'));
   } else if (r == 'chat') {
@@ -222,19 +227,234 @@ Future<void> _howToPay(BuildContext context, Child c) async {
   }
 }
 
-/// Paying ahead with nothing owed: one link opens at once; children of different branches pick the branch first.
+/// Paying ahead with nothing owed: the child is picked first when there are several, since the branch is told whose it is.
 Future<void> _payKaspi(BuildContext context, List<Child> kids) async {
-  final links = <String, String>{}; // link → branch name
-  for (final k in kids) {
-    if (k.branch.payUrl != null) links.putIfAbsent(k.branch.payUrl!, () => k.branch.name);
-  }
-  var url = links.length == 1 ? links.keys.first : null;
-  url ??= await pickAction<String>(
-    context,
-    title: context.t.payKaspi,
-    options: [for (final e in links.entries) (e.key, e.value, 'kaspi-color')],
+  final can = [for (final k in kids) if (k.branch.payUrl != null) k];
+  final c = can.length == 1
+      ? can.first
+      : await pickAction<Child>(
+          context,
+          title: context.t.kaspiWho,
+          options: [for (final k in can) (k, k.firstName, 'kaspi-color')],
+        );
+  if (c != null && context.mounted) await _kaspi(context, c, null);
+}
+
+/// Bumped after Kaspi opens, so the «Вы оплатили?» card looks again.
+final _kaspiOpened = ValueNotifier<int>(0);
+
+/// Kaspi does not tell the school who paid (owner, 15.12.2026): the amount is asked first with a warning to come back and
+/// confirm; the server makes a task for the branch admins (who, for whom, how much), then Kaspi opens.
+Future<void> _kaspi(BuildContext context, Child c, int? owed) async {
+  final url = await showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    backgroundColor: context.oe.surface,
+    builder: (_) => _KaspiSheet(child: c, owed: owed),
   );
-  if (url != null) await openPayLink(Uri.parse(url));
+  if (url == null) return;
+  await openPayLink(Uri.parse(url));
+  _kaspiOpened.value++;
+}
+
+class _KaspiSheet extends StatefulWidget {
+  const _KaspiSheet({required this.child, this.owed});
+  final Child child;
+  final int? owed;
+
+  @override
+  State<_KaspiSheet> createState() => _KaspiSheetState();
+}
+
+class _KaspiSheetState extends State<_KaspiSheet> {
+  late final _amount = TextEditingController(text: widget.owed == null ? '' : '${widget.owed}');
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  Future<void> _go() async {
+    final t = context.t;
+    final sum = int.tryParse(_amount.text.trim()) ?? 0;
+    if (sum < 100) return setState(() => _error = t.kaspiMin);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final url = await context.read<OeApi>().kaspiStart(widget.child.id, sum);
+      if (mounted) Navigator.pop(context, url);
+    } catch (e) {
+      if (mounted) setState(() => _error = errorText(context, e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.t;
+    final oe = context.oe;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 0, 20, 16 + MediaQuery.viewInsetsOf(context).bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(t.payFor(widget.child.firstName), style: display(18, color: oe.brandInk)),
+            const SizedBox(height: 14),
+            TextField(
+              key: const Key('kaspi-amount'),
+              controller: _amount,
+              autofocus: widget.owed == null,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)],
+              decoration: InputDecoration(labelText: t.kaspiAmount, errorText: _error),
+              onSubmitted: (_) => _go(),
+            ),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: oe.warn100, borderRadius: BorderRadius.circular(14)),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  OeIcon('alert', size: 20, color: oe.warn),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(t.kaspiWarnTitle, style: const TextStyle(fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 4),
+                        Text(t.kaspiWarn(widget.child.firstName), style: TextStyle(fontSize: 13, color: oe.ink)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            OeButton(t.kaspiGo, key: const Key('kaspi-go'), icon: 'kaspi-color', loading: _busy, onPressed: _busy ? null : _go),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// «Вы оплатили 30 000 ₸ через Kaspi за Аружан?» — for every Kaspi payment opened in the last day and not yet confirmed.
+/// Looked up again when the app comes back from Kaspi.
+class _KaspiPending extends StatefulWidget {
+  const _KaspiPending({super.key, required this.kids});
+  final List<Child> kids;
+
+  @override
+  State<_KaspiPending> createState() => _KaspiPendingState();
+}
+
+class _KaspiPendingState extends State<_KaspiPending> with WidgetsBindingObserver {
+  List<(Child, int, int)> _items = const []; // child, request id, amount
+  int? _busy;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _kaspiOpened.addListener(_load);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _kaspiOpened.removeListener(_load);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
+  }
+
+  Future<void> _load() async {
+    if (widget.kids.isEmpty) return;
+    final api = context.read<OeApi>();
+    final r = await Future.wait(widget.kids.map((k) => api.kaspiPending(k.id).catchError((_) => null)));
+    if (!mounted) return;
+    setState(() => _items = [
+          for (var i = 0; i < r.length; i++)
+            if (r[i] != null) (widget.kids[i], r[i]!.$1, r[i]!.$2),
+        ]);
+  }
+
+  Future<void> _answer(int id, bool paid) async {
+    setState(() => _busy = id);
+    try {
+      await context.read<OeApi>().kaspiAnswer(id, paid);
+      if (!mounted) return;
+      toast(context, paid ? context.t.kaspiThanks : context.t.kaspiLater);
+      setState(() => _items = [for (final x in _items) if (x.$2 != id) x]);
+    } catch (e) {
+      if (mounted) toastError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_items.isEmpty) return const SizedBox.shrink();
+    final t = context.t;
+    final oe = context.oe;
+    return Column(
+      children: [
+        for (final (c, id, sum) in _items)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: OeCard(
+              key: Key('kaspi-pending-$id'),
+              border: oe.tint,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const OeIcon('kaspi-color', size: 24),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(t.kaspiPaidAsk(money(sum), c.firstName),
+                            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OeButton(t.kaspiPaidYes, key: Key('kaspi-yes-$id'), loading: _busy == id,
+                            onPressed: _busy == null ? () => _answer(id, true) : null),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OeButton(t.kaspiPaidNo, key: Key('kaspi-no-$id'), kind: BtnKind.ghost,
+                            onPressed: _busy == null ? () => _answer(id, false) : null),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 /// Books bought at the school (from the payment history, category «book»).
