@@ -17,6 +17,7 @@ export interface StudentListItem {
   last_payment_at: string | null
   last_visit_at: string | null
   age: number | null
+  birth_date?: string | null
   /** Months with the school; null when no real start date is known */
   months?: number | null
   /** the teacher's view: payments, the balance and the contract are closed */
@@ -158,6 +159,8 @@ export interface StudentFilters {
   level_id?: number | null
   group_id?: number | null
   debt?: boolean
+  /** birthdays today / in the coming 7 days / this month */
+  birthday?: 'today' | 'week' | 'month'
   archived?: boolean
   limit?: number
   offset?: number

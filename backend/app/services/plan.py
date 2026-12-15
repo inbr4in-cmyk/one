@@ -132,3 +132,22 @@ async def seed(db: AsyncSession) -> str:
             lines.append(f"+ {lv.id} {lv.code} «{lv.name}»: filled {len(PLANS[key])} rows from «{key}»")
     await db.commit()
     return "\n".join(lines)
+
+
+async def test_day(db: AsyncSession, lessons: list[Lesson]) -> dict[int, str]:
+    """lesson id → «Final Test» / «Progress Test …» when the group writes a final or progress test at that lesson: a test
+    of the bank planned for it, or the level plan says so. Owner, 15.12.2026: such a lesson takes no trial visitors."""
+    from app.models import Test, TestSession
+
+    lids = [x.id for x in lessons]
+    if not lids:
+        return {}
+    out: dict[int, str] = {}
+    for lid, kind, title in (await db.execute(
+            select(TestSession.lesson_id, Test.kind, Test.title).join(Test, Test.id == TestSession.test_id)
+            .where(TestSession.lesson_id.in_(lids), Test.kind.in_(("progress", "final"))))).all():
+        out[lid] = "Final Test" if kind == "final" else "Progress Test"
+    for lid, (row, _) in (await forecast(db, lessons)).items():
+        if lid not in out and row.get("kind") in ("progress_test", "final_test"):
+            out[lid] = "Final Test" if row["kind"] == "final_test" else "Progress Test"
+    return out

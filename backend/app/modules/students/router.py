@@ -2,7 +2,7 @@ from datetime import date, datetime, time, timedelta
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import case, func, or_, select
 
 from app.core.audit import diff, snapshot, write_audit
 from app.core.deps import DB, Actor, require
@@ -114,7 +114,7 @@ def _list_out(s: Student, actor: Actor, groups: list[str]) -> StudentListOut:
     return StudentListOut(
         id=s.id, full_name=s.full_name, phone=_phone(actor, s.phone), branch_id=s.branch_id, level_id=s.level_id,
         status=s.status, group_names=groups, lessons_left=s.lessons_left, money_balance=s.money_balance,
-        last_payment_at=s.last_payment_at, last_visit_at=s.last_visit_at, age=_age(s.birth_date),
+        last_payment_at=s.last_payment_at, last_visit_at=s.last_visit_at, age=_age(s.birth_date), birth_date=s.birth_date,
     )
 
 
@@ -165,7 +165,7 @@ async def card(db: DB, s: Student, actor: Actor) -> StudentOut:
     )).first()
     if narrow(actor):
         return StudentOut(
-            **_list_out(s, actor, [g.name for m, g in groups if m.left_on is None]).model_dump(),
+            **_list_out(s, actor, [g.name for m, g in groups if m.left_on is None]).model_dump(exclude={"birth_date"}),
             birth_date=None, photo_url=s.photo_url, source=None, notes=None, sales_user_id=None, office_user_id=None,
             user_id=s.user_id, stars=s.stars, coins=await coin_balance(db, s.id),
             balance=BalanceOut(lessons_paid=0, lessons_done=0, lessons_left=0, money_balance=0, lesson_price=0),
@@ -180,7 +180,7 @@ async def card(db: DB, s: Student, actor: Actor) -> StudentOut:
                             "left_on": s.leave_requested_on.isoformat() if s.leave_requested_on else None}
                            if s.leave_requested_at else None))
     return StudentOut(
-        **_list_out(s, actor, [g.name for m, g in groups if m.left_on is None]).model_dump(),
+        **_list_out(s, actor, [g.name for m, g in groups if m.left_on is None]).model_dump(exclude={"birth_date"}),
         subscription={"name": sub[1], "valid_to": sub[0].isoformat()} if sub else None,
         birth_date=s.birth_date, photo_url=s.photo_url, source=s.source, notes=s.notes, contract_no=s.contract_no, contract_date=s.contract_date,
         sales_user_id=s.sales_user_id, office_user_id=s.office_user_id, user_id=s.user_id, stars=s.stars,
@@ -209,7 +209,7 @@ async def _can_decide_leave(db: DB, actor: Actor) -> bool:
 
 
 def _listed(actor: Actor, q: str | None, branch_id: int | None, status: str | None, level_id: int | None,
-            group_id: int | None, debt: bool, archived: bool):
+            group_id: int | None, debt: bool, archived: bool, birthday: str | None = None):
     """The students of the list with its filters: the page and the Excel export show the same people."""
     stmt = select(Student).where(student_filter(actor))
     stmt = stmt.where(Student.archived_at.is_not(None) if archived else Student.archived_at.is_(None))
@@ -227,7 +227,25 @@ def _listed(actor: Actor, q: str | None, branch_id: int | None, status: str | No
                                                                             GroupMember.left_on.is_(None))))
     if debt and not narrow(actor):
         stmt = stmt.where(Student.lessons_left <= 0, Student.status == StudentStatus.ACTIVE)
+    if birthday:  # owner, 15.12.2026: birthdays today / in the coming 7 days / this month
+        t0 = today()
+        mon, day = func.extract("month", Student.birth_date), func.extract("day", Student.birth_date)
+        if birthday == "month":
+            stmt = stmt.where(mon == t0.month)
+        else:
+            days = [t0 + timedelta(days=i) for i in range(1 if birthday == "today" else 7)]
+            stmt = stmt.where(or_(*[(mon == x.month) & (day == x.day) for x in days]))
     return stmt
+
+
+def _by_birthday(stmt, birthday: str | None):
+    """With a birthday filter the nearest birthday comes first; otherwise by name."""
+    if not birthday:
+        return stmt.order_by(Student.full_name)
+    t0 = today()
+    mon, day = func.extract("month", Student.birth_date), func.extract("day", Student.birth_date)
+    later = case(((mon < t0.month) | ((mon == t0.month) & (day < t0.day)), 1), else_=0)  # the turn of the year
+    return stmt.order_by(later, mon, day, Student.full_name)
 
 
 @router.get("", response_model=Page[StudentListOut])
@@ -235,9 +253,10 @@ async def list_students(
     db: DB, actor: Actor = require("students", "view"), q: str | None = None, branch_id: int | None = None,
     status: str | None = None, level_id: int | None = None, group_id: int | None = None, debt: bool = False,
     archived: bool = False, limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
+    birthday: str | None = Query(None, pattern="^(today|week|month)$"),
 ) -> Page[StudentListOut]:
-    stmt = _listed(actor, q, branch_id, status, level_id, group_id, debt, archived)
-    rows, total = await paginate(db, stmt.order_by(Student.full_name), limit, offset)
+    stmt = _listed(actor, q, branch_id, status, level_id, group_id, debt, archived, birthday)
+    rows, total = await paginate(db, _by_birthday(stmt, birthday), limit, offset)
     names = await _group_names(db, [s.id for s in rows])
     months = await _months(db, rows)
     return Page(items=[_list_out(s, actor, names.get(s.id, [])).model_copy(update={"months": months.get(s.id)}) for s in rows],
@@ -252,15 +271,15 @@ EXPORT_MAX = 20000
 async def export_students(
     db: DB, actor: Actor = require("students", "archive"), q: str | None = None, branch_id: int | None = None,
     status: str | None = None, level_id: int | None = None, group_id: int | None = None, debt: bool = False,
-    archived: bool = False,
+    archived: bool = False, birthday: str | None = Query(None, pattern="^(today|week|month)$"),
 ):
     """Excel of the list as it is filtered (owner, 27.11.2026). Only the administrator and a branch administrator
     (the people who may archive students); a branch administrator gets his branch only. Every export is in the audit log."""
     from app.models import Branch
     from app.modules.finance.router import _xlsx
 
-    rows = list(await db.scalars(_listed(actor, q, branch_id, status, level_id, group_id, debt, archived)
-                                 .order_by(Student.full_name).limit(EXPORT_MAX)))
+    rows = list(await db.scalars(_by_birthday(_listed(actor, q, branch_id, status, level_id, group_id, debt, archived, birthday), birthday)
+                                 .limit(EXPORT_MAX)))
     ids = [s.id for s in rows]
     groups = await _group_names(db, ids)
     branches = dict((await db.execute(select(Branch.id, Branch.name))).all())

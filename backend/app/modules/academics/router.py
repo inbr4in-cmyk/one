@@ -685,6 +685,7 @@ class LessonOut(ORM):
     # a test of the bank planned for this lesson
     test_session_id: int | None = None
     test_title: str | None = None
+    trial_block: str | None = None  # «Final Test» / «Progress Test»: no trial visitors at this lesson (owner, 15.12.2026)
     test_status: str | None = None
 
 
@@ -761,6 +762,7 @@ async def _lesson_outs(db: DB, lessons: list[Lesson], guess: bool = True) -> lis
         select(Lesson.moved_from_id, Lesson.id, Lesson.starts_at).where(Lesson.moved_from_id.in_(gone_ids)))).all()} if gone_ids else {}
     frozen = await _frozen_lessons(db, lessons)
     planned = await plan.forecast(db, lessons)
+    test_days = await plan.test_day(db, lessons)
     from app.models import Test, TestSession
     tests = {lid: (sid, title, st) for lid, sid, title, st in (await db.execute(
         select(TestSession.lesson_id, TestSession.id, Test.title, TestSession.status).join(Test, Test.id == TestSession.test_id)
@@ -776,6 +778,7 @@ async def _lesson_outs(db: DB, lessons: list[Lesson], guess: bool = True) -> lis
                 o.plan_guess = is_guess
                 o.plan_item_id, o.plan_no, o.plan_title, o.plan_kind = row["id"], row["no"] or None, row["title"], row["kind"]
         o.frozen = x.id in frozen
+        o.trial_block = test_days.get(x.id)
         o.moved_from_at = came.get(x.moved_from_id) if x.moved_from_id else None
         if x.id in went:
             o.moved_to_id, o.moved_to_at = went[x.id]

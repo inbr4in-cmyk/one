@@ -658,6 +658,12 @@ async def book_trial(lead_id: int, body: TrialIn, db: DB, actor: Actor = require
     if lesson is None or lesson.status == LessonStatus.CANCELLED or lesson.starts_at < now() - timedelta(days=BACKDATE_DAYS):
         raise bad_request("Выберите урок не старше месяца")
     await _trial_branch(db, actor, lead, lesson.branch_id)
+    if lesson.starts_at > now():
+        from app.services import plan as plan_svc
+
+        if block := (await plan_svc.test_day(db, [lesson])).get(lesson.id):
+            # owner 15.12: a group writing its final or progress test takes no trial visitors that day
+            raise conflict(f"У группы в этот день {block}: пробного записать нельзя")
     room = await db.get(Room, lesson.room_id)
     members = await db.scalar(select(func.count()).select_from(GroupMember).where(
         GroupMember.group_id == lesson.group_id, GroupMember.left_on.is_(None))) if lesson.group_id else 1

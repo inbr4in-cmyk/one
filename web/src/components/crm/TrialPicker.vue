@@ -165,7 +165,8 @@ const weeks = computed(() => {
             <template v-for="(week, wi) in weeks" :key="wi">
               <div v-for="c in week" :key="c.day.getTime()" class="tp-day" :class="{ past: c.past, today: c.today, has: c.lessons.length }">
                 <span class="num">{{ c.day.getDate() }}</span>
-                <button v-for="l in c.lessons" :key="l.id" type="button" class="tp-slot" :class="{ sel: chosen?.id === l.id }" :aria-pressed="chosen?.id === l.id" @click="chosen = l">{{ hm(l.starts_at, loc) }}</button>
+                <button v-for="l in c.lessons" :key="l.id" type="button" class="tp-slot" :class="{ sel: chosen?.id === l.id, blocked: !!l.trial_block && !c.past }" :aria-pressed="chosen?.id === l.id"
+                        :disabled="!!l.trial_block && !c.past" :title="l.trial_block && !c.past ? t('nv.trial.testDay', { test: l.trial_block }) : undefined" @click="chosen = l">{{ hm(l.starts_at, loc) }}<small v-if="l.trial_block && !c.past">{{ l.trial_block }}</small></button>
               </div>
             </template>
           </div>
@@ -187,6 +188,8 @@ const weeks = computed(() => {
 .tp-group { display: flex; gap: 8px; align-items: baseline; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 7px 10px; font: inherit; cursor: pointer; color: inherit }
 .tp-group span { font-size: 12px; color: var(--muted) }
 .tp-group.full { opacity: .5; cursor: not-allowed }
+.tp-slot.blocked { opacity: .5; cursor: not-allowed; display: grid; line-height: 1.1 }
+.tp-slot.blocked small { font-size: 10px }
 .tp-group.sel { border-color: var(--btn-navy); box-shadow: inset 0 0 0 1px var(--btn-navy) }
 .tp-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px }
 .tp-wd { font-size: 11px; text-align: center; color: var(--muted); text-transform: capitalize }

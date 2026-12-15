@@ -105,6 +105,8 @@ export interface Lesson {
   plan_guess?: boolean
   test_session_id?: number | null
   test_title?: string | null
+  /** «Final Test» / «Progress Test»: the group writes it at this lesson, no trial visitors */
+  trial_block?: string | null
   test_status?: string | null
 }
 

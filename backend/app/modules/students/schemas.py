@@ -87,6 +87,7 @@ class StudentListOut(BaseModel):
     last_payment_at: datetime | None
     last_visit_at: datetime | None
     age: int | None = None
+    birth_date: date | None = None  # the «День рождения» column (owner, 15.12.2026)
     months: int | None = None  # how long the student has been with the school
     # the teacher's view: only who the student is and how to reach the parents; money and the rest are closed
     limited: bool = False
