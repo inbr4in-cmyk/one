@@ -3241,6 +3241,72 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Сдано {x} из {y}'**
   String vcDone(int x, int y);
+
+  /// No description provided for @kaspiAmount.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сумма, ₸'**
+  String get kaspiAmount;
+
+  /// No description provided for @kaspiWarnTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Важно: после оплаты вернитесь в приложение'**
+  String get kaspiWarnTitle;
+
+  /// No description provided for @kaspiWarn.
+  ///
+  /// In ru, this message translates to:
+  /// **'Kaspi не сообщает школе, кто оплатил. После оплаты обязательно вернитесь сюда и нажмите «Да, оплатил» — так филиал поймёт, что это оплата за {name}.'**
+  String kaspiWarn(String name);
+
+  /// No description provided for @kaspiGo.
+  ///
+  /// In ru, this message translates to:
+  /// **'Перейти в Kaspi'**
+  String get kaspiGo;
+
+  /// No description provided for @kaspiMin.
+  ///
+  /// In ru, this message translates to:
+  /// **'Введите сумму от 100 ₸'**
+  String get kaspiMin;
+
+  /// No description provided for @kaspiWho.
+  ///
+  /// In ru, this message translates to:
+  /// **'За кого оплата?'**
+  String get kaspiWho;
+
+  /// No description provided for @kaspiPaidAsk.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вы оплатили {sum} через Kaspi за {name}?'**
+  String kaspiPaidAsk(String sum, String name);
+
+  /// No description provided for @kaspiPaidYes.
+  ///
+  /// In ru, this message translates to:
+  /// **'Да, оплатил'**
+  String get kaspiPaidYes;
+
+  /// No description provided for @kaspiPaidNo.
+  ///
+  /// In ru, this message translates to:
+  /// **'Нет'**
+  String get kaspiPaidNo;
+
+  /// No description provided for @kaspiThanks.
+  ///
+  /// In ru, this message translates to:
+  /// **'Спасибо! Филиал проверит поступление и отметит оплату.'**
+  String get kaspiThanks;
+
+  /// No description provided for @kaspiLater.
+  ///
+  /// In ru, this message translates to:
+  /// **'Хорошо, оплатить можно позже.'**
+  String get kaspiLater;
 }
 
 class _AppLocalizationsDelegate

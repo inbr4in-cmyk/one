@@ -1057,5 +1057,18 @@
   "vcQ": "Вопрос {n} из {m}",
   "@vcQ": {"placeholders": {"n": {"type": "int"}, "m": {"type": "int"}}},
   "vcDone": "Сдано {x} из {y}",
-  "@vcDone": {"placeholders": {"x": {"type": "int"}, "y": {"type": "int"}}}
+  "@vcDone": {"placeholders": {"x": {"type": "int"}, "y": {"type": "int"}}},
+  "kaspiAmount": "Сумма, ₸",
+  "kaspiWarnTitle": "Важно: после оплаты вернитесь в приложение",
+  "kaspiWarn": "Kaspi не сообщает школе, кто оплатил. После оплаты обязательно вернитесь сюда и нажмите «Да, оплатил» — так филиал поймёт, что это оплата за {name}.",
+  "@kaspiWarn": {"placeholders": {"name": {"type": "String"}}},
+  "kaspiGo": "Перейти в Kaspi",
+  "kaspiMin": "Введите сумму от 100 ₸",
+  "kaspiWho": "За кого оплата?",
+  "kaspiPaidAsk": "Вы оплатили {sum} через Kaspi за {name}?",
+  "@kaspiPaidAsk": {"placeholders": {"sum": {"type": "String"}, "name": {"type": "String"}}},
+  "kaspiPaidYes": "Да, оплатил",
+  "kaspiPaidNo": "Нет",
+  "kaspiThanks": "Спасибо! Филиал проверит поступление и отметит оплату.",
+  "kaspiLater": "Хорошо, оплатить можно позже."
 }

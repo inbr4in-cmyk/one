@@ -29,6 +29,7 @@ export interface Task {
   trial?: TrialInfo | null
   debt?: DebtInfo | null
   freeze?: FreezeAsk | null
+  kaspi?: KaspiPay | null
 }
 
 /** A support-lesson request: the teacher asks, the branch admin sets the lesson, the teacher reports */
@@ -55,9 +56,14 @@ export interface TrialInfo {
 }
 
 /** What a task is about: the list is filtered by it */
-export type TaskKind = 'leave' | 'absence' | 'support' | 'trial' | 'debt' | 'freeze' | 'other'
+export type TaskKind = 'leave' | 'absence' | 'support' | 'trial' | 'debt' | 'freeze' | 'kaspi' | 'other'
 /** A freeze asked from the cabinet: the admin of the branch agrees or declines */
 export interface FreezeAsk { id: number; status: 'pending' | 'approved' | 'declined'; starts_on: string; ends_on: string; reason: string | null; answer: string | null; asked_at: string; decided_at: string | null; student_id?: number | null; student?: string | null; max_days?: number }
+/** A Kaspi payment opened from the app (owner, 15.12.2026): who opened Kaspi, for whom, how much, and what they answered after */
+export interface KaspiPay {
+  id: number; student_id: number | null; amount: number | null; state: 'opened' | 'paid' | 'not_paid'; opened_at: string; answered_at: string | null
+  decision?: 'accepted' | 'not_found' | null; admin_text?: string | null; student?: string | null; payer?: string | null; payer_phone?: string | null; payer_kind?: string | null; payment_id?: number | null
+}
 export type DebtResult = 'promised' | 'no_answer' | 'refused'
 export interface DebtInfo { student_id: number | null; student: string | null; lessons: number; since: string | null; last_payment_at: string | null; result: DebtResult | null; promise_date: string | null; tries: number }
 export interface DebtorRow {
@@ -110,6 +116,12 @@ export const freezeAskApi = {
   decide: (id: number, body: { approve: boolean; starts_on?: string | null; ends_on?: string | null; text: string | null }) => http.post<Task>(`/tasks/${id}/freeze-result`, body, { silent: true }),
   mine: (studentId: number) => http.get<{ request: FreezeAsk | null; max_days: number; can_ask: boolean }>(`/portal/students/${studentId}/freeze-request`, { silent: true }),
   ask: (studentId: number, body: { starts_on: string; ends_on: string; reason: string }) => http.post<{ request: FreezeAsk }>(`/portal/students/${studentId}/freeze-request`, body, { silent: true }),
+}
+export const kaspiPayApi = {
+  result: (id: number, body: { accepted: boolean; payment_id?: number | null; text?: string | null }) => http.post<Task>(`/tasks/${id}/kaspi-result`, body, { silent: true }),
+  start: (studentId: number, amount: number) => http.post<{ pay_url: string; request: KaspiPay }>(`/portal/students/${studentId}/kaspi-pay`, { amount }, { silent: true }),
+  pending: (studentId: number) => http.get<{ pending: KaspiPay | null }>(`/portal/students/${studentId}/kaspi-pay`, { silent: true }),
+  answer: (id: number, paid: boolean) => http.post<{ request: KaspiPay }>(`/portal/kaspi-pay/${id}/answer`, { paid }, { silent: true }),
 }
 export const debtApi = {
   result: (id: number, body: { result: DebtResult; promise_date: string | null; text: string | null }) => http.post<Task>(`/tasks/${id}/debt-result`, body, { silent: true }),
