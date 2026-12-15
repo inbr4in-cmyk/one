@@ -103,10 +103,9 @@ def _day_time(t: datetime) -> bool:
 
 async def trial_reminders(db: AsyncSession, t: datetime) -> int:
     """Owner, 11.12.2026: fewer people must miss the trial. N hours before it the responsible manager is reminded on
-    the screen; the client gets the text in WhatsApp when the school switched that on. Booked later than that: nothing."""
-    from app.models import Branch, Group, User
-    from app.services import crm, meta, wa_bridge
-    from app.services.messaging import render, send_whatsapp_text
+    the screen (nothing goes to the client in WhatsApp: the school never writes first). Booked later than that: nothing."""
+    from app.models import Group, User
+    from app.services import crm
 
     hours = int(await setting(db, "trial_remind_hours") or 0)
     booked = await crm.stage_by_code(db, "main", "trial_booked")
@@ -129,24 +128,9 @@ async def trial_reminders(db: AsyncSession, t: datetime) -> int:
         for uid in [lead.assignee_id] if lead.assignee_id else await crm_people(db, lead.branch_id, "crm"):
             await crm.alert(db, uid, "lead", f"Пробный в {when}: {lead.full_name}",
                             body=f"{about + '. ' if about else ''}Напомните клиенту, чтобы он пришёл", link=f"/crm/leads/{lead.id}")
-        phone = lead.phone or lead.parent_phone
-        sent = None
-        if phone and await setting(db, "trial_remind_client"):
-            branch = await db.get(Branch, lesson.branch_id or lead.branch_id) if (lesson.branch_id or lead.branch_id) else None
-            text = render(str(await setting(db, "trial_remind_text")), {
-                "name": lead.full_name, "time": when, "branch": f"филиал {branch.name}" if branch else "",
-                "address": f", {branch.address}" if branch and branch.address else ""})
-            lines = await wa_bridge.linked_lines()
-            line = branch.id if branch and branch.id in lines else 0 if 0 in lines else None
-            if line is not None:
-                sent = (await wa_bridge.send_text(phone, text, line)).ok
-            elif meta.wa_configured():
-                sent = (await send_whatsapp_text(db, phone, text, template_code="trial_remind", ref=("lead", lead.id))).status == "sent"
-            else:
-                sent = False
-        db.add(LeadEvent(lead_id=lead.id, at=t, kind="trial", actor_id=None, meta={"lesson_id": lesson.id, "remind": True, "sent": sent},
-                         text=f"Напоминание о пробном в {when}" + (": клиенту отправлено в WhatsApp" if sent else
-                                                                    ": клиенту не отправлено, WhatsApp не подключён" if sent is False else "")))
+        # Owner, 15.12.2026: the school never writes first in WhatsApp, so the client is not messaged; the manager calls.
+        db.add(LeadEvent(lead_id=lead.id, at=t, kind="trial", actor_id=None, meta={"lesson_id": lesson.id, "remind": True},
+                         text=f"Напоминание о пробном в {when}"))
         n += 1
     return n
 

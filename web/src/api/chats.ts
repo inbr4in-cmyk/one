@@ -18,6 +18,7 @@ export interface Chat {
   last_message: { text: string; at: string; sender: string | null } | null
   other_user: ChatUser | null
   members: number
+  notice?: boolean
 }
 
 export interface ChatMessage {

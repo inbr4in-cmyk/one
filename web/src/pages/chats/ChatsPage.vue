@@ -335,7 +335,7 @@ import { safeUrl } from '@/utils/url'
           </template>
           <div v-if="!msgsLoading && !messages.length" class="sys"><UiIcon name="chat" :size="18" /><div>{{ t('chats.noMessages') }}</div></div>
         </div>
-        <div v-if="!monitoring" class="composer">
+        <div v-if="!monitoring && !current?.notice" class="composer">
           <div class="cin">
             <input ref="fileInput" type="file" class="sr" accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,audio/*" @change="onFile" />
             <button type="button" class="iconbtn" :aria-label="t('chats.attach')" :title="t('chats.attach')" :disabled="uploading" @click="fileInput?.click()">

@@ -172,5 +172,5 @@ async def test_trial_reminder_three_hours_before(client, db, owner_h):
     await db.flush()
     assert await jobs.trial_reminders(db, now()) == 1
     ev = await db.scalar(select(LeadEvent).where(LeadEvent.lead_id == ids[0][0], LeadEvent.meta["remind"].as_boolean()))
-    assert ev is not None and ev.meta["sent"] is None  # the client's WhatsApp text is off until the school switches it on
+    assert ev is not None and "sent" not in ev.meta  # owner 15.12: nothing goes to the client in WhatsApp
     assert await jobs.trial_reminders(db, now()) == 0

@@ -281,6 +281,10 @@ async def messages(conv_id: int, db: DB, actor: Actor = require("inbox", "view")
     return out
 
 
+# Owner, 15.12.2026: the WhatsApp number is linked by QR; to keep it from a ban the school only answers people who wrote.
+NOT_FIRST = "Клиент ещё не писал нам в WhatsApp: первыми не пишем, отвечаем только тем, кто написал сам"
+
+
 class SendIn(In):
     text: str = Field(min_length=1, max_length=4096)
 
@@ -328,6 +332,8 @@ async def _send(db: DB, actor: Actor, conv: Conversation, text: str, kind: str =
 @router.post("/inbox/conversations/{conv_id}/messages", response_model=MessageOut, status_code=201)
 async def reply(conv_id: int, body: SendIn, db: DB, actor: Actor = require("inbox", "reply")) -> MessageOut:
     conv = await _get(db, actor, conv_id, "reply")
+    if conv.channel == "whatsapp" and conv.last_inbound_at is None:
+        raise conflict(NOT_FIRST)
     if not in_window(conv) and not (conv.channel == "whatsapp" and await wa_bridge.linked(conv.wa_line or 0)):
         # Meta only allows free-form replies within 24h (Instagram: 7 days for a person) of the client's last message.
         if conv.channel == "instagram":
@@ -360,6 +366,8 @@ async def send_template(conv_id: int, body: TemplateIn, db: DB, actor: Actor = r
     conv = await _get(db, actor, conv_id, "reply")
     if conv.channel != "whatsapp":
         raise bad_request("Шаблоны есть только в WhatsApp")
+    if conv.last_inbound_at is None:
+        raise conflict(NOT_FIRST)
     tpl = await get_template(db, body.code, body.locale)
     if tpl is None:
         raise not_found("Шаблон")

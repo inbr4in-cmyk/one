@@ -97,36 +97,42 @@ async def get_template(db: AsyncSession, code: str, locale: str) -> MessageTempl
 
 async def notify_guardians(db: AsyncSession, student: Student, code: str, variables: dict,
                            ref: tuple[str, int] | None = None) -> int:
-    """Send template `code` to every guardian of the student (WhatsApp + in-app push). Returns sent count."""
+    """Send template `code` to every guardian of the student (adult student without guardians: to the student).
+
+    Owner, 15.12.2026: the school never writes first in WhatsApp (the number is linked by QR and could be banned), so
+    the text goes to the person's chat «One English — уведомления» and to the notifications with a push. People with no
+    account in the app get nothing. Returns the count of people reached."""
+    from app.services.chats import school_notice
+
     rows = (
         await db.execute(
             select(StudentGuardian, User).join(User, User.id == StudentGuardian.user_id)
             .where(StudentGuardian.student_id == student.id, StudentGuardian.notify.is_(True))
         )
     ).all()
-    targets: list[tuple[str, str, int | None]] = [((g.whatsapp or u.phone), u.locale, u.id) for g, u in rows]
-    # Adult students without guardians get the message themselves.
-    if not targets and student.phone:
-        targets = [(student.phone, "ru", student.user_id)]
+    targets: list[tuple[str, int | None]] = [(u.locale, u.id) for g, u in rows]
+    if not targets and student.user_id:
+        targets = [("ru", student.user_id)]
     sent = 0
-    for phone, locale, uid in targets:
+    for locale, uid in targets:
+        if not uid:
+            continue
         tpl = await get_template(db, code, locale)
         if tpl is None or not tpl.enabled:
             continue
-        values = {"name": student.full_name.split(" ")[0], **variables}
-        text = render(tpl.body, values)
-        wa = ({"name": tpl.wa_template_name, "locale": tpl.locale, "params": template_params(tpl.body, values)}
-              if tpl.wa_template_name else None)
-        await send_whatsapp_text(db, phone, text, template_code=code, to_user_id=uid, ref=ref, wa_template=wa)
-        if uid:
-            await notify_user(db, uid, code, text[:120], link=f"/portal/children/{student.id}")
+        text = render(tpl.body, {"name": student.full_name.split(" ")[0], **variables})
+        # a parent may have several children: the chat says whose it is
+        await school_notice(db, uid, text if "{name}" in tpl.body else f"{student.full_name}\n{text}", student.branch_id)
+        await notify_user(db, uid, code, text[:120], link=f"/portal/children/{student.id}")
         sent += 1
     return sent
 
 
 async def retry_failed(db: AsyncSession) -> int:
+    """WhatsApp is never retried: the school does not write first there (owner, 15.12.2026); old failed ones stay failed."""
     rows = await db.scalars(
-        select(OutboundMessage).where(OutboundMessage.status == "failed", OutboundMessage.attempts < MAX_ATTEMPTS)
+        select(OutboundMessage).where(OutboundMessage.status == "failed", OutboundMessage.attempts < MAX_ATTEMPTS,
+                                      OutboundMessage.channel != "whatsapp")
     )
     n = 0
     for msg in rows:

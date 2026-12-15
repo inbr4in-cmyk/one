@@ -305,7 +305,7 @@ class ChatUser {
 
 class Chat {
   Chat({required this.id, required this.kind, required this.title, required this.unread, this.groupId,
-      this.lastText, this.lastAt, this.lastSender, this.other, this.members = 0, this.aboutStudentId});
+      this.lastText, this.lastAt, this.lastSender, this.other, this.members = 0, this.aboutStudentId, this.notice = false});
   factory Chat.fromJson(Json j) {
     final lm = (j['last_message'] as Map?)?.cast<String, dynamic>();
     final ou = (j['other_user'] as Map?)?.cast<String, dynamic>();
@@ -321,6 +321,7 @@ class Chat {
       other: ou == null ? null : ChatUser.fromJson(ou),
       members: _i(j['members']),
       aboutStudentId: _in(j['about_student_id']),
+      notice: j['notice'] == true,
     );
   }
   final int id;
@@ -333,6 +334,8 @@ class Chat {
   String? lastSender;
   final ChatUser? other;
   final int members;
+  /// «One English — уведомления»: school notices, read only.
+  final bool notice;
 
   /// The child the chat is about (parents; filled by the server where it can tell).
   final int? aboutStudentId;

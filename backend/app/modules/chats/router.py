@@ -40,6 +40,7 @@ class ChatOut(BaseModel):
     other_user: dict | None = None
     members: int = 0
     about_student_id: int | None = None
+    notice: bool = False  # «One English — уведомления»: school notices, read only
 
 
 class MessageOut(BaseModel):
@@ -64,7 +65,7 @@ def _msg(m: ChatMessage, users: dict[int, User], show_hidden: bool = False) -> M
     hidden = m.hidden_at is not None
     return MessageOut(id=m.id, chat_id=m.chat_id, sender_id=m.sender_id, sender_name=u.full_name if u else None,
                       sender_kind=u.kind if u else None,
-                      sender_position=u.position if u and u.kind == UserKind.STAFF else None, at=m.at.isoformat(), kind=m.kind,
+                      sender_position=u.position if u and u.kind == UserKind.STAFF and not (u.position or "").startswith("system:") else None, at=m.at.isoformat(), kind=m.kind,
                       text=None if hidden and not show_hidden else m.text,
                       file_url=None if hidden and not show_hidden else files.signed_url(m.file_url, name=m.file_name),
                       file_name=m.file_name, pinned=m.pinned, edited=m.edited_at is not None, hidden=hidden)
@@ -123,7 +124,7 @@ async def _chat_out(db: DB, chat: Chat, me: int, member: ChatMember | None, bloc
                                                                                    ChatMember.left_on.is_(None)))
     sender = await db.get(User, last.sender_id) if last else None
     return ChatOut(id=chat.id, kind=chat.kind, title=title, group_id=chat.group_id, unread=unread, other_user=other,
-                   members=members, about_student_id=chat.about_student_id,
+                   members=members, about_student_id=chat.about_student_id, notice=policy.is_notice_chat(chat),
                    last_message={"text": last.text or ("Файл" if last.file_url else ""), "at": last.at.isoformat(),
                                  "sender": sender.full_name if sender else None} if last else None)
 
@@ -314,6 +315,8 @@ async def send(chat_id: int, body: SendIn, db: DB, actor: Actor = require("chats
     if actor.user.kind == UserKind.STUDENT and (policy.has_phone(body.text) or policy.has_phone(body.file_name)):
         raise bad_request("Ученики не отправляют номера телефонов в чатах (правила школы)")
     await hit(f"chat-send:{actor.id}", 60, 60)
+    if policy.is_notice_chat(chat):
+        raise forbidden("В этот чат приходят уведомления школы, ответить в нём нельзя")
     if chat.kind == "direct":
         # Rules can change (a student leaves a group): re-check on every send.
         oid = await db.scalar(select(ChatMember.user_id).where(ChatMember.chat_id == chat.id, ChatMember.user_id != actor.id))

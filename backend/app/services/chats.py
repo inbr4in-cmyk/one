@@ -234,3 +234,49 @@ async def sync_staff_chat(db: AsyncSession) -> dict:
         c.branch_id = b.id
         out["branches"][b.id] = {"chat_id": c.id, "added": a, "removed": r}
     return out
+
+
+NOTICE_KEY = "notify:"
+NOTICE_TITLE = "One English — уведомления"
+_SYSTEM_POSITION = "system:notices"
+
+
+async def _system_sender(db: AsyncSession) -> User:
+    """The sender of school notices in chats: a staff record that can never sign in (no password, inactive, archived),
+    so it is in no staff chat, list of working staff or payroll."""
+    u = await db.scalar(select(User).where(User.kind == UserKind.STAFF, User.position == _SYSTEM_POSITION).limit(1))
+    if u is None:
+        u = User(kind=UserKind.STAFF, full_name="One English", position=_SYSTEM_POSITION, is_active=False, archived_at=now())
+        db.add(u)
+        await db.flush()
+    return u
+
+
+def is_notice_chat(chat: Chat) -> bool:
+    return bool(chat.direct_key and chat.direct_key.startswith(NOTICE_KEY))
+
+
+async def school_notice(db: AsyncSession, user_id: int, text: str, branch_id: int | None = None) -> None:
+    """Owner, 15.12.2026: the school never writes first in WhatsApp. Payments, absences, reminders and the like come
+    to the parent or student as a message in the chat «One English — уведомления» (one per person, read only)."""
+    from app.models import ChatMessage
+    from app.services.realtime import publish
+
+    key = f"{NOTICE_KEY}{user_id}"
+    chat = await db.scalar(select(Chat).where(Chat.direct_key == key))
+    if chat is None:
+        chat = Chat(kind="group", title=NOTICE_TITLE, direct_key=key, branch_id=branch_id)
+        db.add(chat)
+        await db.flush()
+        await add_member(db, chat.id, user_id)
+    elif branch_id and chat.branch_id is None:
+        chat.branch_id = branch_id
+    sender = await _system_sender(db)
+    msg = ChatMessage(chat_id=chat.id, sender_id=sender.id, at=now(), kind="text", text=text[:4000])
+    db.add(msg)
+    chat.last_message_at = msg.at
+    await db.flush()
+    await publish(f"user:{user_id}", {"type": "chat.message", "chat_id": chat.id, "message": {
+        "id": msg.id, "chat_id": chat.id, "sender_id": sender.id, "sender_name": sender.full_name, "sender_kind": sender.kind,
+        "sender_position": None, "at": msg.at.isoformat(), "kind": "text", "text": msg.text, "file_url": None, "file_name": None,
+        "pinned": False, "edited": False, "hidden": False}})

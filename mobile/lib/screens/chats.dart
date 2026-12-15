@@ -716,7 +716,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
           NoticeBar(t.chatNotice),
           if (_pinned.isNotEmpty) _PinnedBar(pinned: _pinned),
           Expanded(child: _list(context)),
-          _composer(context),
+          if (c?.notice != true) _composer(context),
         ],
       ),
     );

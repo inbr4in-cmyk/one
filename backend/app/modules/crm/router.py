@@ -28,7 +28,6 @@ from app.modules.students.router import add_guardian, upsert_portal_user
 from app.modules.students.schemas import GuardianIn
 from app.services import crm as crm_svc
 from app.services.clock import at_local, local, local_range, now, today
-from app.services.messaging import send_whatsapp_text
 from app.services.values import setting
 
 router = APIRouter(prefix="/crm", tags=["crm"])
@@ -633,10 +632,6 @@ async def _book_trial(db: DB, actor: Actor, lead: Lead, lesson: Lesson, notify: 
     await crm_svc.move(db, lead, st, actor.id, f"Записан на пробный {loc:%d.%m %H:%M}"
                        + (" (индивидуально)" if lesson.is_trial else ""))
     await crm_svc.worked(db, lead, actor.id)
-    if notify and lesson.starts_at > now() and (lead.phone or lead.parent_phone):
-        await send_whatsapp_text(db, lead.parent_phone or lead.phone,
-                                 f"Здравствуйте! {lead.full_name} записан(а) на пробный урок {loc:%d.%m} в {loc:%H:%M}. "
-                                 f"Ждём вас в One English!", template_code="trial_booked", ref=("lead", lead.id))
     await write_audit(db, actor_id=actor.id, action="lead.trial", entity="lead", entity_id=lead.id, branch_id=lead.branch_id,
                       ip=actor.ip, after={"lesson_id": lesson.id})
 

@@ -379,6 +379,13 @@ button.list-row{width:calc(100% + 16px);border:0;border-bottom:1px solid var(--l
 /* Inbox & chats */
 .screen.flush{padding:16px 24px;display:flex;flex-direction:column}
 .screen.flush > .inbox{flex:1;height:calc(100dvh - 64px - 32px)}
+/* Owner 15.12.2026: chats sit on one screen like WhatsApp; only the message list scrolls, the reply box stays at the bottom */
+.main:has(> .screen.flush){height:100dvh}
+.screen.flush{min-height:0;overflow:hidden}
+.screen.flush > .inbox{flex:1 1 auto;height:auto;min-height:0;grid-template-rows:minmax(0,1fr)}
+.inbox > *{min-height:0}
+.ib-lead{overflow-y:auto}
+.ib-chat .composer{flex:none}
 .ib-title{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .ib-title h2{font-size:17px;margin:0}
 .ib-search{height:36px;max-width:none;margin-bottom:10px}
@@ -459,7 +466,7 @@ button.pinned{width:100%;border:0;border-bottom:1px solid var(--line);text-align
   .search-wrap{display:none}
   /* Inbox and chats: list or thread, never both */
   .screen.flush{padding:0 0 calc(62px + env(safe-area-inset-bottom,0px))}
-  .screen.flush > .inbox{height:calc(100dvh - 56px - 62px - env(safe-area-inset-bottom,0px));min-height:0;border-radius:0;border-width:0;box-shadow:none}
+  .screen.flush > .inbox{height:auto;min-height:0;border-radius:0;border-width:0;box-shadow:none}
   .inbox,.inbox.chats{grid-template-columns:minmax(0,1fr)}
   .inbox .ib-list{border-right:0}
   .inbox.sel .ib-list{display:none}
