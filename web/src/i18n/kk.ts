@@ -57,6 +57,7 @@ const kk: Messages = {
   nav: {
     sec: { student: 'Студент', money: 'Қаржы' },
     plan: 'Жоспар',
+    content: 'Контент-жоспар',
     debtors: 'Борышкерлер',
     reports: 'Есептер',
     ads: 'Жарнама',

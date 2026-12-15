@@ -56,6 +56,7 @@ const ru = {
   nav: {
     sec: { student: 'Студент', money: 'Финансы' },
     plan: 'План',
+    content: 'Контент-план',
     debtors: 'Должники',
     reports: 'Отчёты',
     ads: 'Реклама',

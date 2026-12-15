@@ -56,6 +56,7 @@ export const NAV: NavItem[] = [
   { key: 'books', path: '/books', route: '/books/:tab(transfers|report)?', icon: 'book', perm: 'books.view', group: 'main', section: 'money', page: () => import('@/pages/books/BooksPage.vue') },
   { key: 'ads', path: '/ads', icon: 'trend', perm: 'finance.view', group: 'main', section: 'money', page: () => import('@/pages/ads/AdsPage.vue') },
   { key: 'plan', path: '/plan', icon: 'trend', perm: 'crm.view', group: 'main', page: () => import('@/pages/plan/PlanPage.vue') },
+  { key: 'content', path: '/content-plan', icon: 'calendar-add', perm: 'content.view', group: 'main', page: () => import('@/pages/content/ContentPlanPage.vue') },
   { key: 'reports', path: '/reports', icon: 'kpi', perm: 'students.archive', group: 'main', page: () => import('@/pages/reports/ReportsPage.vue') },
   { key: 'news', path: '/news', icon: 'bell', group: 'main', page: () => import('@/pages/NewsPage.vue') },
   { key: 'about', path: '/about', icon: 'globe', group: 'main', page: () => import('@/pages/AboutPage.vue') },

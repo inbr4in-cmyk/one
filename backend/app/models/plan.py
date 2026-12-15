@@ -1,11 +1,11 @@
 """Sales plan by week and branch (owner's ТЗ, 08.12.2026): the director sets it, the programme counts the fact."""
 from datetime import date
 
-from sqlalchemy import Date, Integer, String, UniqueConstraint
+from sqlalchemy import Date, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, IdMixin, TimestampMixin
-from app.models._types import IntN, StrN, fk
+from app.models._types import DTN, IntN, StrN, TextN, fk
 
 METRICS = ("leads", "trial_booked", "trial_visited", "sales")
 
@@ -53,3 +53,32 @@ class PlanStudents(IdMixin, TimestampMixin, Base):
     branch_id: Mapped[int] = fk("branches.id")
     week_start: Mapped[date] = mapped_column(Date)
     students: Mapped[int] = mapped_column(Integer)
+
+
+class ContentPlanItem(IdMixin, TimestampMixin, Base):
+    """One line of the SMM content plan (owner, 15.12.2026): the SMM loads the week from Excel, the fact is marked here."""
+    __tablename__ = "content_plan_items"
+
+    week_start: Mapped[date] = mapped_column(Date, index=True)  # Monday
+    day: Mapped[date] = mapped_column(Date)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    time_text: Mapped[StrN] = mapped_column(String(32), nullable=True)  # «17:40» or «весь день»
+    account: Mapped[StrN] = mapped_column(String(120), nullable=True)
+    format: Mapped[str] = mapped_column(String(64))
+    qty: Mapped[int] = mapped_column(Integer, default=1)
+    code: Mapped[str] = mapped_column(String(64))
+    topic: Mapped[str] = mapped_column(Text)
+    coauthor: Mapped[StrN] = mapped_column(String(255), nullable=True)
+    rubric: Mapped[StrN] = mapped_column(String(120), nullable=True)
+    lang: Mapped[StrN] = mapped_column(String(16), nullable=True)
+    code_word: Mapped[StrN] = mapped_column(String(120), nullable=True)
+    script: Mapped[TextN] = mapped_column(Text, nullable=True)
+    responsible: Mapped[StrN] = mapped_column(String(120), nullable=True)
+    # the fact: planned | ready | published | missed
+    status: Mapped[str] = mapped_column(String(16), default="planned")
+    done_qty: Mapped[IntN]
+    link: Mapped[StrN] = mapped_column(String(500), nullable=True)
+    note: Mapped[StrN] = mapped_column(String(500), nullable=True)
+    marked_by: Mapped[IntN]
+    marked_at: Mapped[DTN]
+    uploaded_by: Mapped[IntN]

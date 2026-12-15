@@ -39,6 +39,7 @@ CATALOG: dict[str, tuple[str, dict[str, str]]] = {
     "tests": ("Тесты", {"view": "Просмотр", "edit": "Конструктор", "review": "Ручная проверка"}),
     "training": ("База обучения", {"view": "Просмотр", "edit": "Материалы", "progress": "Прогресс сотрудников"}),
     "news": ("Новости и объявления", {"edit": "Создание и редактирование"}),
+    "content": ("Контент-план (SMM)", {"view": "Просмотр", "edit": "Загрузка плана и отметки"}),
     "complaints": ("Жалобы", {"view": "Просмотр", "answer": "Ответ"}),
     "audit": ("Журнал действий", {"view": "Просмотр"}),
     "security": ("Безопасность", {"view": "Сессии сотрудников", "manage": "Завершать сессии"}),
@@ -105,7 +106,7 @@ DEFAULT_ROLES: dict[str, dict] = {
             "payments.view,create,discount,refund finance.view,edit,export payroll.view,adjust,approve "
             "tasks.view,create books.view,sell,stock coins.view,award,writeoff shop.view,edit,issue "
             "chats.use,message_students,message_parents,message_staff,monitor tests.view,review "
-            "training.view,progress complaints.view,answer staff.view branches.view,create,edit,archive news.edit",
+            "training.view,progress complaints.view,answer staff.view branches.view,create,edit,archive news.edit content.view",
             BRANCH,
         ),
         "coin_limit": 1000,
@@ -138,7 +139,7 @@ DEFAULT_ROLES: dict[str, dict] = {
     "smm": {
         "name": "SMM",
         "perms": _p("inbox.view,reply crm.view,create chats.use,message_staff training.view", BRANCH) + _p("tasks.view", OWN)
-        + _p("news.edit", NETWORK),  # the school's news are written by one SMM for both branches (owner, 09.12.2026)
+        + _p("news.edit content.view,edit", NETWORK),  # the school's news are written by one SMM for both branches (owner, 09.12.2026)
     },
     # Portal roles: their data access is fixed in the portal endpoints (own child / own record only).
     "student": {"name": "Ученик", "system": True, "perms": _p("chats.use,message_staff", OWN)},
