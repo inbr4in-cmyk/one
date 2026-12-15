@@ -47,8 +47,11 @@ async def _access_token(creds: dict) -> str:
     return _token[0]
 
 
-async def send(token: str, title: str, body: str | None, link: str | None, kind: str) -> str:
-    """Returns "ok", "invalid" (drop the token) or "error" (retry later)."""
+async def send(token: str, title: str, body: str | None, link: str | None, kind: str, badge: int | None = None) -> str:
+    """Returns "ok", "invalid" (drop the token) or "error" (retry later).
+
+    badge: the red number on the app icon (unread notifications and chat messages), like in WhatsApp (owner, 15.12.2026).
+    """
     creds = _credentials()
     if creds is None:
         log.info("push (dev) -> %s…: %s", token[:12], title)
@@ -57,6 +60,10 @@ async def send(token: str, title: str, body: str | None, link: str | None, kind:
                        "data": {"link": link or "", "kind": kind},
                        "android": {"priority": "high", "notification": {"channel_id": "default"}},
                        "apns": {"payload": {"aps": {"sound": "default"}}}}}
+    if badge is not None:
+        msg["message"]["apns"]["payload"]["aps"]["badge"] = badge
+        msg["message"]["android"]["notification"]["notification_count"] = badge
+        msg["message"]["data"]["badge"] = str(badge)
     try:
         async with httpx.AsyncClient(timeout=10) as c:
             r = await c.post(f"https://fcm.googleapis.com/v1/projects/{creds['project_id']}/messages:send",
@@ -84,11 +91,17 @@ async def push_pending(db: AsyncSession) -> int:
     for t in await db.scalars(select(DeviceToken).where(DeviceToken.user_id.in_({n.user_id for n in rows}),
                                                         DeviceToken.session_id.in_(live))):  # logged-out phones get nothing
         tokens.setdefault(t.user_id, []).append(t)
+    from app.modules.chats.router import unread_counts
+
+    badges: dict[int, int] = {}
+    for uid in tokens:
+        notes, chats = await unread_counts(db, uid)
+        badges[uid] = notes + chats
     sent = 0
     for n in rows:
         ok = True
         for t in list(tokens.get(n.user_id, [])):
-            res = await send(t.token, n.title, n.body, n.link, n.kind)
+            res = await send(t.token, n.title, n.body, n.link, n.kind, badges.get(n.user_id))
             if res == "invalid":
                 tokens[n.user_id].remove(t)
                 await db.delete(t)

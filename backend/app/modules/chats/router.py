@@ -84,6 +84,17 @@ def _not_from(blocked: set[int]):
     return ChatMessage.sender_id.not_in(blocked) if blocked else ChatMessage.id.is_not(None)
 
 
+async def unread_counts(db: DB, user_id: int) -> tuple[int, int]:
+    """(unread notifications, unread chat messages): the tab badges, and the number on the app icon in pushes."""
+    notes = await db.scalar(select(func.count()).select_from(Notification).where(
+        Notification.user_id == user_id, Notification.read_at.is_(None)))
+    chats = await db.scalar(select(func.count()).select_from(ChatMessage).join(
+        ChatMember, (ChatMember.chat_id == ChatMessage.chat_id) & (ChatMember.user_id == user_id) & ChatMember.left_on.is_(None))
+        .where(ChatMessage.id > func.coalesce(ChatMember.last_read_id, 0), ChatMessage.sender_id != user_id,
+               ChatMessage.hidden_at.is_(None), _not_from(await _blocked_by(db, user_id))))
+    return notes or 0, chats or 0
+
+
 async def _can_monitor(actor: Actor, chat: Chat) -> bool:
     if not actor.can("chats", "monitor"):
         return False
@@ -509,16 +520,10 @@ async def read_all(db: DB, actor: CurrentActor) -> None:
 async def counters(db: DB, actor: CurrentActor) -> dict:
     """Badge numbers for the sidebar."""
     ensure_staff_mfa(actor)  # QA H-5: nothing but 2FA setup before the second factor
-    out = {"notifications": await db.scalar(select(func.count()).select_from(Notification).where(
-        Notification.user_id == actor.id, Notification.read_at.is_(None)))}
+    notes, chats = await unread_counts(db, actor.id)
+    out = {"notifications": notes}
     if actor.can("chats", "use"):
-        total = 0
-        blocked = await _blocked_by(db, actor.id)
-        for m in await db.scalars(select(ChatMember).where(ChatMember.user_id == actor.id, ChatMember.left_on.is_(None))):
-            total += await db.scalar(select(func.count()).select_from(ChatMessage).where(
-                ChatMessage.chat_id == m.chat_id, ChatMessage.id > (m.last_read_id or 0), ChatMessage.sender_id != actor.id,
-                ChatMessage.hidden_at.is_(None), _not_from(blocked)))
-        out["chats"] = total
+        out["chats"] = chats
     if actor.can("inbox", "view"):
         from app.models import Conversation
         from app.modules.inbox.router import conv_filter

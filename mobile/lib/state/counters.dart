@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../api/oe_api.dart';
+import '../push/app_badge.dart';
 import 'realtime.dart';
 import 'session.dart';
 
@@ -35,6 +36,7 @@ class Counters extends ChangeNotifier {
     _timer?.cancel();
     chats = notifications = homework = 0;
     notifyListeners();
+    AppBadge.set(0); // signed out: nothing on the icon
   }
 
   void _debounced() {
@@ -54,12 +56,14 @@ class Counters extends ChangeNotifier {
         homework = (await api.homework(ch.id)).where((h) => h.status == 'assigned' && !h.overdue(now)).length;
       }
       notifyListeners();
+      AppBadge.set(chats + notifications);
     } catch (_) {}
   }
 
   void setNotificationsRead() {
     notifications = 0;
     notifyListeners();
+    AppBadge.set(chats);
   }
 
   @override
