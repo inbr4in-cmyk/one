@@ -18,6 +18,7 @@ import LeaveDecisionModal from '@/components/students/LeaveDecisionModal.vue'
 import AttendanceCard from '@/components/students/AttendanceCard.vue'
 import OldTestModal from '@/components/students/OldTestModal.vue'
 import StudentCoinsTab from '@/components/store/StudentCoinsTab.vue'
+import StudentFeedbackTab from '@/components/methodist/StudentFeedbackTab.vue'
 import StudentLeadTab from '@/components/crm/StudentLeadTab.vue'
 import StudentBooksTab from '@/components/store/StudentBooksTab.vue'
 import { studentsApi, type Attempt, type AttendanceMark, type Guardian, type HistoryItem, type LedgerEntry, type Student } from '@/api/students'
@@ -34,7 +35,7 @@ import type { Locale } from '@/i18n'
 import LearningMap from '@/components/school/LearningMap.vue'
 import { schoolApi, type LearningMapData } from '@/api/school'
 
-type Tab = 'overview' | 'map' | 'history' | 'ledger' | 'payments' | 'tests' | 'coins' | 'books' | 'lead'
+type Tab = 'overview' | 'map' | 'history' | 'ledger' | 'payments' | 'tests' | 'coins' | 'books' | 'lead' | 'feedback'
 
 const { t, locale } = useI18n()
 const srcLabel = useSourceLabel()
@@ -117,6 +118,7 @@ const tabs = computed(() => {
   if (auth.can('coins.view')) items.push({ value: 'coins', label: t('students.tab.coins') })
   if (full) items.push({ value: 'books', label: t('students.tab.books') })
   if (full && auth.can('crm.view')) items.push({ value: 'lead', label: t('nv.sl.tab') })
+  if (auth.isStaff) items.push({ value: 'feedback', label: t('nv.md.fb.tab') })
   return items
 })
 
@@ -432,6 +434,7 @@ const canRefund = (p: Payment) => auth.can('payments.refund') && p.refunded < p.
 
       <StudentCoinsTab v-else-if="tab === 'coins'" key="c" :student="s" />
       <StudentLeadTab v-else-if="tab === 'lead'" key="ld" :student-id="s.id" />
+      <StudentFeedbackTab v-else-if="tab === 'feedback'" key="fb" :student-id="s.id" />
       <UiCard v-else-if="tab === 'map'" key="m" style="max-width: 720px">
         <UiSkeleton v-if="!mapLoaded" :lines="6" />
         <UiEmptyState v-else-if="!map || !map.levels.length" icon="trend" :title="t('nv.sch.map.empty')" />

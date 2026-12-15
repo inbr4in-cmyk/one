@@ -57,6 +57,7 @@ const ru = {
     sec: { student: 'Студент', money: 'Финансы' },
     plan: 'План',
     content: 'Контент-план',
+    methodist: 'Методист',
     debtors: 'Должники',
     reports: 'Отчёты',
     ads: 'Реклама',

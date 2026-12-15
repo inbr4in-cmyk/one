@@ -411,6 +411,11 @@ async def minutely(db: AsyncSession) -> dict:
         from app.services.chats import sync_staff_chat
         out["staff_chat"] = await sync_staff_chat(db)
         await db.commit()
+    from app.modules import methodist as _md
+    out["teacher_reminders"] = await _md.teacher_reminders(db)
+    if local(now()).hour >= 9 and await once(f"methodist-morning:{local(now()).date()}", 2 * DAY):
+        out["methodist_morning"] = await _md.morning(db)
+    await db.commit()
     if await once("debt-control", 1800):  # twice an hour is enough
         from app.modules.work import debt
         out["debt"] = await debt.control(db)

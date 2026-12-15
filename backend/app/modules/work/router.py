@@ -279,6 +279,11 @@ async def update_task(task_id: int, body: TaskPatch, db: DB, actor: Actor = requ
                 from app.modules.work.trial_level import closed
 
                 await closed(db, t, actor.id, result)
+        # the methodist's dashboard shows «Возвращена на доработку» (ТЗ 15.12.2026)
+        if t.status == TaskStatus.REVIEW and body.status == TaskStatus.IN_PROGRESS and is_creator:
+            t.extra = {**(t.extra or {}), "returned": True}
+        elif body.status in (TaskStatus.REVIEW, TaskStatus.DONE) and (t.extra or {}).get("returned"):
+            t.extra = {k: v for k, v in t.extra.items() if k != "returned"}
         t.status = body.status
         t.done_at = now() if body.status == TaskStatus.DONE else None
         if body.status in (TaskStatus.REVIEW, TaskStatus.DONE) and t.creator_id != actor.id and not t.auto_kind:

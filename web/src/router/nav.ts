@@ -29,6 +29,7 @@ export const SECTIONS: Record<'student' | 'money', { icon: string }> = {
 
 export const NAV: NavItem[] = [
   { key: 'dashboard', path: '/dashboard', icon: 'dash', perm: 'dashboard.view', group: 'main', page: () => import('@/pages/dashboard/DashboardGate.vue') },
+  { key: 'methodist', path: '/methodist', icon: 'graduation', perm: 'methodist.view', group: 'main', page: () => import('@/pages/methodist/MethodistPage.vue') },
   { key: 'crm', path: '/crm', icon: 'crm', perm: 'crm.view', group: 'main', counter: 'crm', page: () => import('@/pages/crm/CrmPage.vue') },
   {
     key: 'inbox', path: '/inbox', route: '/inbox/:id(\\d+)?', icon: 'inbox', perm: 'inbox.view', group: 'main', counter: 'inbox',
