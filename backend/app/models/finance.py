@@ -36,6 +36,8 @@ class Payment(IdMixin, TimestampMixin, Base):
     refunded: Mapped[Money]
     # First paid course payment after a trial = "sale" (KPI for office manager).
     is_first: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Owner, 15.12.2026: paid by a student who had left or finished — a returned student, counted apart from new sales.
+    is_return: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     note: Mapped[StrN]
     # Idempotency-Key of the request that created it: a retried request returns this payment (QA C-1).
     idempotency_key: Mapped[str | None] = mapped_column(String(64), default=None)

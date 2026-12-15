@@ -243,6 +243,7 @@ const chart = computed(() => {
           <tr>
             <th rowspan="2">{{ t('nv.splan.week') }}</th><th v-if="many" rowspan="2">{{ t('nv.splan.branch') }}</th>
             <th v-for="k in PLAN_METRICS" :key="k" colspan="3" class="c grp">{{ t(`nv.splan.m.${k}`) }}</th>
+            <th rowspan="2" class="r grp">{{ t('nv.splan.returnedCol') }}</th>
             <th colspan="2" class="c grp">{{ t('nv.splan.studentsCol') }}</th>
           </tr>
           <tr>
@@ -264,6 +265,7 @@ const chart = computed(() => {
               <td class="r num"><b>{{ w.fact ? w.fact[k] : '—' }}</b></td>
               <td class="r num"><span v-if="w.percent && w.percent[k] !== null" class="pc" :class="tone(w.percent[k])">{{ w.percent[k] }}%</span><span v-else class="muted">—</span></td>
             </template>
+            <td class="r num grp"><b>{{ w.fact ? w.fact.returned ?? 0 : '—' }}</b></td>
             <td class="r num grp" :class="{ ed: canEdit }" @click="openEdit(w)">{{ w.students_target ?? '—' }}</td>
             <td class="r num"><b v-if="w.students !== null" :class="w.students_target !== null && w.students < w.students_target ? 'redc' : ''">{{ w.students }}</b><span v-else class="muted">—</span></td>
           </tr>
@@ -280,6 +282,7 @@ const chart = computed(() => {
           <tr>
             <th rowspan="2">{{ t('nv.splan.month') }}</th><th rowspan="2">{{ t('nv.splan.branch') }}</th>
             <th v-for="k in PLAN_METRICS" :key="k" colspan="3" class="c grp">{{ t(`nv.splan.m.${k}`) }}</th>
+            <th rowspan="2" class="r grp">{{ t('nv.splan.returnedCol') }}</th>
             <th colspan="2" class="c grp">{{ t('nv.splan.studentsCol') }}</th>
           </tr>
           <tr>
@@ -294,6 +297,7 @@ const chart = computed(() => {
               <td class="r num grp">{{ m.plan[k] }}</td><td class="r num"><b>{{ m.fact[k] }}</b></td>
               <td class="r num"><span v-if="m.percent[k] !== null" class="pc" :class="tone(m.percent[k])">{{ m.percent[k] }}%</span><span v-else class="muted">—</span></td>
             </template>
+            <td class="r num grp"><b>{{ m.fact.returned ?? 0 }}</b></td>
             <td class="r num grp">{{ m.students_target ?? '—' }}</td><td class="r num">{{ m.students ?? '—' }}</td>
           </tr>
           <tr class="tot">
@@ -302,6 +306,7 @@ const chart = computed(() => {
               <td class="r num grp"><b>{{ monthly.total.plan[k] }}</b></td><td class="r num"><b>{{ monthly.total.fact[k] }}</b></td>
               <td class="r num"><span v-if="monthly.total.percent[k] !== null" class="pc" :class="tone(monthly.total.percent[k])">{{ monthly.total.percent[k] }}%</span></td>
             </template>
+            <td class="r num grp"><b>{{ monthly.total.fact.returned ?? 0 }}</b></td>
             <td colspan="2" />
           </tr>
         </tbody>

@@ -14,7 +14,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useBranchStore } from '@/stores/branch'
 import { useRefsStore } from '@/stores/refs'
 import { useSourceLabel } from '@/composables/useSourceLabel'
-import { dmy, hm, todayIso, schoolNow } from '@/utils/dates'
+import { dmy, hm, money, todayIso, schoolNow } from '@/utils/dates'
 import { num, periodLabel } from '@/utils/period'
 import { formatPhone } from '@/utils/phone'
 import type { Locale } from '@/i18n'
@@ -44,7 +44,7 @@ const monthOptions = computed(() => Array.from({ length: 13 }, (_, i) => {
   const v = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
   return { value: v, label: periodLabel(v, loc.value) }
 }))
-type Tile = 'new' | 'contacted' | 'trial' | 'trial_done' | 'paid' | 'lost' | 'stale' | 'debtors' | 'students'
+type Tile = 'new' | 'contacted' | 'trial' | 'trial_done' | 'paid' | 'lost' | 'stale' | 'debtors' | 'students' | 'returned'
 const shown = ref<Tile | null>(null)
 const modal = ref(false)
 /** The person whose unmarked lessons or overdue tasks are open */
@@ -70,7 +70,7 @@ const convModal = ref(false)
 const convTab = ref<'qualified' | 'unqualified'>('qualified')
 const convRows = computed(() => rep.value?.conversion?.[convTab.value].items ?? [])
 const lostLabel = (x: { lost_kind?: string | null; lost_reason?: string | null }) => [x.lost_kind ? t(`crm.lostKind.${x.lost_kind}`) : '', x.lost_reason].filter(Boolean).join('. ')
-const leadKey = computed(() => (shown.value && shown.value !== 'debtors' && shown.value !== 'students' ? shown.value : null))
+const leadKey = computed(() => (shown.value && shown.value !== 'debtors' && shown.value !== 'students' && shown.value !== 'returned' ? shown.value : null))
 const leadRows = computed(() => (leadKey.value ? rep.value?.leads?.[leadKey.value]?.items ?? [] : []))
 
 const SRC: Record<string, { cls: string; icon: string }> = {
@@ -166,6 +166,7 @@ async function exportExcel() {
           <StatTile compact v-for="x in leadTiles" :key="x.key" :tone="x.tone" :icon="x.icon" :label="t(`nv.dd.${x.key}`)" :value="x.n" :hint="x.key === 'stale' ? t('nv.dd.now') : spanLabel" @open="show(x.key)" />
           <StatTile compact v-if="rep.conversion" tone="ok" icon="funnel" :label="t('nv.dd.conv')" :value="rep.conversion.percent" suffix="%" :hint="t('nv.dd.convOf', { paid: rep.conversion.paid, base: rep.conversion.base })" data-testid="dash-conv" @open="convModal = true" />
         </template>
+        <StatTile compact v-if="rep.returned" tone="ok" icon="history" :label="t('nv.dd.returned')" :value="rep.returned.count" :hint="rep.returned.count ? t('nv.dd.returnedSum', { s: money(rep.returned.sum, loc) }) : spanLabel" data-testid="dash-returned" @open="show('returned')" />
       </div>
       <AdsBlock v-if="auth.can('finance.view')" />
       <template v-if="rep.unmarked || rep.overdue">
@@ -222,6 +223,13 @@ async function exportExcel() {
         <RouterLink v-for="x in rep.debtors.items" :key="x.id" :to="`/students/${x.id}`" class="list-row">
           <div class="grow"><b>{{ x.full_name }}</b><span>{{ refs.branchName(x.branch_id) }}</span></div>
           <UiChip small :tone="x.lessons_left < 0 ? 'red' : 'warn'">{{ t('nv.dd.lessons', { n: x.lessons_left }) }}</UiChip>
+        </RouterLink>
+      </template>
+      <template v-else-if="shown === 'returned'">
+        <p v-if="!rep.returned?.items.length" class="muted m0">{{ t('nv.dd.none') }}</p>
+        <RouterLink v-for="x in rep.returned?.items ?? []" :key="x.id" :to="`/students/${x.id}`" class="list-row">
+          <div class="grow"><b>{{ x.full_name }}</b></div>
+          <UiChip small tone="ok">{{ money(x.amount, loc) }}</UiChip>
         </RouterLink>
       </template>
       <template v-else-if="shown === 'students'">

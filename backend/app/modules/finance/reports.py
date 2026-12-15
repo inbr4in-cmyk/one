@@ -42,7 +42,7 @@ async def _names(db, ids) -> dict[int, str]:
 
 MANAGER_COLS = [("new", "Новые лиды"), ("worked", "Отработано лидов"), ("actions", "Звонки и заметки"),
                 ("trial_booked", "Записал на пробный"), ("trial_done", "Пришли на пробный"), ("paid", "Оплатили"),
-                ("lost", "Отказы"), ("conversion", "Конверсия, %"),
+                ("returned", "Вернулись (старые ученики)"), ("lost", "Отказы"), ("conversion", "Конверсия, %"),
                 ("tasks_done", "Задач выполнено"), ("tasks_overdue", "Просрочено задач"), ("sales", "Продаж"),
                 ("sales_sum", "Сумма продаж, тг"), ("bonus", "Бонусы, тг")]
 
@@ -108,6 +108,11 @@ async def managers_data(db, actor: Actor, date_from, date_to, branch_id, manager
         # a cashier who only takes money is not a manager: counted for those who also work leads
         if uid in rows:
             row(uid)["sales"], row(uid)["sales_sum"] = n, int(total)
+    # Owner, 15.12.2026: a former student (left / finished) who came back and paid, to the one who sold it
+    for uid, n in await db.execute(
+            select(seller, func.count()).where(br(Payment.branch_id), Payment.category == "course", Payment.is_return.is_(True),
+                                               Payment.paid_at >= start, Payment.paid_at < end).group_by(seller)):
+        row(uid)["returned"] = n
     if rows:
         for uid, total in await db.execute(
                 select(Accrual.user_id, func.coalesce(func.sum(Accrual.amount), 0))

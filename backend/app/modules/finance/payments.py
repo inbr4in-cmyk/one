@@ -211,12 +211,13 @@ async def take_payment(body: PaymentIn, db: DB, response: Response, actor: Actor
     valid_to = (_add_months(paid_day, pkg.months) - timedelta(days=1)) if pkg else None
     prior = await db.scalar(select(func.count()).select_from(Payment).where(Payment.student_id == s.id, Payment.category == "course"))
     was_left = s.status == StudentStatus.LEFT
+    is_return = s.status in (StudentStatus.LEFT, StudentStatus.FINISHED)
     p = Payment(student_id=s.id, branch_id=s.branch_id, level_id=level.id if level else None, category="course", amount=q.to_pay,
                 discount=q.discount, promo_code=body.promo_code, lessons=q.lessons, lesson_price=q.lesson_price,
                 method=body.method, received_by=actor.id, paid_at=at_local(body.paid_on, time(12, 0)) if backdated else now(),
                 is_first=prior == 0, note=body.note or (f"Абонемент «{pkg.name}» до {valid_to:%d.%m.%Y}" if pkg else None),
                 idempotency_key=idempotency_key, package_id=pkg.id if pkg else None, valid_to=valid_to,
-                seller_id=body.seller_id)
+                seller_id=body.seller_id, is_return=is_return)
     try:
         async with db.begin_nested():
             db.add(p)
@@ -261,22 +262,28 @@ def _add_months(d: date, n: int) -> date:
 async def _sale_facts(db: DB, s: Student, p: Payment, actor: Actor, was_left: bool) -> None:
     """First payment of a lead → «Оплатил», office manager's sale bonus, trial teacher's retention bonus;
     a «Возврат» lead paying → return bonus for the sales person (ТЗ 9.2, 9.3, 10)."""
-    lead = await db.get(Lead, s.lead_id) if s.lead_id else None
-    if was_left:
-        # a student who left has a card in «Возврат»: that card goes to «Оплатил», not the lead of the first sale
+    d = local(p.paid_at).date()
+    if p.is_return:
+        # Owner, 15.12.2026: a former student who came back and paid is a sale of its own. His card in «Возврат» goes to
+        # «Оплатил»; the bonus goes to that card's manager, else to who sold (took) the payment. Tied to the payment,
+        # so a refund cancels it.
         from app.services import retention
 
-        lead = await retention.open_return_card(db, s.id) or lead
-    if lead is None:
-        return
-    d = local(p.paid_at).date()
-    paid_stage = await crm.stage_by_code(db, "return" if was_left else "main", "paid")
-    if paid_stage and lead.stage_id != paid_stage.id:
-        await crm.move(db, lead, paid_stage, actor.id, f"Оплата {p.amount} тг")
-    if was_left and lead.owner_id:
-        await accrue_once(db, user_id=lead.owner_id, kind="return", amount=await rate(db, "sales_return", d), ref=("lead", lead.id),
+        card = await retention.open_return_card(db, s.id) if was_left else None
+        if card is not None:
+            paid_stage = await crm.stage_by_code(db, "return", "paid")
+            if paid_stage and card.stage_id != paid_stage.id:
+                await crm.move(db, card, paid_stage, actor.id, f"Оплата {p.amount} тг")
+        who = (card.owner_id or card.assignee_id if card else None) or p.seller_id or actor.id
+        await accrue_once(db, user_id=who, kind="return", amount=await rate(db, "sales_return", d), ref=("payment", p.id),
                           on=d, branch_id=s.branch_id, description=f"Возврат ученика: {s.full_name}", created_by=actor.id)
         return
+    lead = await db.get(Lead, s.lead_id) if s.lead_id else None
+    if lead is None:
+        return
+    paid_stage = await crm.stage_by_code(db, "main", "paid")
+    if paid_stage and lead.stage_id != paid_stage.id:
+        await crm.move(db, lead, paid_stage, actor.id, f"Оплата {p.amount} тг")
     if not p.is_first:
         return
     # Owner, 08.12.2026: the bonus goes to the teacher who gave the trial lesson, whatever group the student then

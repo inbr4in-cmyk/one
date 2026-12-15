@@ -93,6 +93,8 @@ export interface DayReport {
   /** Leads created in the period: paid / (all − unqualified refusals) */
   conversion?: { percent: number; paid: number; base: number; unqualified: { count: number; items: DayLead[] }; qualified: { count: number; items: DayLead[] } }
   debtors: { count: number; items: { id: number; full_name: string; lessons_left: number; branch_id: number }[] }
+  /** Former students (left / finished) who came back and paid in the period: apart from new sales */
+  returned?: { count: number; sum: number; items: { id: number; full_name: string; amount: number }[] }
   /** Leads created in the period, by source */
   sources?: Record<string, number>
   /** Left / on pause in the period; waiting for a group is the picture as of now */

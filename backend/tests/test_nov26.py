@@ -598,7 +598,8 @@ async def test_return_cards_are_not_new_leads_anywhere(client, db, owner_h):
     a_after = (await client.get(f"/api/crm/analytics?{span}", headers=owner_h)).json()
     assert a_after["managers"] == a_before["managers"]
     r_after = (await client.get(f"/api/reports/managers?{span}", headers=owner_h)).json()
-    assert r_after["total"] == r_before["total"] and "returned" not in r_after["total"]
+    # owner 15.12.2026: «Вернулись» counts payments of former students only, an open return card adds nothing
+    assert r_after["total"] == r_before["total"] and r_after["total"]["returned"] == 0
 
 
 async def test_refusal_needs_a_reason_of_the_list_and_a_description(client, db, owner_h):

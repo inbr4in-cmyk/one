@@ -15,7 +15,7 @@ from app.core.audit import write_audit
 from app.core.deps import DB, Actor, require_staff
 from app.core.errors import bad_request, forbidden
 from app.core.schemas import In
-from app.models import Branch, Lead, LeadEvent, LeadStage, Student, User
+from app.models import Branch, Lead, LeadEvent, LeadStage, Payment, Student, User
 from app.models.learning import StudentStatus
 from app.models.plan import METRICS, PlanStudents, SalesPlan, SalesPlanNorm
 from app.services import crm as crm_svc
@@ -77,6 +77,13 @@ async def _facts(db: DB, branches: list[int], first: date, last: date) -> dict:
                                  .group_by(Lead.id, Lead.branch_id, func.date_trunc("week", func.timezone("Asia/Qyzylorda", LeadEvent.at))))).all()
         for _, b, at in rows:
             add(b, at, key)
+    # Owner, 15.12.2026: former students who came back and paid; a fact apart from «Продажи», no plan of its own
+    for b, at in (await db.execute(select(Payment.branch_id, Payment.paid_at).where(
+            Payment.branch_id.in_(branches), Payment.category == "course", Payment.is_return.is_(True),
+            Payment.paid_at >= s, Payment.paid_at < e))).all():
+        w = monday((at + timedelta(hours=5)).date())
+        row = out.setdefault((b, w), {k: 0 for k in METRICS})
+        row["returned"] = row.get("returned", 0) + 1
     return out
 
 
@@ -133,7 +140,7 @@ async def weeks(db: DB, branches: set[int] | None, date_from: date | None, date_
             plan = ({k: getattr(p, f) for k, f in FIELDS.items()} if p else
                     {k: getattr(norm, k) for k in METRICS} if norm else {k: 0 for k in METRICS})
             cur, past = w == monday(t), w < monday(t)
-            fact = facts.get((b.id, w), {k: 0 for k in METRICS}) if (cur or past) else None
+            fact = {"returned": 0, **facts.get((b.id, w), {k: 0 for k in METRICS})} if (cur or past) else None
             # «plan for today» of the running week: the week's plan × the working days gone / 6 (Sunday is a day off)
             gone = min(t.weekday() + 1, 6) if cur else None
             rows.append({
@@ -168,14 +175,15 @@ async def get_monthly(db: DB, actor: Actor = require_staff(), branch_id: int | N
     for r in data["weeks"]:
         m = acc.setdefault((r["week_start"][:7], r["branch_id"]), {
             "month": r["week_start"][:7], "branch_id": r["branch_id"], "branch": r["branch"],
-            "plan": {k: 0 for k in METRICS}, "fact": {k: 0 for k in METRICS}, "students_target": None, "students": None})
+            "plan": {k: 0 for k in METRICS}, "fact": {k: 0 for k in (*METRICS, "returned")}, "students_target": None, "students": None})
         for k in METRICS:
             m["plan"][k] += r["plan"][k]
+        for k in (*METRICS, "returned"):
             m["fact"][k] += (r["fact"] or {}).get(k, 0)
         m["students_target"] = r["students_target"] if r["students_target"] is not None else m["students_target"]
         m["students"] = r["students"] if r["students"] is not None else m["students"]
     months = list(acc.values())
-    total = {"plan": {k: sum(m["plan"][k] for m in months) for k in METRICS}, "fact": {k: sum(m["fact"][k] for m in months) for k in METRICS}}
+    total = {"plan": {k: sum(m["plan"][k] for m in months) for k in METRICS}, "fact": {k: sum(m["fact"][k] for m in months) for k in (*METRICS, "returned")}}
     for m in [*months, total]:
         m["percent"] = {k: _pct(m["fact"][k], m["plan"][k]) for k in METRICS}
     return {"date_from": data["date_from"], "date_to": data["date_to"], "months": months, "total": total, "branches": data["branches"]}

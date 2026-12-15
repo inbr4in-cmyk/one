@@ -3,15 +3,17 @@ import { http, qs } from './http'
 export const PLAN_METRICS = ['leads', 'trial_booked', 'trial_visited', 'sales'] as const
 export type PlanMetric = (typeof PLAN_METRICS)[number]
 export type Nums = Record<PlanMetric, number>
+/** fact also has «returned»: former students who came back and paid (no plan of its own) */
+export type Facts = Nums & { returned?: number }
 export interface PlanWeek {
   branch_id: number; branch: string; week_start: string; week_end: string; current: boolean
   source: 'norm' | 'manual' | 'import' | null; comment: string | null
-  plan: Nums; fact: Nums | null; percent: Record<PlanMetric, number | null> | null; plan_today: Nums | null
+  plan: Nums; fact: Facts | null; percent: Record<PlanMetric, number | null> | null; plan_today: Nums | null
   students_target: number | null; students: number | null; sales_manager: string | null; office_manager: string | null
 }
 export interface PlanWeeks { date_from: string; date_to: string; today: string; weeks: PlanWeek[]; branches: { id: number; name: string }[]; can_edit: boolean }
 export interface PlanMonth {
-  month?: string; branch_id?: number; branch?: string; plan: Nums; fact: Nums; percent: Record<PlanMetric, number | null>
+  month?: string; branch_id?: number; branch?: string; plan: Nums; fact: Facts; percent: Record<PlanMetric, number | null>
   students_target?: number | null; students?: number | null
 }
 export interface PlanMonthly { months: PlanMonth[]; total: PlanMonth }

@@ -544,6 +544,15 @@ async def dashboard_day(db: DB, actor: Actor = require("dashboard", "view"), bra
     def br(col):
         return col.in_(branches) if branches is not None else True
 
+    # Owner, 15.12.2026: former students (left / finished) who came back and paid in the period, apart from new sales
+    back = (await db.execute(select(Payment.student_id, Student.full_name, func.sum(Payment.amount - Payment.refunded))
+                             .join(Student, Student.id == Payment.student_id)
+                             .where(br(Payment.branch_id), Payment.category == "course", Payment.is_return.is_(True),
+                                    Payment.paid_at >= start, Payment.paid_at < end)
+                             .group_by(Payment.student_id, Student.full_name).order_by(Student.full_name))).all()
+    out["returned"] = {"count": len(back), "sum": int(sum(x[2] or 0 for x in back)),
+                       "items": [{"id": i, "full_name": n, "amount": int(a or 0)} for i, n, a in back]}
+
     gone = select(func.count()).select_from(Student).where(br(Student.branch_id), Student.archived_at.is_(None))
     out["gone"] = {k: await db.scalar(gone.where(*_gone_filter(k, start, end))) for k in ("left", "frozen", "waiting")}
 
