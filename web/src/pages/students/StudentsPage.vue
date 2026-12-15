@@ -14,7 +14,7 @@ import { ApiError } from '@/api/http'
 import { useToastStore } from '@/stores/toast'
 import { useBranchStore } from '@/stores/branch'
 import { useRefsStore } from '@/stores/refs'
-import { dmy, money, todayIso } from '@/utils/dates'
+import { dmy, money } from '@/utils/dates'
 import type { Locale } from '@/i18n'
 
 const LIMIT = 25
@@ -25,10 +25,10 @@ const router = useRouter()
 const auth = useAuthStore()
 const branch = useBranchStore()
 const refs = useRefsStore()
-const f = kept('students.f', () => ({ q: '', status: 'active', level_id: 0, group_id: 0, debt: false, bday: '' as '' | 'today' | 'week' | 'month', offset: 0 }))
+const f = kept('students.f', () => ({ q: '', status: 'active', level_id: 0, group_id: 0, debt: false, offset: 0 }))
 // A link from the dashboard (?status=left / frozen) opens the list with that filter.
 const route = useRoute()
-if (typeof route.query.status === 'string') Object.assign(f, { q: '', status: route.query.status, level_id: 0, group_id: 0, debt: false, bday: '', offset: 0 })
+if (typeof route.query.status === 'string') Object.assign(f, { q: '', status: route.query.status, level_id: 0, group_id: 0, debt: false, offset: 0 })
 const rows = ref<StudentListItem[]>([])
 const total = ref(0)
 const loading = ref(true)
@@ -43,7 +43,6 @@ const columns = computed<TableColumn[]>(() => [
   { key: 'full_name', label: t('students.col.name') },
   { key: 'group_names', label: t('students.col.groups') },
   { key: 'level_id', label: t('students.col.level') },
-  { key: 'birth_date', label: t('nv.bday.col') },
   ...(limited.value ? [] : [{ key: 'lessons_left', label: t('students.col.left'), align: 'right' as const },
     { key: 'money_balance', label: t('students.col.money'), align: 'right' as const }]),
   { key: 'last_visit_at', label: t('students.col.visit') },
@@ -55,14 +54,6 @@ const columns = computed<TableColumn[]>(() => [
 const ARCHIVE = 'archived'
 const statusOptions = computed(() => [{ value: '', label: t('students.allStatuses') }, ...STUDENT_STATUSES.map((s) => ({ value: s, label: t(`students.status.${s}`) })),
   { value: ARCHIVE, label: t('nv.archive.tab') }])
-const bdayOptions = computed(() => [{ value: '', label: t('nv.bday.any') }, { value: 'today', label: t('nv.bday.today') },
-  { value: 'week', label: t('nv.bday.week') }, { value: 'month', label: t('nv.bday.month') }])
-/** «12.03 · 9 лет»; today's birthday gets a cake */
-function isBday(iso: string | null | undefined) {
-  if (!iso) return false
-  const now = todayIso()
-  return iso.slice(5) === now.slice(5)
-}
 const levelOptions = computed(() => [{ value: 0, label: t('students.allLevels') }, ...refs.levels.map((l) => ({ value: l.id, label: l.name }))])
 const groupOptions = computed(() => [{ value: 0, label: t('students.allGroups') }, ...groups.value.map((g) => ({ value: g.id, label: g.name }))])
 
@@ -101,7 +92,6 @@ const picked = () => ({
   level_id: f.level_id || null,
   group_id: f.group_id || null,
   debt: f.debt,
-  birthday: f.bday || undefined,
 })
 const exporting = ref(false)
 async function exportList() {
@@ -139,7 +129,7 @@ watch(() => f.q, () => {
   clearTimeout(timer)
   timer = setTimeout(() => (f.offset === 0 ? load() : (f.offset = 0)), 300)
 })
-watch(() => [f.status, f.level_id, f.group_id, f.debt, f.bday, branch.filterId], () => (f.offset === 0 ? load() : (f.offset = 0)))
+watch(() => [f.status, f.level_id, f.group_id, f.debt, branch.filterId], () => (f.offset === 0 ? load() : (f.offset = 0)))
 watch(() => f.offset, load)
 
 onMounted(async () => {
@@ -148,9 +138,9 @@ onMounted(async () => {
 })
 
 const open = (row: StudentListItem) => router.push({ name: 'student', params: { id: row.id } })
-const hasFilters = computed(() => !!(f.q || f.level_id || f.group_id || f.debt || f.bday || f.status !== 'active'))
+const hasFilters = computed(() => !!(f.q || f.level_id || f.group_id || f.debt || f.status !== 'active'))
 function resetFilters() {
-  Object.assign(f, { q: '', status: 'active', level_id: 0, group_id: 0, debt: false, bday: '', offset: 0 })
+  Object.assign(f, { q: '', status: 'active', level_id: 0, group_id: 0, debt: false, offset: 0 })
 }
 </script>
 
@@ -168,7 +158,6 @@ function resetFilters() {
     <UiSelect v-model="f.status" :options="statusOptions" :label="t('students.col.status')" />
     <UiSelect v-model="f.level_id" :options="levelOptions" :label="t('students.col.level')" />
     <UiSelect v-if="groups.length" v-model="f.group_id" :options="groupOptions" :label="t('students.col.groups')" />
-    <UiSelect v-model="f.bday" :options="bdayOptions" :label="t('nv.bday.col')" data-testid="students-bday" />
     <button v-if="!limited" type="button" class="tgl" :aria-pressed="f.debt" @click="f.debt = !f.debt">{{ t('students.debtOnly') }}</button>
     <UiButton v-if="hasFilters" size="sm" variant="ghost" icon="x" @click="resetFilters">{{ t('common.reset') }}</UiButton>
   </div>
@@ -195,10 +184,6 @@ function resetFilters() {
       <template #cell-last_visit_at="{ row }">
         <span class="num muted">{{ row.last_visit_at ? dmy(row.last_visit_at, loc) : '—' }}</span>
       </template>
-      <template #cell-birth_date="{ row }">
-        <span v-if="row.birth_date" class="num nw" :class="{ bday: isBday(row.birth_date) }">{{ isBday(row.birth_date) ? '🎂 ' : '' }}{{ dmy(row.birth_date, loc) }}</span>
-        <span v-else class="muted">—</span>
-      </template>
       <template #cell-months="{ row }"><span class="num">{{ row.months ?? '—' }}</span></template>
       <template #cell-status="{ row }">
         <StatusChip :status="row.status" small />
@@ -219,8 +204,3 @@ function resetFilters() {
   <UiPrompt :open="!!del" :title="t('students.archive')" :text="t('students.archiveText', { name: del?.full_name ?? '' })" :confirm-label="t('students.archive')"
     danger :busy="delBusy" @update:open="(v) => !v && (del = null)" @confirm="doDelete" />
 </template>
-
-<style scoped>
-.bday { color: var(--red-ink); font-weight: 700 }
-.nw { white-space: nowrap }
-</style>
