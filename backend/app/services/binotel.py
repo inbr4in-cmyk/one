@@ -184,6 +184,9 @@ async def take(db: AsyncSession, row: dict) -> PhoneCall | None:
     text = (f"Входящий звонок: разговор {_mmss(call.billsec)}" + (f", принял(а) {person}" if person else "")
             if call.answered else "Пропущенный звонок")
     fresh = lead is None
+    if fresh and await crm_service.not_a_lead(db, call.phone):
+        await db.flush()  # an employee's number: the call is listed, no lead
+        return call
     if fresh:
         lead = await crm_service.create_lead(db, full_name=_sub(row, "customerData", "name") or f"Звонок {call.phone}", phone=call.phone,
                                              branch_id=None, source=LeadSource.CALL, owner_id=None)

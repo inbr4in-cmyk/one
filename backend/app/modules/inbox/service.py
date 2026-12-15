@@ -72,6 +72,10 @@ async def _link_lead(db: AsyncSession, contact: ExternalContact, branch_id: int)
     """Existing student/parent → no new lead. Open lead with the same phone → reuse. Otherwise create one."""
     if contact.lead_id or contact.student_id:
         return await db.get(Lead, contact.lead_id) if contact.lead_id else None
+    from app.modules.crm.service import not_a_lead
+
+    if await not_a_lead(db, contact.phone, contact.id):
+        return None
     client = await find_client_by_phone(db, contact.phone)
     if client:
         contact.student_id = client.id

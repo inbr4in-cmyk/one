@@ -6,7 +6,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { stageRenamed } from '@/utils/stages'
 import { useRoute, useRouter } from 'vue-router'
-import { UiAvatar, UiButton, UiIcon, UiInput, UiSelect, UiSkeleton, UiTabs } from '@/components/ui'
+import { UiAvatar, UiButton, UiIcon, UiInput, UiModal, UiSelect, UiSkeleton, UiTabs } from '@/components/ui'
 import LevelTag from '@/components/students/LevelTag.vue'
 import LeadCreateDrawer from '@/components/crm/LeadCreateDrawer.vue'
 import LeadDrawer from '@/components/crm/LeadDrawer.vue'
@@ -14,7 +14,7 @@ import LostReasonModal from '@/components/crm/LostReasonModal.vue'
 import CrmAnalytics from '@/components/crm/CrmAnalytics.vue'
 import CrmCalls from '@/components/crm/CrmCalls.vue'
 import CrmTasks from '@/components/crm/CrmTasks.vue'
-import { crmApi, leadTasksApi, type Board, type Lead, type LostKind, type Pipeline, type Stage, type TaskSummary } from '@/api/crm'
+import { crmApi, leadTasksApi, type Board, type Lead, type LostKind, type NotLeadRow, type Pipeline, type Stage, type TaskSummary } from '@/api/crm'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import { useBranchStore } from '@/stores/branch'
@@ -60,7 +60,7 @@ const tabs = computed(() => [
   ...pipelines.value.map((p) => ({
     value: p.code,
     label: p.code === 'main' ? t('crm.tabSales') : p.code === 'return' ? t('crm.tabReturn') : p.name,
-    count: p.code === tab.value ? board.value?.columns.reduce((a, c) => a + (c.stage.is_won || c.stage.is_lost || c.stage.code === 'old' ? 0 : c.total), 0) : undefined,
+    count: p.code === tab.value ? board.value?.columns.reduce((a, c) => a + (c.stage.is_won || c.stage.is_lost || c.stage.code === 'old' || c.stage.code === 'archive' ? 0 : c.total), 0) : undefined,
   })),
   { value: 'tasks', label: t('nv.lt.title') },
   { value: 'calls', label: t('nv.calls.title') },
@@ -140,6 +140,7 @@ function onDragEnd() {
 }
 /** Owner's rule: «Записан на пробный», «Пришёл на пробный», «Оплатил» and «Отказ» are set only inside the lead card. */
 function canDrop(s: Stage) {
+  if (s.code === 'archive') return auth.can('crm.edit')
   return !['trial_booked', 'trial_done', 'paid'].includes(s.code) && !s.is_won && !s.is_lost
 }
 function onDrop(s: Stage) {
@@ -147,7 +148,9 @@ function onDrop(s: Stage) {
   dropStage.value = dragId.value = null
   if (id === null) return
   const found = findLead(id)
-  if (!found || found.lead.stage_id === s.id) return
+  if (!found) return
+  if (s.code === 'archive' || found.lead.archived_at) return void toArchive(found.lead, s)
+  if (found.lead.stage_id === s.id) return
   if (!canDrop(s)) return toast.error(t('nv.cardOnly', { stage: s.name }))
   if (s.is_lost) {
     lostMove.value = { lead: found.lead, stage: s }
@@ -181,6 +184,38 @@ async function move(lead: Lead, s: Stage, reason: { kind: LostKind; note: string
     toast.error(e instanceof ApiError && e.detail ? e.detail : t('crm.moveFailed'))
   }
 }
+/** Into «Архив», or out of it onto a stage (owner, 15.12.2026) */
+async function toArchive(lead: Lead, s: Stage) {
+  if (s.code === 'archive' && lead.archived_at) return
+  if (s.code !== 'archive' && !canDrop(s)) return toast.error(t('nv.cardOnly', { stage: s.name }))
+  try {
+    if (s.code === 'archive') {
+      await crmApi.archive(lead.id)
+      toast.ok(t('crm.archived'))
+    } else {
+      await crmApi.restore(lead.id, s.id)
+      toast.ok(t('nv.crmx.restored'))
+    }
+  } catch (e) {
+    toast.error(e instanceof ApiError && e.detail ? e.detail : t('crm.moveFailed'))
+  }
+  void load()
+}
+const staffOpen = ref(false)
+const staffRows = ref<NotLeadRow[] | null>(null)
+async function openStaff() {
+  staffOpen.value = true
+  staffRows.value = await crmApi.notLeads().catch(() => [])
+}
+async function removeStaff(id: number) {
+  try {
+    await crmApi.deleteNotLead(id)
+    staffRows.value = (staffRows.value ?? []).filter((x) => x.id !== id)
+  } catch {
+    toast.error(t('errors.generic'))
+  }
+}
+
 async function confirmLost(kind: LostKind, note: string) {
   const m = lostMove.value
   if (!m) return
@@ -191,7 +226,7 @@ async function confirmLost(kind: LostKind, note: string) {
 function onChanged(l: Lead) {
   tasksView.value?.load()
   const found = findLead(l.id)
-  if (found && found.lead.stage_id === l.stage_id) found.col.leads[found.i] = l
+  if (found && found.lead.stage_id === l.stage_id && !found.lead.archived_at === !l.archived_at) found.col.leads[found.i] = l
   else load()
 }
 function onRemoved(id: number) {
@@ -257,11 +292,12 @@ function onCardKey(e: KeyboardEvent, l: Lead) {
           <div class="col-h">
             <span class="st" :style="{ background: tone(c.stage.color) }" /><b>{{ stageName(c.stage) }}</b><span class="c">{{ c.total }}</span><span class="sp" />
             <UiIcon v-if="!canDrop(c.stage)" name="lock" :size="14" class="muted" :title="t('crm.trialDoneAuto')" />
+            <button v-if="c.stage.code === 'archive' && auth.can('crm.edit')" type="button" class="linkbtn" data-testid="crm-staff-list" @click="openStaff">{{ t('nv.crmx.staffList') }}</button>
           </div>
           <p v-if="c.stage.hint" class="col-hint">{{ c.stage.hint }}</p>
           <TransitionGroup name="fade" tag="div" class="col-b">
             <article
-              v-for="l in visible(c.leads)" :key="l.id" class="lead" :class="{ hot: isWaiting(l), dragging: dragId === l.id, star: l.is_hot, unans: l.unanswered || isWaiting(l), free: l.free }"
+              v-for="l in visible(c.leads)" :key="l.id" class="lead" :class="{ arch: !!l.archived_at, hot: isWaiting(l), dragging: dragId === l.id, star: l.is_hot, unans: l.unanswered || isWaiting(l), free: l.free }"
               :draggable="auth.can('crm.edit')" tabindex="0" role="button" :aria-label="l.full_name"
               @dragstart="onDragStart($event, l)" @dragend="onDragEnd" @click="openId = l.id" @keydown="onCardKey($event, l)"
             >
@@ -300,6 +336,14 @@ function onCardKey(e: KeyboardEvent, l: Lead) {
 
   <LeadCreateDrawer v-model:open="creating" @created="(l) => { load(); openId = l.id }" />
   <LeadDrawer :lead-id="openId" :pipelines="pipelines" @close="openId = null" @changed="onChanged" @removed="onRemoved" />
+  <UiModal v-model:open="staffOpen" :title="t('nv.crmx.staffList')">
+    <p class="muted" style="margin: 0 0 8px">{{ t('nv.crmx.staffHint') }}</p>
+    <p v-if="staffRows && !staffRows.length" class="muted m0">{{ t('nv.crmx.staffEmpty') }}</p>
+    <div v-for="x in staffRows ?? []" :key="x.id" class="list-row">
+      <div class="grow"><b>{{ x.name ?? '—' }}</b><span>{{ [x.phone ? formatPhone(x.phone) : '', x.username ? `@${x.username}` : '', x.by].filter(Boolean).join(' · ') }}</span></div>
+      <UiButton size="sm" variant="ghost" danger @click="removeStaff(x.id)">{{ t('nv.crmx.staffRemove') }}</UiButton>
+    </div>
+  </UiModal>
   <LostReasonModal :open="lostMove !== null" :confirm-label="t('crm.markLost')" :busy="busy" @update:open="(v) => !v && (lostMove = null)" @confirm="confirmLost" />
 </template>
 
@@ -308,4 +352,6 @@ function onCardKey(e: KeyboardEvent, l: Lead) {
 .ltask span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .ltask b { font-weight: 600; white-space: nowrap }
 .ltask.bad { color: var(--red-ink); font-weight: 600 }
+.lead.arch { opacity: .75 }
+.linkbtn { background: none; border: 0; padding: 0; color: var(--navy, #1f3a8a); font-size: 12px; cursor: pointer }
 </style>

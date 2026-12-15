@@ -14,7 +14,7 @@ from app.core.schemas import In, ORM
 from app.core.security import mask_phone, normalize_phone
 from app.models import (
     Attendance, Attempt, Conversation, ExternalContact, Group, GroupMember, Lead, LeadEvent, LeadStage, LeadStageAccess, Lesson, Pipeline, Room,
-    Student, User, UserBranch,
+    Student, StudentGuardian, User, UserBranch,
 )
 from app.models.identity import Role, RolePermission, UserKind, UserRole
 from app.models.crm import LeadSource
@@ -132,6 +132,7 @@ class LeadCard(BaseModel):
     last_note_at: datetime | None = None
     task: dict | None = None  # the nearest open task on the lead; an open lead without one is shown as «Нет задачи»
     needs_task: bool = False
+    archived_at: datetime | None = None  # in the «Архив» column (owner, 15.12.2026)
 
 
 class EventOut(ORM):
@@ -335,13 +336,7 @@ async def archive_stage(stage_id: int, db: DB, actor: Actor = require("settings"
     await db.commit()
 
 
-@router.get("/board")
-async def board(db: DB, actor: Actor = require("crm", "view"), pipeline: str = "main", branch_id: int | None = None,
-                source: str | None = None, owner_id: int | None = None, q: str | None = None) -> dict:
-    p = await db.scalar(select(Pipeline).where(Pipeline.code == pipeline))
-    if p is None:
-        raise not_found("Воронка")
-    stmt = select(Lead).where(Lead.pipeline_id == p.id, Lead.archived_at.is_(None), lead_filter(actor))
+def _filtered(stmt, branch_id: int | None, source: str | None, owner_id: int | None, q: str | None):
     if branch_id:
         stmt = stmt.where((Lead.branch_id == branch_id) | Lead.branch_id.is_(None))
     if source:
@@ -350,6 +345,17 @@ async def board(db: DB, actor: Actor = require("crm", "view"), pipeline: str = "
         stmt = stmt.where(Lead.owner_id == owner_id)
     if q:
         stmt = stmt.where(icontains(Lead.full_name, q))
+    return stmt
+
+
+@router.get("/board")
+async def board(db: DB, actor: Actor = require("crm", "view"), pipeline: str = "main", branch_id: int | None = None,
+                source: str | None = None, owner_id: int | None = None, q: str | None = None) -> dict:
+    p = await db.scalar(select(Pipeline).where(Pipeline.code == pipeline))
+    if p is None:
+        raise not_found("Воронка")
+    stmt = _filtered(select(Lead).where(Lead.pipeline_id == p.id, Lead.archived_at.is_(None), lead_filter(actor)),
+                     branch_id, source, owner_id, q)
     # Closed columns only show the last 30 days.
     stages = list(await db.scalars(select(LeadStage).where(LeadStage.pipeline_id == p.id, LeadStage.archived_at.is_(None))
                                    .order_by(LeadStage.order)))
@@ -364,6 +370,16 @@ async def board(db: DB, actor: Actor = require("crm", "view"), pipeline: str = "
         leads = list(await db.scalars(s2.order_by(Lead.is_hot.desc(), Lead.stage_changed_at.desc()).limit(100)))
         cols.append({"stage": StageOut.model_validate(st).model_dump(), "total": total,
                      "leads": [c.model_dump() for c in await _cards(db, actor, leads)]})
+    # Owner, 15.12.2026: the last column «Архив» — leads taken out of work, newest first; a card can be brought back.
+    arch = _filtered(select(Lead).where(Lead.pipeline_id == p.id, Lead.archived_at.is_not(None), lead_filter(actor)),
+                     branch_id, source, owner_id, q)
+    total = await db.scalar(select(func.count()).select_from(arch.subquery()))
+    leads = list(await db.scalars(arch.order_by(Lead.archived_at.desc()).limit(100)))
+    cards = await _cards(db, actor, leads)
+    for c in cards:
+        c.waiting_min, c.unanswered, c.stale, c.free, c.needs_task = None, False, False, False, False
+    cols.append({"stage": {"id": 0, "code": "archive", "name": "Архив", "color": "#8A94A6", "order": 9999, "is_won": False,
+                           "is_lost": False, "system": True}, "total": total, "leads": [c.model_dump() for c in cards]})
     return {"pipeline": {"id": p.id, "code": p.code, "name": p.name}, "columns": cols}
 
 
@@ -787,7 +803,10 @@ async def link_student(lead_id: int, body: LinkStudentIn, db: DB, actor: Actor =
     lead = await get_lead_scoped(db, actor, lead_id, "edit")
     if lead.student_id:
         raise conflict("По этому лиду уже создана карточка ученика")
-    s = await get_student_scoped(db, actor, body.student_id)
+    if lead.archived_at is not None:
+        raise conflict("Лид в архиве")
+    # Owner, 15.12.2026: the sales department may do it too — they see students of their branches here only by name
+    s = await get_student_scoped(db, actor, body.student_id, *(("students", "view") if actor.can("students", "view") else ("crm", "edit")))
     await merge_into_student(db, lead, s, actor.id)
     await write_audit(db, actor_id=actor.id, action="lead.link_student", entity="lead", entity_id=lead.id,
                       branch_id=lead.branch_id, ip=actor.ip, after={"student_id": s.id})
@@ -795,12 +814,122 @@ async def link_student(lead_id: int, body: LinkStudentIn, db: DB, actor: Actor =
     return {"student_id": s.id}
 
 
+@router.get("/student-search")
+async def student_search(db: DB, actor: Actor = require("crm", "edit"), q: str = Query(min_length=2, max_length=60)) -> list[dict]:
+    """«Существующий ученик» for those who have CRM but not the students section (owner, 15.12.2026): students of
+    the actor's branches by name or by the full phone. Name, branch and status only: no contacts, no money."""
+    from app.modules.students.scope import student_filter
+
+    cond = icontains(Student.full_name, q)
+    phone = normalize_phone(q) if sum(ch.isdigit() for ch in q) >= 10 else None
+    if phone:
+        cond = cond | (Student.phone == phone) | Student.id.in_(
+            select(StudentGuardian.student_id).join(User, User.id == StudentGuardian.user_id).where(User.phone == phone))
+    rows = await db.scalars(select(Student).where(cond, Student.archived_at.is_(None), student_filter(actor, "crm", "edit"))
+                            .order_by(Student.full_name).limit(10))
+    return [{"id": s.id, "full_name": s.full_name, "branch_id": s.branch_id, "status": s.status, "level_id": s.level_id} for s in rows]
+
+
 @router.post("/leads/{lead_id}/archive", status_code=204)
-async def archive_lead(lead_id: int, db: DB, actor: Actor = require("crm", "archive")) -> None:
-    lead = await get_lead_scoped(db, actor, lead_id, "archive")
+async def archive_lead(lead_id: int, db: DB, actor: Actor = require("crm", "edit")) -> None:
+    """To the «Архив» column (owner, 15.12.2026: the sales department too, it can be brought back). Nothing is deleted."""
+    lead = await get_lead_scoped(db, actor, lead_id, "edit")
+    if lead.archived_at is not None:
+        return
     lead.archived_at = now()
     db.add(LeadEvent(lead_id=lead.id, at=now(), kind="note", text="Лид отправлен в архив", actor_id=actor.id, meta={}))
     await write_audit(db, actor_id=actor.id, action="lead.archive", entity="lead", entity_id=lead.id, branch_id=lead.branch_id, ip=actor.ip)
+    await db.commit()
+
+
+class RestoreIn(In):
+    stage_id: int | None = None
+
+
+@router.post("/leads/{lead_id}/restore", response_model=LeadCard)
+async def restore_lead(lead_id: int, db: DB, body: RestoreIn | None = None, actor: Actor = require("crm", "edit")) -> LeadCard:
+    """Back from «Архив» to work, on its stage or on the one it was dropped on. A lead merged into a student's card,
+    or with an open lead of the same phone, stays in the archive."""
+    lead = await get_lead_scoped(db, actor, lead_id, "edit")
+    if lead.archived_at is None:
+        raise conflict("Лид не в архиве")
+    if lead.student_id or await db.scalar(select(LeadEvent.id).where(LeadEvent.lead_id == lead.id, LeadEvent.meta.has_key("student_id"),
+                                                                       LeadEvent.kind == "note").limit(1)):
+        raise conflict("Лид объединён с карточкой ученика")
+    if lead.phone and (dup := await find_by_phone(db, lead.phone)) and dup.id != lead.id:
+        raise conflict(f"С этим телефоном уже есть лид в работе: #{dup.id} {dup.full_name}")
+    lead.archived_at = None
+    db.add(LeadEvent(lead_id=lead.id, at=now(), kind="note", text="Лид возвращён из архива", actor_id=actor.id, meta={}))
+    if body and body.stage_id and body.stage_id != lead.stage_id:
+        st = await db.get(LeadStage, body.stage_id)
+        if st is None or st.pipeline_id != lead.pipeline_id or st.archived_at is not None:
+            raise bad_request("Этап не из этой воронки")
+        if st.is_won or st.is_lost or st.code in ("trial_booked", "trial_done", "paid"):
+            raise bad_request(f"Этап «{st.name}» ставится только в карточке лида")
+        await crm_svc.move(db, lead, st, actor.id)
+    await write_audit(db, actor_id=actor.id, action="lead.restore", entity="lead", entity_id=lead.id, branch_id=lead.branch_id, ip=actor.ip)
+    await db.commit()
+    return (await _cards(db, actor, [lead]))[0]
+
+
+class StaffIn(In):
+    user_id: int | None = None
+
+
+@router.post("/leads/{lead_id}/staff", status_code=204)
+async def lead_is_staff(lead_id: int, body: StaffIn, db: DB, actor: Actor = require("crm", "edit")) -> None:
+    """«Это сотрудник» (owner, 15.12.2026): an employee wrote or called. The lead goes to the archive, its number and
+    chats are remembered: they never make a lead again. The chats stay in «Входящие»."""
+    from app.models import ExternalContact, NotLead
+
+    lead = await get_lead_scoped(db, actor, lead_id, "edit")
+    if lead.student_id:
+        raise conflict("По этому лиду уже создана карточка ученика")
+    who = None
+    if body.user_id:
+        who = await db.get(User, body.user_id)
+        if who is None or who.kind != UserKind.STAFF:
+            raise bad_request("Выберите сотрудника")
+    contacts = list(await db.scalars(select(ExternalContact).where(ExternalContact.lead_id == lead.id)))
+    for c in contacts:
+        c.lead_id = None
+        db.add(NotLead(contact_id=c.id, phone=c.phone, user_id=who.id if who else None, name=(who.full_name if who else lead.full_name)[:255],
+                       created_by=actor.id))
+    if lead.phone and not any(c.phone == lead.phone for c in contacts):
+        db.add(NotLead(phone=lead.phone, user_id=who.id if who else None, name=(who.full_name if who else lead.full_name)[:255],
+                       created_by=actor.id))
+    t = now()
+    if lead.archived_at is None:
+        lead.archived_at = t
+    db.add(LeadEvent(lead_id=lead.id, at=t, kind="note", actor_id=actor.id, meta={"staff": who.id if who else True},
+                     text="Это сотрудник" + (f": {who.full_name}" if who else "") + ". Лид в архиве, с этого номера лиды больше не создаются"))
+    await write_audit(db, actor_id=actor.id, action="lead.staff", entity="lead", entity_id=lead.id, branch_id=lead.branch_id, ip=actor.ip,
+                      after={"user_id": who.id if who else None, "contacts": len(contacts)})
+    await db.commit()
+
+
+@router.get("/not-leads")
+async def not_leads(db: DB, actor: Actor = require("crm", "edit")) -> list[dict]:
+    """Numbers and chats marked «Это сотрудник»: they make no leads. Removing a row lets them make leads again."""
+    from app.models import ExternalContact, NotLead
+
+    rows = (await db.execute(select(NotLead, ExternalContact.channel, ExternalContact.username, User.full_name)
+                             .outerjoin(ExternalContact, ExternalContact.id == NotLead.contact_id)
+                             .outerjoin(User, User.id == NotLead.created_by).order_by(NotLead.id.desc()).limit(500))).all()
+    return [{"id": n.id, "name": n.name, "phone": n.phone, "channel": ch, "username": un, "by": by,
+             "created_at": n.created_at} for n, ch, un, by in rows]
+
+
+@router.delete("/not-leads/{row_id}", status_code=204)
+async def delete_not_lead(row_id: int, db: DB, actor: Actor = require("crm", "edit")) -> None:
+    from app.models import NotLead
+
+    n = await db.get(NotLead, row_id)
+    if n is None:
+        raise not_found("Номер")
+    await write_audit(db, actor_id=actor.id, action="lead.staff_remove", entity="crm_not_lead", entity_id=n.id, ip=actor.ip,
+                      before={"phone": n.phone, "contact_id": n.contact_id, "name": n.name})
+    await db.delete(n)
     await db.commit()
 
 

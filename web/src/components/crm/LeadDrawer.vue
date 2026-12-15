@@ -17,6 +17,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useRefsStore } from '@/stores/refs'
 import { useToastStore } from '@/stores/toast'
 import { dayLabel, dmy, hm } from '@/utils/dates'
+import { nowMs } from '@/utils/clock'
 import { relativeTime } from '@/utils/format'
 import { formatPhone } from '@/utils/phone'
 import type { Locale } from '@/i18n'
@@ -39,6 +40,7 @@ const trialOpen = ref(false)
 const lostPrompt = ref<Stage | null>(null)
 const lostEdit = ref(false)
 const archivePrompt = ref(false)
+const staffPrompt = ref(false)
 const linkOpen = ref(false)
 const phone = ref('')
 
@@ -301,8 +303,39 @@ async function archive() {
     await crmApi.archive(l.id)
     toast.ok(t('crm.archived'))
     archivePrompt.value = false
-    emit('removed', l.id)
+    emit('changed', { ...l, archived_at: new Date(nowMs()).toISOString() })
     emit('close')
+  } finally {
+    busy.value = false
+  }
+}
+async function restore() {
+  const l = lead.value
+  if (!l) return
+  busy.value = true
+  try {
+    const fresh = await crmApi.restore(l.id)
+    if (d.value) d.value.lead = fresh
+    toast.ok(t('nv.crmx.restored'))
+    emit('changed', fresh)
+  } catch (e) {
+    toast.error(e instanceof ApiError ? e.detail || t('errors.generic') : t('errors.generic'))
+  } finally {
+    busy.value = false
+  }
+}
+async function markStaff() {
+  const l = lead.value
+  if (!l) return
+  busy.value = true
+  try {
+    await crmApi.staff(l.id)
+    toast.ok(t('nv.crmx.staffDone'))
+    staffPrompt.value = false
+    emit('changed', { ...l, archived_at: l.archived_at ?? new Date(nowMs()).toISOString() })
+    emit('close')
+  } catch (e) {
+    toast.error(e instanceof ApiError ? e.detail || t('errors.generic') : t('errors.generic'))
   } finally {
     busy.value = false
   }
@@ -333,7 +366,9 @@ watch(() => props.leadId, (id) => id && load(id), { immediate: true })
         <UiButton v-if="lead.conversation_id && auth.can('inbox.view')" icon="inbox" block :to="`/inbox/${lead.conversation_id}`">{{ t('crm.openDialog') }}</UiButton>
         <UiButton v-if="lead.student_id && auth.can('students.view')" icon="user" block :to="{ name: 'student', params: { id: lead.student_id } }">{{ t('crm.openStudent') }}</UiButton>
         <UiButton v-else-if="!lead.student_id && stage?.is_won && auth.can('students.create')" icon="users" block :loading="busy" @click="convert">{{ t('crm.convert') }}</UiButton>
-        <UiButton v-if="canEdit && !lead.student_id && auth.can('students.view')" icon="user" block @click="linkOpen = true">{{ t('nv.link.btn') }}</UiButton>
+        <UiButton v-if="canEdit && !lead.student_id && !lead.archived_at" icon="user" block @click="linkOpen = true">{{ t('nv.link.btn') }}</UiButton>
+        <UiButton v-if="canEdit && !lead.student_id" icon="teachers" block data-testid="lead-staff" @click="staffPrompt = true">{{ t('nv.crmx.staff') }}</UiButton>
+        <UiButton v-if="canEdit && lead.archived_at" variant="navy" icon="history" block :loading="busy" data-testid="lead-restore" @click="restore">{{ t('nv.crmx.restore') }}</UiButton>
       </div>
       <div v-if="lead.existing_student && !lead.student_id" class="alert info">
         <UiIcon name="alert" />
@@ -407,7 +442,7 @@ watch(() => props.leadId, (id) => id && load(id), { immediate: true })
           <UiButton v-if="isAdmin && e.kind !== 'created'" size="sm" variant="ghost" danger icon="delete" style="margin-left: auto" :aria-label="t('nv.leadDel.event')" :title="t('nv.leadDel.event')" @click="delEvent = { id: e.id, text: e.text ?? '' }" />
         </li>
       </ul>
-      <UiButton v-if="auth.can('crm.archive')" size="sm" variant="ghost" danger icon="archive" @click="archivePrompt = true">{{ t('crm.archive') }}</UiButton>
+      <UiButton v-if="canEdit && !lead.archived_at" size="sm" variant="ghost" danger icon="archive" @click="archivePrompt = true">{{ t('crm.archive') }}</UiButton>
     </div>
   </UiDrawer>
   <UiPrompt :open="delEvent !== null" :title="t('nv.leadDel.event')" :text="t('nv.leadDel.eventText', { text: delEvent?.text ?? '' })" :confirm-label="t('nv.payDel.action')" danger :busy="busy" @update:open="(v) => !v && (delEvent = null)" @confirm="removeEvent" />
@@ -433,6 +468,7 @@ watch(() => props.leadId, (id) => id && load(id), { immediate: true })
     </template>
   </UiModal>
   <LinkStudentModal v-model:open="linkOpen" :busy="busy" :preset="lead?.existing_student ?? null" @confirm="linkStudent" />
+  <UiPrompt :open="staffPrompt" :title="t('nv.crmx.staff')" :text="t('nv.crmx.staffText')" :confirm-label="t('nv.crmx.staff')" :busy="busy" @update:open="(v) => (staffPrompt = v)" @confirm="markStaff" />
   <UiPrompt :open="archivePrompt" :title="t('crm.archive')" :text="t('crm.archiveText')" :confirm-label="t('crm.archive')" danger :busy="busy" @update:open="(v) => (archivePrompt = v)" @confirm="archive" />
 </template>
 

@@ -36,6 +36,8 @@ export interface Pipeline {
   stages: Stage[]
 }
 
+export interface NotLeadRow { id: number; name: string | null; phone: string | null; channel: string | null; username: string | null; by: string | null; created_at: string }
+
 export interface Lead {
   id: number
   full_name: string
@@ -78,6 +80,8 @@ export interface Lead {
   existing_student?: { id: number; full_name: string } | null
   can_edit?: boolean
   assignee_name?: string | null
+  /** in the «Архив» column */
+  archived_at?: string | null
   /** the nearest open task on the lead */
   task?: { id: number; title: string; due_at: string | null; overdue: boolean } | null
   /** an open lead with no task */
@@ -233,6 +237,11 @@ export const crmApi = {
   setStageAccess: (user_id: number, stage_id: number, level: StageLevel) => http.put<null>('/crm/stage-access', { user_id, stage_id, level }, { silent: true }),
   linkStudent: (id: number, student_id: number) => http.post<{ student_id: number }>(`/crm/leads/${id}/link-student`, { student_id }),
   archive: (id: number) => http.post<null>(`/crm/leads/${id}/archive`),
+  restore: (id: number, stage_id?: number | null) => http.post<Lead>(`/crm/leads/${id}/restore`, { stage_id: stage_id ?? null }),
+  staff: (id: number) => http.post<null>(`/crm/leads/${id}/staff`, {}),
+  studentSearch: (q: string) => http.get<{ id: number; full_name: string; branch_id: number; status: string; level_id: number | null }[]>(`/crm/student-search${qs({ q })}`),
+  notLeads: () => http.get<NotLeadRow[]>('/crm/not-leads'),
+  deleteNotLead: (id: number) => http.delete<null>(`/crm/not-leads/${id}`),
   analytics: (p: { date_from?: string; date_to?: string; branch_id?: number | null; manager_id?: number | null; source?: string | null }) =>
     http.get<Analytics>(`/crm/analytics${qs(p)}`),
 }

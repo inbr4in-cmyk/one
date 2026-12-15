@@ -127,6 +127,19 @@ class ExternalContact(IdMixin, TimestampMixin, Base):
     student_id: Mapped[int | None] = fk("students.id", nullable=True)
 
 
+class NotLead(IdMixin, TimestampMixin, Base):
+    """«Это сотрудник» (owner, 15.12.2026): a phone or a chat that never makes a lead again. Numbers of working staff are
+    skipped without a row here."""
+
+    __tablename__ = "crm_not_leads"
+
+    phone: Mapped[StrN]
+    contact_id: Mapped[int | None] = fk("external_contacts.id", nullable=True)
+    user_id: Mapped[int | None] = fk("users.id", nullable=True)  # the employee it is, when picked
+    name: Mapped[StrN]
+    created_by: Mapped[int | None] = fk("users.id", nullable=True)
+
+
 class Conversation(IdMixin, TimestampMixin, Base):
     __tablename__ = "conversations"
 

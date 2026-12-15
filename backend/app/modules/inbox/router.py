@@ -390,7 +390,8 @@ async def link_student(conv_id: int, body: LinkStudentIn, db: DB, actor: Actor =
     """The person in the chat is an existing student: the chat goes to the student's card, the auto-made lead to the archive."""
     conv = await _get(db, actor, conv_id, "reply")
     contact = await db.get(ExternalContact, conv.contact_id)
-    s = await get_student_scoped(db, actor, body.student_id)
+    # whoever sees students picks among them; the sales department (CRM, no students section) among its branches
+    s = await get_student_scoped(db, actor, body.student_id, *(("students", "view") if actor.can("students", "view") else ("crm", "edit")))
     lead = await db.get(Lead, contact.lead_id) if contact.lead_id else None
     if lead and lead.student_id:
         raise conflict("По этому лиду уже создана карточка ученика")

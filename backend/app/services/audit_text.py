@@ -29,7 +29,7 @@ ACTIONS = {
     "expense.create": "Добавлен расход", "expense.update": "Изменён расход", "expense.archive": "Расход удалён", "finance.export": "Выгрузка финансов",
     "lead.create": "Создан лид", "lead.update": "Изменён лид", "lead.archive": "Лид удалён (в архив)", "lead.stage": "Лид перемещён на этап",
     "lead.trial": "Лид записан на пробный", "lead.trial_delete": "Удалена запись на пробный", "lead.convert": "Лид стал учеником",
-    "lead.event_delete": "Удалена запись из истории лида", "lead.link_student": "Лид привязан к ученику", "lead.lost_reason": "Указана причина отказа",
+    "lead.event_delete": "Удалена запись из истории лида", "lead.link_student": "Лид привязан к ученику", "lead.restore": "Лид возвращён из архива", "lead.staff": "Лид отмечен как сотрудник", "lead.staff_remove": "Номер убран из списка сотрудников CRM", "lead.lost_reason": "Указана причина отказа",
     "staff.create": "Создан сотрудник", "staff.update": "Изменён сотрудник", "staff.archive": "Сотрудник удалён (в архив)",
     "staff.password_changed": "Сотрудник сменил пароль", "staff.password_reset": "Сотруднику сброшен пароль", "staff.phone_set": "Изменён телефон сотрудника",
     "staff.profile": "Изменён профиль сотрудника", "role.create": "Создана роль", "role.update": "Изменены права роли", "role.archive": "Роль удалена",

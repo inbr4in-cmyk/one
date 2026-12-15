@@ -66,6 +66,18 @@ async def find_client_by_phone(db: AsyncSession, phone: str | None) -> Student |
                            .join(User, User.id == StudentGuardian.user_id).where(User.phone == phone))
 
 
+async def not_a_lead(db: AsyncSession, phone: str | None, contact_id: int | None = None) -> bool:
+    """«Это сотрудник» (owner, 15.12.2026): a working employee's number, or a number/chat marked so, makes no lead."""
+    from app.models import NotLead
+    from app.models.identity import UserKind
+
+    if phone and await db.scalar(select(User.id).where(User.phone == phone, User.kind == UserKind.STAFF, User.is_active.is_(True),
+                                                       User.archived_at.is_(None)).limit(1)):
+        return True
+    conds = ([NotLead.phone == phone] if phone else []) + ([NotLead.contact_id == contact_id] if contact_id else [])
+    return bool(conds) and await db.scalar(select(NotLead.id).where(or_(*conds)).limit(1)) is not None
+
+
 async def merge_into_student(db: AsyncSession, lead: Lead, student: Student, actor_id: int | None) -> None:
     """The person behind the lead turned out to be an existing student (or a student's parent): the lead goes to the
     archive with a note, and its Instagram/WhatsApp chats now belong to the student's card. Nothing is deleted."""
