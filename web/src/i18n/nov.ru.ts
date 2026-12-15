@@ -191,6 +191,7 @@ export default {
     assignee: 'Ответственный',
     leadOwner: 'Менеджер',
     byClient: 'Клиент',
+    voice: { record: 'Записать голосовое', recording: 'Идёт запись', noMic: 'Нет доступа к микрофону', noFile: 'Голосовое (файл не сохранился)', short: 'Голосовое', photo: 'Фото' },
     trial: {
       teacher: 'Учитель', testDay: 'В этот день у группы {test}: пробного записать нельзя', full: 'мест нет ({n}/{c})',
       pickTeacher: 'Выберите учителя',

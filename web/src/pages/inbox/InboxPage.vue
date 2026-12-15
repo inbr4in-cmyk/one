@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { stageRenamed } from '@/utils/stages'
 import { useRoute, useRouter } from 'vue-router'
@@ -118,7 +118,7 @@ function pushMessage(m: InboxMessage) {
   toBottom(m.direction === 'out')
   const row = list.value.find((x) => x.id === conv.value?.id)
   if (row) {
-    row.last_preview = m.text
+    row.last_preview = m.text ?? (m.kind === 'audio' ? t('nv.voice.short') : m.kind === 'image' ? t('nv.voice.photo') : t('chats.file'))
     row.last_message_at = m.at
   }
 }
@@ -179,10 +179,90 @@ useRealtime('inbox.message', async (e) => {
     const last = messages.value[messages.value.length - 1]
     const fresh = await inboxApi.messages(c.id).catch(() => [])
     fresh.filter((m) => !last || m.id > last.id).forEach(pushMessage)
+    // a voice note or photo is stored a moment after its message: the link appears then
+    fresh.forEach((m) => {
+      const i = messages.value.findIndex((x) => x.id === m.id)
+      if (i >= 0 && m.media_url && !messages.value[i]?.media_url) messages.value.splice(i, 1, m)
+    })
     c.in_window = true
   }
 })
 useRealtime('realtime.open', (e) => e.reconnect && (loadList(), conv.value && openConv(conv.value.id)))
+
+// Owner 15.12.2026: voice notes, photos and files in WhatsApp (linked by QR), like in the phone.
+const canMedia = computed(() => conv.value?.channel === 'whatsapp' && !!conv.value.free_reply && canReply.value)
+const fileInput = ref<HTMLInputElement | null>(null)
+const uploading = ref(false)
+const recording = ref(false)
+const recSec = ref(0)
+let rec: MediaRecorder | null = null
+let recStream: MediaStream | null = null
+let recTimer: ReturnType<typeof setInterval> | undefined
+let recChunks: Blob[] = []
+let recSend = false
+
+async function sendBlob(blob: Blob, name: string, voice: boolean) {
+  const c = conv.value
+  if (!c) return
+  uploading.value = true
+  try {
+    const m = await inboxApi.sendFile(c.id, blob, name, voice)
+    pushMessage(m)
+    if (m.status === 'failed') toast.error(t('inbox.failed'))
+  } catch (e) {
+    toast.error(e instanceof ApiError && e.detail ? e.detail : t('errors.generic'))
+  } finally {
+    uploading.value = false
+  }
+}
+function onFile(e: Event) {
+  const input = e.target as HTMLInputElement
+  const f = input.files?.[0]
+  input.value = ''
+  if (f) sendBlob(f, f.name, false)
+}
+function stopTracks() {
+  recStream?.getTracks().forEach((x) => x.stop())
+  recStream = null
+  clearInterval(recTimer)
+  recording.value = false
+}
+async function startRec() {
+  if (recording.value || uploading.value) return
+  const mime = ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((m) => window.MediaRecorder?.isTypeSupported(m))
+  if (!mime || !navigator.mediaDevices?.getUserMedia) return toast.error(t('nv.voice.noMic'))
+  try {
+    recStream = await navigator.mediaDevices.getUserMedia({ audio: true })
+  } catch {
+    return toast.error(t('nv.voice.noMic'))
+  }
+  recChunks = []
+  recSend = false
+  rec = new MediaRecorder(recStream, { mimeType: mime, audioBitsPerSecond: 32_000 })
+  rec.ondataavailable = (ev) => ev.data.size && recChunks.push(ev.data)
+  rec.onstop = () => {
+    const type = (rec?.mimeType || mime).split(';')[0]
+    stopTracks()
+    if (!recSend || !recChunks.length) return
+    const ext = type === 'audio/ogg' ? 'ogg' : type === 'audio/mp4' ? 'm4a' : 'webm'
+    sendBlob(new Blob(recChunks, { type }), `voice.${ext}`, true)
+  }
+  rec.start(250)
+  recording.value = true
+  recSec.value = 0
+  recTimer = setInterval(() => {
+    recSec.value += 1
+    if (recSec.value >= 300) finishRec(true) // five minutes at most
+  }, 1000)
+}
+function finishRec(send: boolean) {
+  recSend = send
+  if (rec && rec.state !== 'inactive') rec.stop()
+  else stopTracks()
+}
+watch(() => conv.value?.id, () => recording.value && finishRec(false))
+onBeforeUnmount(() => recording.value && finishRec(false))
+const recTime = computed(() => `${Math.floor(recSec.value / 60)}:${String(recSec.value % 60).padStart(2, '0')}`)
 
 const statusIcon = (m: InboxMessage) => (m.status === 'failed' ? t('inbox.failed') : m.status === 'read' ? t('inbox.read') : '')
 import { safeUrl } from '@/utils/url'
@@ -239,7 +319,9 @@ import { safeUrl } from '@/utils/url'
             <div class="b" :class="[m.direction, { failed: m.status === 'failed', tpl: m.kind === 'template' }]">
               <span v-if="m.kind === 'template'" class="by"><UiIcon name="zap" :size="14" /> {{ t('inbox.template') }}</span>
               <span v-if="m.direction === 'out' && m.sender_name" class="by">{{ m.sender_name }}</span>
-              <img v-if="m.media_url && m.kind === 'image'" :src="m.media_url" alt="" class="photo" loading="lazy" />
+              <a v-if="m.media_url && m.kind === 'image' && safeUrl(m.media_url)" :href="safeUrl(m.media_url)!" target="_blank" rel="noopener"><img :src="m.media_url" alt="" class="photo" loading="lazy" /></a>
+              <audio v-else-if="m.kind === 'audio' && safeUrl(m.media_url)" :src="safeUrl(m.media_url)!" controls preload="metadata" class="vnote" />
+              <span v-else-if="m.kind === 'audio'" class="by"><UiIcon name="mic" :size="14" /> {{ t('nv.voice.noFile') }}</span>
               <a v-else-if="safeUrl(m.media_url)" :href="safeUrl(m.media_url)!" target="_blank" rel="noopener" class="file"><span class="fi">{{ m.kind.toUpperCase().slice(0, 3) }}</span>{{ t('chats.file') }}</a>
               <span class="pre">{{ m.text }}</span>
               <time>{{ hm(m.at, loc) }}<template v-if="statusIcon(m)"> · {{ statusIcon(m) }}</template></time>
@@ -253,9 +335,21 @@ import { safeUrl } from '@/utils/url'
             <span class="grow">{{ conv.channel === 'whatsapp' ? t('inbox.windowClosed') : t('inbox.windowClosedIg') }}</span>
             <UiButton v-if="conv.channel === 'whatsapp'" size="sm" variant="navy" icon="zap" @click="tplOpen = true">{{ t('inbox.sendTpl') }}</UiButton>
           </div>
-          <div class="cin">
+          <div v-if="recording" class="cin rec-bar" role="status">
+            <button type="button" class="iconbtn" :aria-label="t('common.cancel')" :title="t('common.cancel')" @click="finishRec(false)"><UiIcon name="x" /></button>
+            <span class="rec-dot" aria-hidden="true" /><span class="grow">{{ t('nv.voice.recording') }} {{ recTime }}</span>
+            <button type="button" class="send" :aria-label="t('chats.send')" @click="finishRec(true)"><UiIcon name="send" /></button>
+          </div>
+          <div v-else class="cin">
+            <template v-if="canMedia">
+              <input ref="fileInput" type="file" class="sr" accept="image/jpeg,image/png,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,audio/*,video/mp4" @change="onFile" />
+              <button type="button" class="iconbtn" :aria-label="t('chats.attach')" :title="t('chats.attach')" :disabled="uploading" @click="fileInput?.click()">
+                <span v-if="uploading" class="spin" aria-hidden="true" /><UiIcon v-else name="clip" />
+              </button>
+            </template>
             <textarea v-model="text" rows="1" :placeholder="conv.channel === 'instagram' ? t('inbox.replyIg') : t('inbox.replyWa')" :aria-label="t('chats.message')" :disabled="!conv.in_window && conv.channel === 'instagram'" @keydown="onKey" />
-            <button type="button" class="send" :aria-label="t('chats.send')" :disabled="!text.trim() || sending" @click="send"><UiIcon name="send" /></button>
+            <button v-if="canMedia && !text.trim()" type="button" class="send" :aria-label="t('nv.voice.record')" :title="t('nv.voice.record')" :disabled="uploading" @click="startRec"><UiIcon name="mic" /></button>
+            <button v-else type="button" class="send" :aria-label="t('chats.send')" :disabled="!text.trim() || sending" @click="send"><UiIcon name="send" /></button>
           </div>
           <div v-if="conv.in_window && !conv.free_reply" class="window"><UiIcon name="clock" :size="16" />{{ conv.channel === 'instagram' ? t('inbox.windowOpenIg') : t('inbox.windowOpen') }}</div>
         </div>

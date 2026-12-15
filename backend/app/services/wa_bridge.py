@@ -95,3 +95,27 @@ async def send_text(chat: str, text: str, line: int = 0) -> SendResult:
         return SendResult(True, external_id=data.get("id"))
     except (httpx.HTTPError, RuntimeError, ValueError) as e:
         return SendResult(False, error=str(e)[:250] or "WhatsApp не подключён")
+
+
+async def fetch_media(mid: str) -> bytes | None:
+    """The file of a voice note / photo / document the link service kept for message `mid` (taken once)."""
+    s = get_settings()
+    try:
+        async with httpx.AsyncClient(timeout=60) as c:
+            r = await c.post(s.wa_bridge_url.rstrip("/") + "/media", json={"id": mid}, headers={"x-bridge-secret": s.wa_bridge_secret})
+        return r.content if r.status_code == 200 and r.content else None
+    except httpx.HTTPError:
+        return None
+
+
+async def send_file(chat: str, kind: str, mime: str, data: bytes, line: int = 0, name: str | None = None,
+                    caption: str | None = None) -> SendResult:
+    """kind: voice (Ogg Opus voice note) | audio | image | document."""
+    import base64
+
+    try:
+        out = await _call("POST", "/send-file", {"line": line, "to": chat.lstrip("+"), "kind": kind, "mime": mime, "name": name,
+                                                 "caption": caption, "data": base64.b64encode(data).decode()}, timeout=120)
+        return SendResult(True, external_id=out.get("id"))
+    except (httpx.HTTPError, RuntimeError, ValueError) as e:
+        return SendResult(False, error=str(e)[:250] or "WhatsApp не подключён")

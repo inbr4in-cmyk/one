@@ -45,6 +45,13 @@ export const inboxApi = {
     http.get<Conversation[]>(`/inbox/conversations${qs(p)}`),
   get: (id: number) => http.get<Conversation>(`/inbox/conversations/${id}`),
   messages: (id: number, before_id?: number) => http.get<InboxMessage[]>(`/inbox/conversations/${id}/messages${qs({ before_id })}`),
+  sendFile: (id: number, file: Blob, name: string, voice = false, caption?: string) => {
+    const fd = new FormData()
+    fd.append('file', file, name)
+    fd.append('voice', voice ? 'true' : 'false')
+    if (caption) fd.append('caption', caption)
+    return http.post<InboxMessage>(`/inbox/conversations/${id}/file`, fd, { silent: true })
+  },
   reply: (id: number, text: string) => http.post<InboxMessage>(`/inbox/conversations/${id}/messages`, { text }, { silent: true }),
   template: (id: number, code: string, variables: Record<string, string>, locale: 'ru' | 'kk') =>
     http.post<InboxMessage>(`/inbox/conversations/${id}/template`, { code, variables, locale }),

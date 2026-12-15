@@ -3,7 +3,7 @@ import logging
 import re
 from datetime import timedelta
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, select, true
 
@@ -20,7 +20,7 @@ from app.models import Branch, Conversation, ExternalContact, ExternalMessage, L
 from app.modules.crm.service import merge_into_student, set_branch
 from app.modules.students.scope import get_student_scoped
 from app.modules.inbox.service import comment_to_answer, handle_bridge_events, handle_meta_payload, in_window, line_branch, wa_phone_ids
-from app.services import meta, wa_bridge
+from app.services import files, meta, wa_bridge
 from app.services.clock import now
 from app.services.messaging import get_template, render
 
@@ -277,6 +277,8 @@ async def messages(conv_id: int, db: DB, actor: Actor = require("inbox", "view")
     for m in reversed(rows):
         o = MessageOut.model_validate(m)
         o.sender_name = names.get(m.sender_id)
+        if o.media_url and o.media_url.startswith("f:"):  # a file the school keeps (WhatsApp by QR): a short-lived link
+            o.media_url = files.signed_url(o.media_url[2:], ttl=3600)
         out.append(o)
     return out
 
@@ -303,10 +305,17 @@ async def _send(db: DB, actor: Actor, conv: Conversation, text: str, kind: str =
         late = conv.last_inbound_at is not None and now() - conv.last_inbound_at > timedelta(hours=24)
         res = await meta.ig_send_text(contact.external_id, text, human_agent=late,
                                       comment_id=await comment_to_answer(db, conv))
+    return await _record_out(db, actor, conv, res, kind, text)
+
+
+async def _record_out(db: DB, actor: Actor, conv: Conversation, res, kind: str, text: str | None,
+                      media_url: str | None = None) -> ExternalMessage:
+    contact = await db.get(ExternalContact, conv.contact_id)
+    preview = text or {"image": "Фото", "audio": "Голосовое", "file": "Файл"}.get(kind, "Сообщение")
     msg = ExternalMessage(conversation_id=conv.id, at=now(), direction="out", external_message_id=res.external_id, kind=kind,
-                          text=text, status="sent" if res.ok else "failed", error=res.error, sender_id=actor.id)
+                          text=text, media_url=media_url, status="sent" if res.ok else "failed", error=res.error, sender_id=actor.id)
     db.add(msg)
-    conv.last_message_at, conv.last_preview, conv.unread = msg.at, text[:255], 0
+    conv.last_message_at, conv.last_preview, conv.unread = msg.at, preview[:255], 0
     # Owner's rule 21.11.2026: who answers the client leads this chat, the client's next messages come to him.
     conv.assignee_id = actor.id
     if contact.lead_id:
@@ -314,7 +323,7 @@ async def _send(db: DB, actor: Actor, conv: Conversation, text: str, kind: str =
         if lead:
             lead.last_activity_at = now()
             db.add(LeadEvent(lead_id=lead.id, at=now(), kind="message", actor_id=actor.id, meta={"channel": conv.channel, "out": True},
-                             text=("Ответ в WhatsApp: " if conv.channel == "whatsapp" else "Ответ в Instagram: ") + text[:200]))
+                             text=("Ответ в WhatsApp: " if conv.channel == "whatsapp" else "Ответ в Instagram: ") + preview[:200]))
             if lead.owner_id is None:
                 lead.owner_id = actor.id  # first responder brought the lead in (KPI basis)
             if lead.assignee_id is None:
@@ -344,6 +353,50 @@ async def reply(conv_id: int, body: SendIn, db: DB, actor: Actor = require("inbo
                       branch_id=conv.branch_id, ip=actor.ip)
     await db.commit()
     return MessageOut.model_validate(msg)
+
+
+@router.post("/inbox/conversations/{conv_id}/file", response_model=MessageOut, status_code=201)
+async def send_file(conv_id: int, db: DB, file: UploadFile = File(...), caption: str | None = Form(None, max_length=1000),
+                    voice: bool = Form(False), actor: Actor = require("inbox", "reply")) -> MessageOut:
+    """Owner 15.12.2026: a manager answers with a voice note, a photo or a file (WhatsApp linked by QR only; only to a
+    client who wrote first). A voice note recorded in the browser (WebM) is turned into Ogg Opus, as WhatsApp wants it."""
+    from app.services.opus_ogg import NotOpus, webm_to_ogg
+
+    conv = await _get(db, actor, conv_id, "reply")
+    if conv.channel != "whatsapp" or not await wa_bridge.linked(conv.wa_line or 0):
+        raise conflict("Голосовые и файлы отправляются только в WhatsApp, подключённый по QR")
+    if conv.last_inbound_at is None:
+        raise conflict(NOT_FIRST)
+    await hit(f"inbox-file:{actor.id}", 30, 60)
+    data = await file.read(files.max_bytes() + 1)
+    ctype = (file.content_type or "").split(";")[0].strip().lower()
+    if voice and ctype in ("audio/webm", "video/webm"):
+        try:
+            data, ctype = webm_to_ogg(data), "audio/ogg"
+        except NotOpus:
+            raise bad_request("Не получилось обработать запись, попробуйте ещё раз") from None
+    if err := files.check(ctype, data):
+        raise bad_request(err)
+    if ctype.startswith("audio/"):
+        kind, wa_kind = "audio", ("voice" if voice and ctype == "audio/ogg" else "audio")
+    elif ctype in ("image/jpeg", "image/png"):
+        kind, wa_kind = "image", "image"
+    else:
+        kind, wa_kind = "file", "document"
+    name = (file.filename or "file")[:200]
+    contact = await db.get(ExternalContact, conv.contact_id)
+    res = await wa_bridge.send_file(contact.external_id, wa_kind, ctype, data, conv.wa_line or 0, name=name,
+                                    caption=(caption or "").strip() or None)
+    key = files.save(data, ctype)
+    text = (caption or "").strip() or (name if kind == "file" else None)
+    msg = await _record_out(db, actor, conv, res, kind, text, "f:" + key)
+    await write_audit(db, actor_id=actor.id, action="inbox.file", entity="conversation", entity_id=conv.id,
+                      branch_id=conv.branch_id, ip=actor.ip, after={"kind": wa_kind})
+    await db.commit()
+    out = MessageOut.model_validate(msg)
+    out.media_url = files.signed_url(key, ttl=3600)
+    out.sender_name = actor.user.full_name
+    return out
 
 
 @router.get("/message-templates")

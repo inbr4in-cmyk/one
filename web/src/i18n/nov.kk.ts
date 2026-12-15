@@ -190,6 +190,7 @@ export default {
     assignee: 'Жауапты',
     leadOwner: 'Менеджер',
     byClient: 'Клиент',
+    voice: { record: 'Дауыстық хабар жазу', recording: 'Жазылып жатыр', noMic: 'Микрофонға рұқсат жоқ', noFile: 'Дауыстық хабар (файл сақталмады)', short: 'Дауыстық хабар', photo: 'Фото' },
     trial: {
       teacher: 'Мұғалім', testDay: 'Бұл күні топта {test}: сынаққа жазуға болмайды', full: 'орын жоқ ({n}/{c})',
       pickTeacher: 'Мұғалімді таңдаңыз',

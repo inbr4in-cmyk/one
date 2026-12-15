@@ -8,7 +8,7 @@ import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 import { timingSafeEqual } from 'node:crypto'
-import makeWASocket, { Browsers, DisconnectReason, fetchLatestBaileysVersion, getContentType, jidDecode, normalizeMessageContent, useMultiFileAuthState } from 'baileys'
+import makeWASocket, { Browsers, DisconnectReason, downloadMediaMessage, fetchLatestBaileysVersion, getContentType, jidDecode, normalizeMessageContent, useMultiFileAuthState } from 'baileys'
 import pino from 'pino'
 
 const PORT = Number(process.env.OE_WA_BRIDGE_PORT || 8720)
@@ -17,12 +17,19 @@ const API = `http://127.0.0.1:${process.env.OE_PORT || 8000}/api/webhooks/wa-bri
 const DIR = process.env.OE_WA_AUTH_DIR || '/var/lib/one-english/wa-auth'
 const SPOOL = path.join(DIR, 'queue.json')
 const SEND_GAP_MS = 1500 // answers leave at a human pace, one by one
+// Owner 15.12.2026: voice notes, photos and files of clients are heard and opened in the inbox. The file waits here until
+// the API takes it (3 days at most); bigger ones stay on the phone.
+const MEDIA = path.join(DIR, 'media')
+const MEDIA_MAX = 16 * 1024 * 1024
+const MEDIA_KEEP_MS = 3 * 24 * 3600 * 1000
+const MEDIA_ID = /^[A-Za-z0-9_-]{4,80}$/
 
 if (SECRET.length < 24) {
   process.stderr.write('OE_WA_BRIDGE_SECRET is not set: the WhatsApp link is off\n')
   process.exit(0)
 }
 fs.mkdirSync(DIR, { recursive: true, mode: 0o700 })
+fs.mkdirSync(MEDIA, { recursive: true, mode: 0o700 })
 // Our own lines go straight to stdout. Everything the libraries print through console is dropped: the Signal library
 // prints whole session objects, keys included («Closing session: …»), and that must never reach the system journal.
 const log = (...a) => process.stdout.write(`${new Date().toISOString()} ${a.join(' ')}\n`)
@@ -105,13 +112,16 @@ function describe(message) {
     case 'extendedTextMessage':
       return { kind: 'text', text: c?.text ?? '' }
     case 'imageMessage':
-      return { kind: 'image', text: c?.caption || null }
-    case 'audioMessage':
-      return { kind: 'audio', text: null }
-    case 'videoMessage':
-    case 'documentMessage':
+      return { kind: 'image', text: c?.caption || null, media: c }
     case 'stickerMessage':
-      return { kind: 'file', text: c?.caption || (type === 'stickerMessage' ? 'Стикер' : type === 'videoMessage' ? 'Видео' : c?.fileName || null) }
+      return { kind: 'image', text: null, media: c }
+    case 'audioMessage':
+      return { kind: 'audio', text: null, media: c }
+    case 'videoMessage':
+      return { kind: 'file', text: c?.caption || 'Видео', media: c }
+    case 'documentMessage':
+    case 'documentWithCaptionMessage':
+      return { kind: 'file', text: c?.caption || c?.fileName || null, media: c, name: c?.fileName || null }
     case 'locationMessage':
     case 'liveLocationMessage':
       return { kind: 'text', text: 'Геолокация' }
@@ -177,10 +187,28 @@ function makeLine(id) {
         if (!what) continue
         const { chat, phone } = await chatOf(key)
         if (!chat) continue
-        push({ line: id, type: key.fromMe ? 'out' : 'in', id: key.id, chat, phone, name: key.fromMe ? null : msg.pushName || null, kind: what.kind, text: what.text ? String(what.text).slice(0, 4000) : null, ts })
+        const media = what.media ? await saveMedia(msg, key.id, what) : null
+        push({ line: id, type: key.fromMe ? 'out' : 'in', id: key.id, chat, phone, name: key.fromMe ? null : msg.pushName || null, kind: what.kind, text: what.text ? String(what.text).slice(0, 4000) : null, ts, media })
       } catch (e) {
         log(tag, 'message skipped:', String(e.message || e).slice(0, 120))
       }
+    }
+  }
+
+  /** The file of a voice note, photo or document, kept until the API takes it. null when it is too big or not loaded. */
+  async function saveMedia(msg, mid, what) {
+    try {
+      if (!MEDIA_ID.test(mid)) return null
+      const size = Number(what.media?.fileLength || 0)
+      if (size > MEDIA_MAX) return null
+      const buf = await downloadMediaMessage(msg, 'buffer', {}, { logger: quiet, reuploadRequest: sock?.updateMediaMessage })
+      if (!buf?.length || buf.length > MEDIA_MAX) return null
+      const mime = String(what.media?.mimetype || 'application/octet-stream').split(';')[0].trim().toLowerCase()
+      fs.writeFileSync(path.join(MEDIA, mid), buf, { mode: 0o600 })
+      return { mime, size: buf.length, name: what.name ? String(what.name).slice(0, 200) : null, voice: !!what.media?.ptt }
+    } catch (e) {
+      log(tag, 'media not loaded:', String(e?.message || e).slice(0, 120))
+      return null
     }
   }
 
@@ -258,10 +286,11 @@ function makeLine(id) {
   }
 
   let lastSend = Promise.resolve()
-  function send(chat, text) {
+  /** content: { text } or a file: { audio, mimetype, ptt } / { image, caption } / { document, mimetype, fileName } */
+  function send(chat, content) {
     const job = lastSend.then(async () => {
       if (state !== 'open' || !sock) throw new Error('WhatsApp не подключён')
-      const r = await sock.sendMessage(jidOf(chat), { text })
+      const r = await sock.sendMessage(jidOf(chat), content)
       const mid = r?.key?.id
       if (mid) {
         sentByUs.add(mid)
@@ -311,12 +340,12 @@ const authed = (req) => {
   const want = Buffer.from(SECRET)
   return got.length === want.length && timingSafeEqual(got, want)
 }
-function body(req) {
+function body(req, max = 20000) {
   return new Promise((ok, bad) => {
     let s = ''
     req.on('data', (d) => {
       s += d
-      if (s.length > 20000) bad(new Error('too large'))
+      if (s.length > max) bad(new Error('too large'))
     })
     req.on('end', () => {
       try {
@@ -342,7 +371,18 @@ http.createServer(async (req, res) => {
       return reply(200, { lines: Object.fromEntries([...lines].map(([id, l]) => [id, l.status()])) })
     }
     if (req.method !== 'POST') return reply(404, { error: 'not found' })
-    const b = await body(req)
+    if (req.url === '/media') {
+      // the API takes a file it was told about in a message event; the bytes go back as they are
+      const b = await body(req)
+      if (typeof b.id !== 'string' || !MEDIA_ID.test(b.id)) return reply(400, { error: 'bad id' })
+      const f = path.join(MEDIA, b.id)
+      if (!fs.existsSync(f)) return reply(404, { error: 'not found' })
+      const data = fs.readFileSync(f)
+      fs.rmSync(f, { force: true }) // taken once: the API keeps it from now on
+      res.writeHead(200, { 'content-type': 'application/octet-stream' })
+      return res.end(data)
+    }
+    const b = await body(req, req.url === '/send-file' ? Math.ceil(MEDIA_MAX * 1.4) + 4096 : 20000)
     const id = lineId(b.line)
     if (id === null) return reply(400, { error: 'bad line' })
     if (req.url === '/start') {
@@ -357,7 +397,25 @@ http.createServer(async (req, res) => {
       if (typeof b.to !== 'string' || typeof b.text !== 'string' || !b.text.trim() || !/^(lid:)?\d{5,20}$/.test(b.to)) return reply(400, { error: 'bad request' })
       if (!lines.has(id)) return reply(503, { error: 'WhatsApp не подключён' })
       try {
-        return reply(200, { id: await lines.get(id).send(b.to, b.text.slice(0, 4096)) })
+        return reply(200, { id: await lines.get(id).send(b.to, { text: b.text.slice(0, 4096) }) })
+      } catch (e) {
+        return reply(503, { error: String(e.message || e).slice(0, 200) })
+      }
+    }
+    if (req.url === '/send-file') {
+      // a voice note, photo or file a manager sends in answer: { to, kind: voice|audio|image|document, mime, data (base64), name?, caption? }
+      const kinds = ['voice', 'audio', 'image', 'document']
+      if (typeof b.to !== 'string' || !/^(lid:)?\d{5,20}$/.test(b.to) || !kinds.includes(b.kind) || typeof b.data !== 'string' || typeof b.mime !== 'string') return reply(400, { error: 'bad request' })
+      if (!lines.has(id)) return reply(503, { error: 'WhatsApp не подключён' })
+      const buf = Buffer.from(b.data, 'base64')
+      if (!buf.length || buf.length > MEDIA_MAX) return reply(400, { error: 'bad file' })
+      const caption = typeof b.caption === 'string' && b.caption.trim() ? b.caption.slice(0, 1000) : undefined
+      const content = b.kind === 'voice' ? { audio: buf, mimetype: 'audio/ogg; codecs=opus', ptt: true }
+        : b.kind === 'audio' ? { audio: buf, mimetype: b.mime }
+          : b.kind === 'image' ? { image: buf, mimetype: b.mime, caption }
+            : { document: buf, mimetype: b.mime, fileName: typeof b.name === 'string' ? b.name.slice(0, 200) : 'file', caption }
+      try {
+        return reply(200, { id: await lines.get(id).send(b.to, content) })
       } catch (e) {
         return reply(503, { error: String(e.message || e).slice(0, 200) })
       }
@@ -367,6 +425,18 @@ http.createServer(async (req, res) => {
     reply(500, { error: String(e.message || e).slice(0, 200) })
   }
 }).listen(PORT, '127.0.0.1', () => log(`WhatsApp link service on 127.0.0.1:${PORT}`))
+
+// files the API never took (it was down for days) are not kept
+setInterval(() => {
+  try {
+    for (const n of fs.readdirSync(MEDIA)) {
+      const f = path.join(MEDIA, n)
+      if (Date.now() - fs.statSync(f).mtimeMs > MEDIA_KEEP_MS) fs.rmSync(f, { force: true })
+    }
+  } catch {
+    /* next time */
+  }
+}, 3600 * 1000)
 
 process.on('unhandledRejection', (e) => log('unhandled:', String(e?.message || e).slice(0, 160)))
 process.on('uncaughtException', (e) => log('uncaught:', String(e?.message || e).slice(0, 160)))

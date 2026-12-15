@@ -274,7 +274,26 @@ async def handle_bridge_events(db: AsyncSession, events: list) -> int:
         else:
             continue
         stored += await _one(db, "WhatsApp link message", coro)
+        if isinstance(ev.get("media"), dict):
+            await _bridge_media(db, "wab:" + mid, mid, ev["media"])
     return stored
+
+
+async def _bridge_media(db: AsyncSession, message_id: str, mid: str, media: dict) -> None:
+    """Owner 15.12.2026: a voice note, photo or file of the client is heard and opened in the inbox. The link service
+    kept the file; it is taken once, checked like any upload (type by its bytes, size) and stored with the message."""
+    from app.services import files, wa_bridge
+
+    msg = await db.scalar(select(ExternalMessage).where(ExternalMessage.external_message_id == message_id))
+    if msg is None or msg.media_url:
+        return
+    mime = str(media.get("mime") or "").lower()
+    mime = {"image/jpg": "image/jpeg", "audio/opus": "audio/ogg", "video/quicktime": "video/mp4"}.get(mime, mime)
+    data = await wa_bridge.fetch_media(mid)
+    if not data or mime not in files.ALLOWED or files.check(mime, data):
+        return
+    msg.media_url = "f:" + files.save(data, mime)
+    await db.flush()
 
 
 async def _wa_status(db: AsyncSession, st: dict) -> bool:
