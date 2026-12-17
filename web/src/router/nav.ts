@@ -31,9 +31,7 @@ export const SECTIONS: Record<'student' | 'money', { icon: string }> = {
 const SCHOOL = ['schedule.view', 'students.view']
 
 export const NAV: NavItem[] = [
-  { key: 'dashboard', path: '/dashboard', icon: 'dash', perm: 'dashboard.view', group: 'main', page: () => import('@/pages/dashboard/DashboardGate.vue') },
-  { key: 'branchdash', path: '/branch-dashboard', icon: 'branches', perm: 'branchdash.view', group: 'main', page: () => import('@/pages/branchdash/BranchDashPage.vue') },
-  { key: 'methodist', path: '/methodist', icon: 'graduation', perm: 'methodist.view', group: 'main', page: () => import('@/pages/methodist/MethodistPage.vue') },
+  { key: 'dashboard', path: '/dashboard', icon: 'dash', perm: ['dashboard.view', 'branchdash.view', 'methodist.view', 'ads.view'], group: 'main', page: () => import('@/pages/dashboard/DashboardGate.vue') },
   { key: 'crm', path: '/crm', icon: 'crm', perm: 'crm.view', group: 'main', counter: 'crm', page: () => import('@/pages/crm/CrmPage.vue') },
   {
     key: 'inbox', path: '/inbox', route: '/inbox/:id(\\d+)?', icon: 'inbox', perm: 'inbox.view', group: 'main', counter: 'inbox',

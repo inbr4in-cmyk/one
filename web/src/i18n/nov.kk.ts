@@ -4,7 +4,7 @@ export default {
     lpay: { title: 'Мұғалімге төлем', fix: 'Түзету', fixTitle: 'Мұғалім төлемін түзету', none: 'Төлемсіз', sum: 'Өз сомасы', auto: 'Ереже бойынша', sumLabel: 'Сома, ₸', fixed: 'қолмен түзетілген', locked: 'Жалақы бекітілген', needReason: 'Себебін көрсетіңіз', saved: 'Төлем түзетілді', marks: 'Белгілер' },
     grp: { restore: 'Топты қайтару', restoreAsk: 'Топты қайтару керек пе? Оқушылар: {m}, кестедегі сабақтар: {l}.', restoreBusy: 'Кабинет немесе мұғалім бос емес, қайтпайтын сабақтар: {n}', restored: 'Топ қайтарылды' },
     staff: { birth: 'Туған күні' },
-    dash: { hello: 'Сәлеметсіз бе, {name}!' },
+    dash: { hello: 'Сәлеметсіз бе, {name}!', open: 'Ашу', tabs: { school: 'Мектеп', branch: 'Филиал', methodist: 'Әдіскер', ads: 'Жарнама' } },
     aud: { important: 'Маңызды', onlyImportant: 'Тек маңыздылары', noLogins: 'Кірулерсіз', open: 'Ашу' },
     gm: {
       title: 'Ойындар', today: 'Бүгін ойындар үшін', todayN: '{of} коиннің {n}-і', again: 'Тағы ойнау', toList: 'Ойындар тізімі', check: 'Тексеру',

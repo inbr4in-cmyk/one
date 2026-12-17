@@ -920,7 +920,7 @@ async def morning(db) -> int:
         parts = [f"просроченных задач {d['tasks']['overdue']}", f"неотмеченных уроков {d['attendance']['unmarked']}",
                  f"тестов на {d['settings']['tests_days']} дня {d['tests']['soon']}", f"ниже порога без решения {d['low']['no_decision']}",
                  f"пропуски без связи {d['absences']['not_contacted']}"]
-        await notify_user(db, uid, "task", "Дашборд методиста на сегодня", body=", ".join(parts), link="/methodist")
+        await notify_user(db, uid, "task", "Дашборд методиста на сегодня", body=", ".join(parts), link="/dashboard?tab=methodist")
         sent += 1
     return sent
 

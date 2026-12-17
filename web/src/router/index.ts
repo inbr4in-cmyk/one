@@ -85,6 +85,9 @@ const routes: RouteRecordRaw[] = [
       // Links the server puts into notifications
       { path: 'payroll/my', redirect: { path: '/payroll', query: { tab: 'my' } } },
       { path: 'shop/orders', redirect: '/coins' },
+      // owner 17.12.2026: the branch admin's and the methodist's dashboards live inside «Дашборд»
+      { path: 'branch-dashboard', redirect: { path: '/dashboard', query: { tab: 'branch' } } },
+      { path: 'methodist', redirect: { path: '/dashboard', query: { tab: 'methodist' } } },
       { path: 'crm/leads/:id(\\d+)', redirect: (to) => ({ path: '/crm', query: { lead: String(to.params.id) } }) },
       { path: 'lessons/:id(\\d+)', redirect: (to) => `/attendance/${String(to.params.id)}` },
       { path: ':rest(.*)*', name: 'not-found', component: () => import('@/pages/NotFoundPage.vue'), meta: { title: 'notFound.title' } },

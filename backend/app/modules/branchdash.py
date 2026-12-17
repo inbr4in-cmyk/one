@@ -576,7 +576,7 @@ async def notify(db, evening: bool) -> int:
                     f"просроченных задач {d['tasks']['overdue']}, пропуски подряд {d['absences']['streak']}")
             title = "Дашборд филиала на сегодня"
         for uid in admins:
-            await notify_user(db, uid, "task", title, body=body, link="/branch-dashboard")
+            await notify_user(db, uid, "task", title, body=body, link="/dashboard?tab=branch")
             sent += 1
     return sent
 

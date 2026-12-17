@@ -315,11 +315,12 @@ function cardClick(c: MdCard) {
 .md-num.red b { color: var(--red) }
 .md-num.yellow { border-color: var(--warn) }
 .md-note { color: var(--muted); font-size: 13px; margin: 0 0 10px }
-.md-by { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-bottom: 12px }
-.md-byc { display: grid; gap: 3px; font-size: 13px }
+.md-by { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 24px; margin-bottom: 12px }
+.md-byc { display: grid; gap: 3px; font-size: 13px; min-width: 0; align-content: start }
 .md-byt { font-weight: 600 }
-.md-byr { display: flex; justify-content: space-between; gap: 8px; color: var(--muted) }
-.md-byr span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.md-byr { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); min-width: 0 }
+.md-byr b { flex: none }
+.md-byr span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .md-chk { display: flex; gap: 8px; align-items: center }
 .fld { display: grid; gap: 4px; font-size: 13px }
 .md-set { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-bottom: 12px }
