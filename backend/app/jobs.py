@@ -869,6 +869,8 @@ if __name__ == "__main__":
                                  "about-add": lambda db: about_add(db, sys.argv[2]),
                                  "final-bonus-preview": lambda db: __import__("app.modules.assessment.router", fromlist=["x"]).final_bonus_backfill(db, False, *[__import__("datetime").date.fromisoformat(x) for x in sys.argv[2:4]]),
                                  "final-bonus-fix": lambda db: __import__("app.modules.assessment.router", fromlist=["x"]).final_bonus_backfill(db, True, *[__import__("datetime").date.fromisoformat(x) for x in sys.argv[2:4]]),
+                                 "late-sale-bonus-preview": lambda db: __import__("app.modules.finance.payments", fromlist=["x"]).late_entry_backfill(db, False, __import__("datetime").date.fromisoformat(sys.argv[2] if len(sys.argv) > 2 else "2026-12-01")),
+                                 "late-sale-bonus-fix": lambda db: __import__("app.modules.finance.payments", fromlist=["x"]).late_entry_backfill(db, True, __import__("datetime").date.fromisoformat(sys.argv[2] if len(sys.argv) > 2 else "2026-12-01")),
                                  "certificates-preview": lambda db: __import__("app.services.certificates", fromlist=["x"]).backfill(db, False),
                                  "certificates-fix": lambda db: __import__("app.services.certificates", fromlist=["x"]).backfill(db, True),
                                  "tests-import-preview": lambda db: __import__("app.services.test_import", fromlist=["run"]).run(db, sys.argv[2], False),

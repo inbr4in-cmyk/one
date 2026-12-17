@@ -141,6 +141,7 @@ async def quote(body: PaymentIn, db: DB, actor: Actor = require("payments", "cre
 _IDEM_KEY = re.compile(r"^[A-Za-z0-9_\-:.]{8,64}$")
 # Without an Idempotency-Key, the same payment by the same person within this window is treated as a double tap.
 DOUBLE_TAP = timedelta(seconds=15)
+LATE_DAYS = 3
 BACKDATE_DAYS = 400
 
 
@@ -240,9 +241,11 @@ async def take_payment(body: PaymentIn, db: DB, response: Response, actor: Actor
         s.status = StudentStatus.ACTIVE
     if not s.office_user_id:
         s.office_user_id = actor.id
-    # An old payment typed in later: the parents were told back then, and no sales bonuses are paid retroactively.
-    if not backdated:
+    # An old payment typed in later: the parents were told back then, and no sales bonuses are paid retroactively,
+    # unless it is only a few days late in the same month (owner 17.12.2026: the bonuses still count then).
+    if not backdated or _late_ok(body.paid_on, today()):
         await _sale_facts(db, s, p, actor, was_left)
+    if not backdated:
         await notify_guardians(db, s, "payment", {"amount": f"{p.amount:,}".replace(",", " "), "what": f"абонемент «{pkg.name}»" if pkg else f"обучение ({level.name if level else ''})",
                                                   "lessons": q.lessons, "left": s.lessons_left}, ref=("payment", p.id))
     await write_audit(db, actor_id=actor.id, action="payment.create", entity="payment", entity_id=p.id, branch_id=p.branch_id,
@@ -286,21 +289,62 @@ async def _sale_facts(db: DB, s: Student, p: Payment, actor: Actor, was_left: bo
         await crm.move(db, lead, paid_stage, actor.id, f"Оплата {p.amount} тг")
     if not p.is_first:
         return
+    await trial_bonuses(db, s, p, lead, p.seller_id or actor.id, actor.id)
+
+
+async def trial_bonuses(db: DB, s: Student, p: Payment, lead: Lead, seller: int, actor_id: int | None) -> list[str]:
+    """The sale bonus (seller) and the trial teacher's retention bonus for a lead's first payment. Returns what was made."""
+    d = local(p.paid_at).date()
+    made: list[str] = []
     # Owner, 08.12.2026: the bonus goes to the teacher who gave the trial lesson, whatever group the student then
     # joins; after two trial lessons, to the one who gave the last one the client came to.
     trial = await db.scalar(select(Lesson).join(Attendance, Attendance.lesson_id == Lesson.id).where(
         Attendance.lead_id == lead.id, Attendance.status.in_((AttendanceStatus.PRESENT, AttendanceStatus.LATE)))
         .order_by(Lesson.starts_at.desc(), Lesson.id.desc()).limit(1))
     if trial is None:
-        return
-    seller = p.seller_id or actor.id
+        return made
     norm = await in_daily_norm(db, seller, "sale", d, ("payment", p.id))
-    await accrue_once(db, user_id=seller, kind="sale", amount=0 if norm else await rate(db, "office_sale", d), ref=("payment", p.id), on=d,
-                      branch_id=s.branch_id, description=f"Продажа после пробного: {s.full_name}" + (f" ({NORM_TEXT})" if norm else ""),
-                      created_by=actor.id)
-    await accrue_once(db, user_id=trial.actual_teacher_id or trial.teacher_id, kind="trial_retention",
-                      amount=await rate(db, "teacher_trial_retention", d), ref=("lead", lead.id), on=d,
-                      branch_id=s.branch_id, description=f"Удержание после пробного: {s.full_name}", created_by=actor.id)
+    amount = 0 if norm else await rate(db, "office_sale", d)
+    if await accrue_once(db, user_id=seller, kind="sale", amount=amount, ref=("payment", p.id), on=d, branch_id=s.branch_id,
+                         description=f"Продажа после пробного: {s.full_name}" + (f" ({NORM_TEXT})" if norm else ""), created_by=actor_id):
+        made.append(f"sale {amount} -> user {seller}")
+    teacher = trial.actual_teacher_id or trial.teacher_id
+    amount = await rate(db, "teacher_trial_retention", d)
+    if await accrue_once(db, user_id=teacher, kind="trial_retention", amount=amount, ref=("lead", lead.id), on=d,
+                         branch_id=s.branch_id, description=f"Удержание после пробного: {s.full_name}", created_by=actor_id):
+        made.append(f"trial_retention {amount} -> user {teacher}")
+    return made
+
+
+async def late_entry_backfill(db: DB, commit: bool, since: date) -> None:
+    """Job late-sale-bonus-preview|fix [from] (owner 17.12.2026): first payments typed in a day or three late (dated
+    back within the same month) got no sale / trial bonuses under the old rule; they get them now, dated the payment day."""
+    from app.models import User
+
+    rows = (await db.execute(select(Payment, Student).join(Student, Student.id == Payment.student_id).where(
+        Payment.category == "course", Payment.is_first.is_(True), Payment.is_return.is_(False), Student.lead_id.is_not(None),
+        Payment.paid_at >= at_local(since, time(0, 0))).order_by(Payment.paid_at))).all()
+    total = 0
+    for p, s in rows:
+        d, entered = local(p.paid_at).date(), local(p.created_at).date()
+        if d == entered or not _late_ok(d, entered):
+            continue
+        lead = await db.get(Lead, s.lead_id)
+        if lead is None:
+            continue
+        made = await trial_bonuses(db, s, p, lead, p.seller_id or p.received_by, None)
+        for m in made:
+            uid = int(m.rsplit(" ", 1)[1])
+            name = await db.scalar(select(User.full_name).where(User.id == uid))
+            print(f"{d:%d.%m.%Y} (внесено {entered:%d.%m})  {s.full_name}  {m.split(' -> ')[0]}  -> {name}")
+            total += int(m.split()[1])
+    print(f"total {total} tg", "SAVED" if commit else "(preview, nothing saved)")
+    await (db.commit() if commit else db.rollback())
+
+
+def _late_ok(paid_on: date, entered: date) -> bool:
+    """Owner 17.12.2026: a payment typed in up to 3 days late, in the same month, still gives the sales bonuses."""
+    return entered - timedelta(days=LATE_DAYS) <= paid_on <= entered and paid_on.strftime("%Y-%m") == entered.strftime("%Y-%m")
 
 
 @router.get("/payments-export.xlsx")

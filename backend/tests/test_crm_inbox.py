@@ -272,3 +272,42 @@ async def test_existing_student_writes_from_instagram_and_is_linked(client, db, 
     other = next(c for c in (await client.get("/api/inbox/conversations", headers=owner_h)).json() if c["lead"])
     r = await client.post(f"/api/inbox/conversations/{other['id']}/link-student", headers=owner_h, json={"student_id": sid})
     assert r.status_code == 200 and r.json()["lead"] is None and r.json()["student"]["id"] == sid
+
+
+async def test_payment_typed_in_a_day_late_still_pays_the_bonuses(db, client, owner_h):
+    """Owner 17.12.2026: a first payment typed in a day late (same month) still gives the sale and trial bonuses."""
+    from datetime import date
+
+    from app.modules.finance.payments import _late_ok
+    from app.services.clock import today
+
+    assert _late_ok(date(2026, 12, 10), date(2026, 12, 11)) and _late_ok(date(2026, 12, 8), date(2026, 12, 11))
+    assert not _late_ok(date(2026, 12, 7), date(2026, 12, 11)) and not _late_ok(date(2026, 11, 30), date(2026, 12, 1))
+    if today().day == 1:
+        return
+    bid = await branch_id(db, YANGI)
+    sales = await make_staff(db, "sales", [YANGI], "+77080000011", "Продажник")
+    teacher = await make_staff(db, "teacher", [YANGI], "+77080000012", "Учитель")
+    sh, th = await login(client, sales.phone), await login(client, teacher.phone)
+    lead = (await client.post("/api/crm/leads", headers=sh, json={"full_name": "Севгина", "phone": "+77017776611", "branch_id": bid})).json()
+    g = (await client.post("/api/groups", headers=owner_h, json={"name": "EL-9", "branch_id": bid,
+                                                                 "level_id": await level_id(db, "ELE"), "teacher_id": teacher.id})).json()
+    room = await db.scalar(select(Room).where(Room.branch_id == bid))
+    lesson = Lesson(branch_id=bid, group_id=g["id"], level_id=g["level_id"], teacher_id=teacher.id, room_id=room.id,
+                    starts_at=now() + timedelta(minutes=30), ends_at=now() + timedelta(minutes=120))
+    db.add(lesson)
+    await db.flush()
+    assert (await client.post(f"/api/crm/leads/{lead['id']}/trial", headers=sh, json={"lesson_id": lesson.id})).status_code == 200
+    lesson.starts_at = now() - timedelta(minutes=5)
+    await db.flush()
+    await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th, json={"topic": "Тема", "marks": [{"lead_id": lead["id"], "status": "present"}]})
+    from app.services.crm import stage_by_code
+    paid = await stage_by_code(db, "main", "paid")
+    await client.post(f"/api/crm/leads/{lead['id']}/stage", headers=owner_h, json={"stage_id": paid.id})
+    sid = (await client.post(f"/api/crm/leads/{lead['id']}/convert", headers=owner_h, json={})).json()["student_id"]
+    await client.post(f"/api/groups/{g['id']}/members", headers=owner_h, json={"student_id": sid})
+    r = await client.post("/api/payments", headers=owner_h, json={"student_id": sid, "lessons": 8, "method": "kaspi",
+                                                                  "paid_on": (today() - timedelta(days=1)).isoformat()})
+    assert r.status_code == 201, r.text
+    kinds = {(a.kind, a.user_id) for a in await db.scalars(select(Accrual))}
+    assert ("trial_retention", teacher.id) in kinds and any(k == "sale" for k, _ in kinds)
