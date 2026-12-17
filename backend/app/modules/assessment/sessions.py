@@ -790,6 +790,9 @@ async def set_marks(attempt_id: int, body: MarksIn, db: DB, actor: Actor = requi
     a.marks, a.manual_score, a.reviewed_by = marks, sum(marks.values()), actor.id
     a.score = a.auto_score + a.manual_score
     answered = [k for k in manual if (a.answers or {}).get(k)]
+    if a.status == "done" and t.kind == "final" and a.student_id:
+        from app.services.certificates import on_final_done
+        await on_final_done(db, a, t, actor.id)  # a mark changed after the result: the certificate follows the new score
     if a.status == "needs_review" and all(k in marks for k in answered):
         if t.kind == "final" and a.student_id:
             await finalize_final(db, a, t, actor.id)

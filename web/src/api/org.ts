@@ -21,6 +21,7 @@ export interface Room {
   status: 'active' | 'repair'
   /** fixed teacher pay for a lesson in this room; such a room cannot be deleted */
   teacher_rate?: number | null
+  cert_code?: string | null
   /** lessons here are away from the branch's door: Face ID does not check them */
   off_site?: boolean
 }
@@ -50,6 +51,7 @@ export interface Level {
   next_level_id: number | null
   is_kids: boolean
   teacher_rate?: number | null
+  cert_code?: string | null
   plan_rows?: number
 }
 
@@ -63,6 +65,7 @@ export interface LevelIn {
   duration_months: number
   next_level_id: number | null
   teacher_rate?: number | null
+  cert_code?: string | null
 }
 
 export interface StaffMember {

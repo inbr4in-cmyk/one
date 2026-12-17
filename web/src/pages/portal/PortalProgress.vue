@@ -3,6 +3,7 @@ import { nowMs } from '@/utils/clock'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiCard, UiEmptyState, UiIcon, UiSkeleton, UiTabs } from '@/components/ui'
+import StudentCertificates from '@/components/students/StudentCertificates.vue'
 import { portalApi, type PortalMark, type PortalTest } from '@/api/portal'
 import { usePortalStore } from '@/stores/portal'
 import { useToastStore } from '@/stores/toast'
@@ -98,6 +99,7 @@ const pct = (x: PortalTest) => (x.max_score ? Math.round((x.score / x.max_score)
   </template>
 
   <UiCard v-else>
+    <StudentCertificates v-if="portal.child" :key="portal.child.id" :student-id="portal.child.id" portal />
     <UiSkeleton v-if="!tests" :lines="4" />
     <UiEmptyState v-else-if="!tests.length" icon="tests" :title="t('portal.noTests')" />
     <div v-for="x in tests ?? []" :key="x.id" class="list-row">

@@ -19,6 +19,7 @@ from app.models.crm import (
 )
 from app.models.plan import ContentPlanItem, PlanStudents, SalesPlan, SalesPlanNorm  # noqa: F401
 from app.models.methodist import MethodistMark, ParentFeedback  # noqa: F401
+from app.models.certificate import Certificate  # noqa: F401
 from app.models.vocab import HomeworkVocab, VocabAttempt, VocabTopic  # noqa: F401
 from app.models.finance import Expense, ExpenseCategory, Payment, Refund, SubscriptionPackage
 from app.models.imports import ImportRef

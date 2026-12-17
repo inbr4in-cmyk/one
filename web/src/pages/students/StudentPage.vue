@@ -19,6 +19,7 @@ import AttendanceCard from '@/components/students/AttendanceCard.vue'
 import OldTestModal from '@/components/students/OldTestModal.vue'
 import StudentCoinsTab from '@/components/store/StudentCoinsTab.vue'
 import StudentFeedbackTab from '@/components/methodist/StudentFeedbackTab.vue'
+import StudentCertificates from '@/components/students/StudentCertificates.vue'
 import StudentLeadTab from '@/components/crm/StudentLeadTab.vue'
 import StudentBooksTab from '@/components/store/StudentBooksTab.vue'
 import { studentsApi, type Attempt, type AttendanceMark, type Guardian, type HistoryItem, type LedgerEntry, type Student } from '@/api/students'
@@ -443,6 +444,7 @@ const canRefund = (p: Payment) => auth.can('payments.refund') && p.refunded < p.
       <StudentBooksTab v-else-if="tab === 'books'" key="b" :student="s" @sold="afterPayment" />
       <UiCard v-else key="t" flush>
         <div v-if="canOldTest" class="old-add"><UiButton size="sm" icon="plus" data-testid="old-test-add" @click="oldTest = true">{{ t('nv.dec5.oldAdd') }}</UiButton></div>
+        <StudentCertificates :student-id="s.id" />
         <div v-if="!attempts" style="padding: 18px"><UiSkeleton :lines="3" /></div>
         <div v-else-if="attempts.length" class="card-b" style="padding-top: 6px">
           <div v-for="a in attempts" :key="a.id" class="list-row">

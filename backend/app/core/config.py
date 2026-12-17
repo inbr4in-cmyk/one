@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     totp_key: str = ""
 
     cors_origins: list[str] = ["http://localhost:5173"]
+    # the school site printed on documents (the QR on certificates opens <site_url>/cert/<token>)
+    site_url: str = "https://english.inbrain.kz"
     cookie_secure: bool = False
     # Set only when the API sits behind our nginx, which overwrites X-Real-IP; otherwise clients could spoof it.
     trust_proxy: bool = False

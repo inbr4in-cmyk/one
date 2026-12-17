@@ -45,6 +45,7 @@ class RoomIn(In):
     status: str = Field(default="active", pattern="^(active|repair)$")
     # only the network owner sets it; left out = unchanged
     teacher_rate: int | None = Field(default=None, ge=0, le=1_000_000)
+    cert_code: str | None = Field(default=None, pattern=r"^[A-Za-z0-9+]{1,8}$")  # A2, B1, FF3 … on the certificate
     off_site: bool | None = None  # left out = unchanged
 
 
@@ -85,6 +86,7 @@ class LevelOut(ORM):
     next_level_id: int | None
     is_kids: bool
     teacher_rate: int | None = None
+    cert_code: str | None = None
     archived_at: datetime | None
     plan_rows: int = 0  # lessons in the level's plan
 
@@ -253,9 +255,9 @@ async def update_level(level_id: int, body: LevelIn, db: DB, actor: Actor = requ
     before = snapshot(lv)
     if body.code and body.code != lv.code and await db.scalar(select(Level.id).where(Level.code == body.code)):
         raise bad_request("Уровень с таким кодом уже есть")
-    skip = (set() if body.code else {"code"}) | (set() if "teacher_rate" in body.model_fields_set else {"teacher_rate"})
+    skip = (set() if body.code else {"code"}) | (set() if "teacher_rate" in body.model_fields_set else {"teacher_rate"}) | (set() if "cert_code" in body.model_fields_set else {"cert_code"})
     for k, v in body.model_dump(exclude=skip).items():
-        setattr(lv, k, v or None if k == "teacher_rate" else v)
+        setattr(lv, k, v or None if k in ("teacher_rate", "cert_code") else v)
     lv.is_kids = lv.track == "kids"
     bb, aa = diff(before, snapshot(lv))
     await write_audit(db, actor_id=actor.id, action="level.update", entity="level", entity_id=lv.id, ip=actor.ip, before=bb, after=aa)

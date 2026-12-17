@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { certApi } from '@/api/certificates'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -114,6 +115,9 @@ async function copy() {
         <UiButton v-if="b.can_run" variant="primary" :loading="busy" @click="finish">{{ t('nv.gt.finish') }}</UiButton>
       </div>
 
+      <div v-if="b.kind === 'final' && b.status === 'finished' && b.checked" class="gs-run">
+        <UiButton icon="certificate" data-testid="session-certs" @click="certApi.session(b.id).catch(() => {})">{{ t('nv.cert.all') }}</UiButton>
+      </div>
       <div v-if="b.status !== 'finished'" class="gs-link">
         <small>{{ t('nv.gt.link') }}</small>
         <div class="row-actions"><span class="qr-link grow">{{ link }}</span><UiButton size="sm" icon="clip" @click="copy">{{ t('tests.qr.copy') }}</UiButton></div>

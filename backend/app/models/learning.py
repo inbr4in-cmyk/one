@@ -30,6 +30,7 @@ class Student(IdMixin, TimestampMixin, ArchiveMixin, Base):
 
     user_id: Mapped[int | None] = fk("users.id", nullable=True)
     full_name: Mapped[str] = mapped_column(String(255), index=True)
+    name_en: Mapped[StrN]  # «ФИО на английском» for the certificate: Имя Фамилия in Latin letters
     birth_date: Mapped[DateN]
     phone: Mapped[StrN] = mapped_column(String(32), index=True, default=None)
     photo_url: Mapped[StrN]

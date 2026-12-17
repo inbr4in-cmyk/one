@@ -8,7 +8,7 @@ from typing import Annotated
 import jwt
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from app.core.audit import write_audit
 from app.core.config import get_settings
@@ -380,41 +380,75 @@ class AttemptOut(ORM):
     can_delete: bool = False
 
 
-async def final_bonus(db: DB, a: Attempt, t: Test, s: Student, on: date, actor_id: int | None) -> dict | None:
-    """1 000 tg to the teacher for a good final (from 60 % of the points); once per student and level. Returns the new row."""
+async def _group_on(db: DB, student_id: int, level_id: int, on: date) -> Group | None:
+    """The student's group of this level on the test day (membership history); else the last one of that level."""
+    q = (select(Group).join(GroupMember, GroupMember.group_id == Group.id)
+         .where(GroupMember.student_id == student_id, Group.level_id == level_id))
+    g = await db.scalar(q.where(GroupMember.joined_on <= on, or_(GroupMember.left_on.is_(None), GroupMember.left_on > on))
+                        .order_by(GroupMember.joined_on.desc()).limit(1))
+    return g or await db.scalar(q.order_by(GroupMember.left_on.is_(None).desc(), GroupMember.joined_on.desc()).limit(1))
+
+
+async def give_final_bonus(db: DB, s: Student, level_id: int | None, score: int | None, max_score: int | None, on: date,
+                           actor_id: int | None) -> dict | None:
+    """1 000 tg to the teacher for a good final (from 60 % of the points); once per student and level (the same ref for
+    an online attempt and a hand-typed old score, so one never pays twice). Returns the new row, or why it was skipped."""
     from app.modules.assessment.sessions import THRESHOLDS
 
-    if not (t.max_score and a.score is not None and a.score * 100 >= THRESHOLDS["final"] * t.max_score):
+    if not (level_id and max_score and score is not None and score * 100 >= THRESHOLDS["final"] * max_score):
         return None
-    # the group of the test's level; a student moved up meanwhile keeps his last group of that level
-    g = await db.scalar(select(Group).join(GroupMember, GroupMember.group_id == Group.id)
-                        .where(GroupMember.student_id == s.id, Group.level_id == t.level_id)
-                        .order_by(GroupMember.left_on.is_(None).desc(), GroupMember.joined_on.desc()).limit(1))
+    g = await _group_on(db, s.id, level_id, on)
     if g is None or not g.teacher_id:
-        return None
+        return {"skip": "нет группы этого уровня" if g is None else "у группы нет учителя", "student": s.full_name,
+                "score": f"{score}/{max_score}", "day": on}
     amount = await rate(db, "teacher_final_test_bonus", on)
-    if await accrue_once(db, user_id=g.teacher_id, kind="final_test", amount=amount, ref=(f"final:{t.level_id}", s.id), on=on,
-                         branch_id=g.branch_id, description=f"Финальный тест: {s.full_name}, {a.score}/{t.max_score}", created_by=actor_id):
-        return {"teacher_id": g.teacher_id, "student": s.full_name, "score": f"{a.score}/{t.max_score}", "amount": amount, "day": on}
+    if await accrue_once(db, user_id=g.teacher_id, kind="final_test", amount=amount, ref=(f"final:{level_id}", s.id), on=on,
+                         branch_id=g.branch_id, description=f"Финальный тест: {s.full_name}, {score}/{max_score}", created_by=actor_id):
+        return {"teacher_id": g.teacher_id, "student": s.full_name, "score": f"{score}/{max_score}", "amount": amount, "day": on,
+                "group": g.name}
     return None
 
 
-async def final_bonus_backfill(db: DB, commit: bool) -> None:
-    """Job final-bonus-preview|fix (owner 17.12.2026): the finals already done when the bar was 100 points."""
-    from app.models import User
+async def final_bonus(db: DB, a: Attempt, t: Test, s: Student, on: date, actor_id: int | None) -> dict | None:
+    r = await give_final_bonus(db, s, t.level_id, a.score, t.max_score, on, actor_id)
+    return None if r and "skip" in r else r
 
-    made = []
+
+async def final_bonus_backfill(db: DB, commit: bool, since: date | None = None, until: date | None = None) -> None:
+    """Job final-bonus-preview|fix [from] [to] (owner 17.12.2026): the finals already done when the bar was 100 points,
+    online attempts and the scores typed in by hand («старые тесты»); dated the test day, so November goes into November."""
+    from app.models import Level, OldTestScore, User
+
+    facts = []  # (day, student id, level id, score, max)
     for a, t in (await db.execute(select(Attempt, Test).join(Test, Test.id == Attempt.test_id)
-                                  .where(Test.kind == "final", Attempt.status == "done", Attempt.student_id.is_not(None))
-                                  .order_by(Attempt.finished_at))).all():
-        s = await db.get(Student, a.student_id)
-        row = await final_bonus(db, a, t, s, local(a.finished_at).date() if a.finished_at else today(), None)
-        if row:
-            row["teacher"] = (await db.get(User, row["teacher_id"])).full_name
-            made.append(row)
+                                  .where(Test.kind == "final", Attempt.status == "done", Attempt.student_id.is_not(None),
+                                         Attempt.voided_at.is_(None)))).all():
+        facts.append((local(a.finished_at).date() if a.finished_at else today(), a.student_id, t.level_id, a.score, t.max_score))
+    for o in await db.scalars(select(OldTestScore).where(OldTestScore.kind == "final", OldTestScore.archived_at.is_(None))):
+        facts.append((o.taken_on, o.student_id, o.level_id, o.score, o.max_score))
+    made, skipped = [], []
+    for day, sid, lid, score, top in sorted(facts, key=lambda f: (f[0], f[1])):
+        if (since and day < since) or (until and day > until):
+            continue
+        s = await db.get(Student, sid)
+        r = await give_final_bonus(db, s, lid, score, top, day, None)
+        if not r:
+            continue
+        r["level"] = (await db.get(Level, lid)).name
+        if "skip" in r:
+            skipped.append(r)
+            continue
+        r["teacher"] = (await db.get(User, r["teacher_id"])).full_name
+        made.append(r)
     for r in made:
-        print(f"{r['day']}  {r['teacher']}  +{r['amount']}  {r['student']} {r['score']}")
-    print(f"{len(made)} bonuses, {sum(r['amount'] for r in made)} tg", "SAVED" if commit else "(preview, nothing saved)")
+        print(f"{r['day']:%d.%m.%Y}  {r['teacher']}  +{r['amount']}  {r['student']}  {r['level']}  {r['score']}  ({r['group']})")
+    for r in skipped:
+        print(f"SKIP {r['day']:%d.%m.%Y}  {r['student']}  {r['level']}  {r['score']}: {r['skip']}")
+    by_month: dict[str, int] = {}
+    for r in made:
+        by_month[f"{r['day']:%m.%Y}"] = by_month.get(f"{r['day']:%m.%Y}", 0) + r["amount"]
+    print(f"{len(made)} bonuses, {sum(r['amount'] for r in made)} tg", by_month, f"skipped {len(skipped)}",
+          "SAVED" if commit else "(preview, nothing saved)")
     await (db.commit() if commit else db.rollback())
 
 
@@ -427,6 +461,8 @@ async def finalize_final(db: DB, a: Attempt, t: Test, actor_id: int | None) -> N
     s = await db.get(Student, a.student_id)
     d = today()
     await final_bonus(db, a, t, s, d, actor_id)
+    from app.services.certificates import on_final_done
+    await on_final_done(db, a, t, actor_id)  # the certificate (owner's ТЗ, 17.12.2026)
     if t.pass_score is None or a.score >= t.pass_score:
         await award_auto(db, s.id, "final_test", ("test", t.id), f"Финальный тест: {a.score}")
 

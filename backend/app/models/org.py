@@ -46,6 +46,7 @@ class Level(IdMixin, TimestampMixin, ArchiveMixin, Base):
     track: Mapped[str] = mapped_column(String(16), default="adults")  # adults | kids | exam
     duration_months: Mapped[Int]
     next_level_id: Mapped[int | None] = fk("levels.id", nullable=True)
+    cert_code: Mapped[str | None] = mapped_column(String(8), nullable=True, default=None)  # A2, B1, FF3 … on the certificate
     is_kids: Mapped[bool] = mapped_column(Boolean, default=False)
     # Teacher pay per held lesson of this course in any format (group, duo, individual); None = the usual rates.
     teacher_rate: Mapped[int | None] = mapped_column(Integer, nullable=True)

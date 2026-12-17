@@ -195,6 +195,7 @@ class StaffPatch(In):
     role_ids: list[int] | None = None
     branch_ids: list[int] | None = None
     is_active: bool | None = None
+    name_en: str | None = Field(default=None, max_length=255)  # Latin name on certificates (teacher)
 
 
 class StaffOut(BaseModel):
@@ -203,6 +204,7 @@ class StaffOut(BaseModel):
     phone: str | None
     position: str | None
     birth_date: date | None = None
+    name_en: str | None = None
     salary: int | None
     pay_scheme: str | None = None
     is_active: bool
@@ -218,7 +220,7 @@ def staff_out(u: User, actor: Actor) -> StaffOut:
     return StaffOut(
         id=u.id, full_name=u.full_name,
         phone=u.phone if actor.can("students", "view_contacts") or actor.is_owner else mask_phone(u.phone),
-        position=u.position, birth_date=u.birth_date, salary=u.salary if see_salary or u.id == actor.id else None,
+        position=u.position, birth_date=u.birth_date, name_en=u.name_en, salary=u.salary if see_salary or u.id == actor.id else None,
         pay_scheme=u.pay_scheme if see_salary or u.id == actor.id else None,
         is_active=u.is_active, totp_enabled=u.totp_enabled, last_login_at=u.last_login_at,
         roles=[{"id": ur.role.id, "name": ur.role.name, "code": ur.role.code} for ur in u.roles],
@@ -327,6 +329,8 @@ async def update_staff(user_id: int, body: StaffPatch, db: DB, actor: Actor = re
         v = getattr(body, f)
         if v is not None:
             setattr(u, f, v)
+    if body.name_en is not None:
+        u.name_en = " ".join(body.name_en.split()) or None
     if body.role_ids is not None or body.branch_ids is not None:
         role_ids = body.role_ids if body.role_ids is not None else [ur.role_id for ur in u.roles]
         branch_ids = body.branch_ids if body.branch_ids is not None else [b.branch_id for b in u.branches]

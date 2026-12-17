@@ -26,6 +26,7 @@ from app.modules.plan import router as plan_router
 from app.modules.content_plan import router as content_plan_router
 from app.modules.methodist import router as methodist_router
 from app.modules.branchdash import router as branchdash_router
+from app.modules.certificates import router as certificates_router
 from app.modules.vocab import router as vocab_router
 from app.modules.work.debt import router as debt_router
 from app.modules.work.freeze_req import router as freeze_req_router
@@ -46,5 +47,5 @@ from app.modules.games.quiz import router as quiz_router
 from app.modules.ai_access import router as ai_router
 
 ROUTERS = [ai_router, library_router, school_router, games_router, quiz_router, reports_router, ads_router, auth_router, admin_router, org_router, students_router, academics_router, payments_router, crm_tasks_router, crm_calls_router, crm_router, inbox_router, tests_router, survey_router, forms_router, test_sessions_router, chats_router,
-           finance_router, statements_router, plan_router, content_plan_router, methodist_router, branchdash_router, vocab_router, payroll_router, support_router, trial_level_router, debt_router, freeze_req_router, kaspi_pay_router, tasks_router, staff_tests_router, staff_router, profile_router, store_router, compliance_router,
+           finance_router, statements_router, plan_router, content_plan_router, methodist_router, branchdash_router, certificates_router, vocab_router, payroll_router, support_router, trial_level_router, debt_router, freeze_req_router, kaspi_pay_router, tasks_router, staff_tests_router, staff_router, profile_router, store_router, compliance_router,
            portal_router, search_router, import_router, old_crm_import_router]
