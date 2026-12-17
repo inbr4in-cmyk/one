@@ -430,6 +430,14 @@ async def minutely(db: AsyncSession) -> dict:
         out["ads"] = await ads_sync(db, 2)
         await db.commit()
         out["fx"] = await fx_sync(db, 3)
+    if _meta.ig_token() and await once("ig-content-hourly", 3600):
+        # owner 17.12.2026: the content plan marks «Вышло» by itself from Instagram
+        from app.services import content_ig
+        try:
+            out["ig_content"] = await content_ig.sync(db)
+        except Exception as e:  # never stop the other jobs of the minute
+            await db.rollback()
+            out["ig_content"] = {"error": type(e).__name__}
     out["wa_retried"] = await retry_failed(db)
     await db.commit()
     out["calls"] = await binotel_sync(db)
@@ -845,7 +853,7 @@ if __name__ == "__main__":
     else:
         print(asyncio.run(_run({"minutely": minutely, "nightly": nightly, "leave-followups": leave_followups,
                                  "close-left-members": close_left_members, "staff-chat": staff_chat, "review-account": review_account,
-                                 "instagram-names": instagram_names, "ig-check": ig_check, "ads-sync": lambda db: ads_sync_cli(db, int(sys.argv[2]) if len(sys.argv) > 2 else 7), "fx-sync": lambda db: fx_sync(db, int(sys.argv[2]) if len(sys.argv) > 2 else 40), "binotel-sync": binotel_sync, "birthdays": birthdays,
+                                 "instagram-names": instagram_names, "ig-check": ig_check, "ig-content-preview": lambda db: __import__("app.services.content_ig", fromlist=["x"]).sync(db, None, commit=False), "ig-content-fix": lambda db: __import__("app.services.content_ig", fromlist=["x"]).sync(db, None), "ads-sync": lambda db: ads_sync_cli(db, int(sys.argv[2]) if len(sys.argv) > 2 else 7), "fx-sync": lambda db: fx_sync(db, int(sys.argv[2]) if len(sys.argv) > 2 else 40), "binotel-sync": binotel_sync, "birthdays": birthdays,
                                  "test-bpt2": lambda db: __import__("app.services.test_data", fromlist=["seed_bpt2"]).seed_bpt2(db),
                                  "about-add": lambda db: about_add(db, sys.argv[2]),
                                  "final-bonus-preview": lambda db: __import__("app.modules.assessment.router", fromlist=["x"]).final_bonus_backfill(db, False, *[__import__("datetime").date.fromisoformat(x) for x in sys.argv[2:4]]),

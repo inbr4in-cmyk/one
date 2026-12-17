@@ -5,6 +5,7 @@ import hmac
 import logging
 import os
 import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -273,51 +274,95 @@ async def ads_insights(since, until, by_age: bool = False, by_ad: bool = False) 
     return out
 
 
-async def ig_check(usernames: list[str] | None = None) -> list[str]:
-    """Owner, 17.12.2026: can the school's Instagram key read posts, stories and statistics (content-plan auto-check)?
-    Returns lines with HTTP status, Meta's error code/message and counts only; the key itself is never in the output."""
-    token, s = ig_token(), get_settings()
+
+# ---------- content plan: what went out on the school's Instagram accounts (read only) ----------
+MEDIA_FIELDS = "id,media_type,media_product_type,timestamp,permalink"
+
+
+async def _get(client: httpx.AsyncClient, url: str, token: str, params: dict) -> tuple[int, dict]:
+    try:
+        r = await client.get(url, params=params, headers={"Authorization": f"Bearer {token}"})
+        data = r.json()
+    except (httpx.HTTPError, ValueError) as e:
+        return 0, {"error": {"message": f"network {type(e).__name__}"}}
+    return r.status_code, data if isinstance(data, dict) else {}
+
+
+def _err(code: int, data: dict, token: str) -> str | None:
+    if code < 400 and "error" not in data:
+        return None
+    e = data.get("error") or {}
+    return f"HTTP {code} code={e.get('code')} {str(e.get('message', ''))[:200].replace(token, '***')}"
+
+
+async def ig_accounts(client: httpx.AsyncClient) -> tuple[list[dict], list[str]]:
+    """The school's Instagram account the platform reads (owner 17.12.2026: only @1eng.kz, the account of Direct
+    messages, with the key it already has). [{id, username, token}], problems."""
+    s, token = get_settings(), ig_token()
     if not token:
-        return ["нет ключа Instagram"]
-    base, ig = _ig_graph(token), (s.ig_page_id if not token.startswith("IG") else "me")
-    out = [f"key kind: {'Instagram login (IGAA)' if token.startswith('IG') else 'Facebook/Unified (EAA)'}; graph {s.meta_graph_version}"]
-    media_fields = "id,media_type,media_product_type,timestamp,permalink,like_count,comments_count"
-    checks = [
-        ("account", f"{base}/{ig}", {"fields": "id,username,media_count,followers_count"}),
-        ("media", f"{base}/{ig}/media", {"fields": media_fields, "limit": 5}),
-        ("stories", f"{base}/{ig}/stories", {"fields": "id,media_type,timestamp"}),
-        ("insights(account reach, day)", f"{base}/{ig}/insights", {"metric": "reach", "period": "day"}),
-    ]
-    for u in usernames or []:
-        u = u.strip().lstrip("@")
-        if u:
-            checks.append((f"business_discovery @{u}", f"{base}/{ig}",
-                           {"fields": f"business_discovery.username({u}){{username,media_count,media.limit(3){{timestamp,media_product_type,permalink}}}}"}))
+        return [], ["no Instagram key"]
+    who = "me" if token.startswith("IG") else s.ig_page_id
+    code, data = await _get(client, f"{_ig_graph(token)}/{who}", token, {"fields": "id,username"})
+    if err := _err(code, data, token):
+        return [], [f"Instagram: {err}"]
+    return [{"id": data.get("id") or who, "username": data.get("username"), "token": token}], []
+
+
+async def ig_recent(client: httpx.AsyncClient, acc: dict, since: datetime, pages: int = 6) -> tuple[list[dict], list[str]]:
+    """Posts and Reels since a moment plus the stories live now (Instagram keeps stories 24 hours)."""
+    token, out, problems = acc["token"], [], []
+    base = _ig_graph(token)
+    url, params = f"{base}/{acc['id']}/media", {"fields": MEDIA_FIELDS, "limit": 50}
+    for _ in range(pages):  # 50 posts a page
+        code, data = await _get(client, url, token, params)
+        if err := _err(code, data, token):
+            problems.append(f"@{acc.get('username')} media: {err}")
+            break
+        rows = data.get("data") or []
+        out += rows
+        nxt = (data.get("paging") or {}).get("next")
+        if not rows or not nxt or not nxt.startswith("https://graph.") or _ts(rows[-1].get("timestamp")) < since:
+            break
+        url, params = nxt, {}
+    out = [m for m in out if _ts(m.get("timestamp")) >= since]
+    code, data = await _get(client, f"{base}/{acc['id']}/stories", token, {"fields": MEDIA_FIELDS})
+    if err := _err(code, data, token):
+        problems.append(f"@{acc.get('username')} stories: {err}")
+    else:
+        out += [{**m, "media_product_type": "STORY"} for m in data.get("data") or []]
+    return out, problems
+
+
+def _ts(v) -> datetime:
+    try:
+        return datetime.strptime(str(v), "%Y-%m-%dT%H:%M:%S%z")
+    except ValueError:
+        return datetime.min.replace(tzinfo=UTC)
+
+
+async def ig_check(usernames: list[str] | None = None) -> list[str]:
+    """Owner, 17.12.2026: what the platform can read on Instagram (accounts, posts, stories, statistics).
+    Statuses and counts only: no key is ever printed."""
+    s = get_settings()
+    out = [f"key: {'set' if ig_token() else 'not set'}; graph {s.meta_graph_version}"]
     async with httpx.AsyncClient(timeout=20) as client:
-        for name, url, params in checks:
-            try:
-                r = await client.get(url, params=params, headers={"Authorization": f"Bearer {token}"})
-                data = r.json()
-            except (httpx.HTTPError, ValueError) as e:
-                out.append(f"{name}: network error {type(e).__name__}")
-                continue
-            if r.status_code >= 400 or "error" in data:
-                err = data.get("error") or {}
-                msg = str(err.get("message", ""))[:200].replace(token, "***")
-                out.append(f"{name}: HTTP {r.status_code} FAIL code={err.get('code')} sub={err.get('error_subcode')} {msg}")
-                continue
-            if name == "account":
-                out.append(f"account: OK @{data.get('username')} media_count={data.get('media_count')} followers={data.get('followers_count')}")
-            elif name.startswith("business_discovery"):
-                bd = data.get("business_discovery") or {}
-                rows = (bd.get("media") or {}).get("data") or []
-                out.append(f"{name}: OK media_count={bd.get('media_count')} last: " +
-                           "; ".join(f"{m.get('timestamp')} {m.get('media_product_type')}" for m in rows))
-            elif name.startswith("insights"):
-                out.append(f"{name}: OK metrics={[m.get('name') for m in data.get('data') or []]}")
-            else:
-                rows = data.get("data") or []
-                out.append(f"{name}: OK {len(rows)} items: " + "; ".join(
-                    f"{m.get('timestamp')} {m.get('media_product_type') or m.get('media_type')}"
-                    f"{' likes=' + str(m['like_count']) if 'like_count' in m else ''}" for m in rows))
+        accs, problems = await ig_accounts(client)
+        out += problems
+        for acc in accs:
+            token, base = acc["token"], _ig_graph(acc["token"])
+            code, data = await _get(client, f"{base}/{acc['id']}", token, {"fields": "username,media_count,followers_count"})
+            out.append(f"@{acc.get('username')}: " + (_err(code, data, token) or
+                       f"OK media_count={data.get('media_count')} followers={data.get('followers_count')}"))
+            rows, probs = await ig_recent(client, acc, datetime.now(UTC) - timedelta(days=3))
+            out += probs
+            kinds: dict[str, int] = {}
+            for m in rows:
+                kinds[m.get("media_product_type") or m.get("media_type") or "?"] = kinds.get(m.get("media_product_type") or m.get("media_type") or "?", 0) + 1
+            out.append(f"@{acc.get('username')} last 3 days + live stories: {kinds or 'nothing'}")
+            code, data = await _get(client, f"{base}/{acc['id']}/insights", token, {"metric": "reach", "period": "day"})
+            out.append(f"@{acc.get('username')} statistics: " + (_err(code, data, token) or "OK"))
+        seen = {str(a.get("username") or "").lower() for a in accs}
+        for u in usernames or []:
+            if u.lower() not in seen:
+                out.append(f"@{u} (in the content plan): not connected")
     return out
