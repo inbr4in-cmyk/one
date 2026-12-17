@@ -41,7 +41,16 @@ def _account_of(item_account: str | None, usernames: list[str]) -> str | None:
     for u in sorted(usernames, key=len, reverse=True):
         if u and u in a:
             return u
+    bare = a.strip().lstrip("@").strip()  # «@1eng» or «1eng kz» written in the plan
+    for u in usernames:
+        if bare and (u.startswith(bare) and (len(bare) == len(u) or u[len(bare)] == ".") or bare.replace(" ", ".") == u):
+            return u
     return None  # a line without an account (shooting, videographer's work) is never matched
+
+
+def plain(link: str | None) -> str:
+    """https://www.instagram.com/reel/X/?igsh=… and …/reel/X are the same post."""
+    return (link or "").split("?")[0].rstrip("/").lower().replace("://instagram.com", "://www.instagram.com")
 
 
 def match(items: list[ContentPlanItem], media: dict[str, list[dict]]) -> int:
@@ -67,7 +76,7 @@ def match(items: list[ContentPlanItem], media: dict[str, list[dict]]) -> int:
         got = buckets.get(key) or []
         # lines a person marked take their share first, the rest goes to automatic ones in the plan's order
         left = len(got) - sum((i.done_qty if i.done_qty is not None else i.qty) for i in its
-                              if i.marked_by is not None and i.status == "published")
+                              if i.status == "published" and i.note != AUTO)
         used = 0
         for it in sorted(its, key=lambda i: (i.position, i.id or 0)):
             if it.marked_by is not None or (it.status not in ("planned", "ready", "missed") and it.note != AUTO):
@@ -113,10 +122,10 @@ async def sync(db: AsyncSession, days: int | None = 3, commit: bool = True) -> d
     if days is None:  # the one-off check from the command line prints what it does
         for line in report:
             print(line)
-        links = {i.link for i in items if i.link}
+        links = {plain(i.link) for i in items if i.link}
         for u, rows in media.items():
             for m in rows:
-                if m.get("permalink") not in links and meta._ts(m.get("timestamp")) >= local_day_start(first):
+                if plain(m.get("permalink")) not in links and meta._ts(m.get("timestamp")) >= local_day_start(first):
                     print(f"not in the plan: @{u} {local(meta._ts(m.get('timestamp'))):%Y-%m-%d %H:%M} {kind_of_media(m)} {m.get('permalink')}")
     if commit:
         await db.commit()
