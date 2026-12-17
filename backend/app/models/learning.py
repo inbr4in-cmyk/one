@@ -302,3 +302,16 @@ class LessonSurveyAnswer(IdMixin, Base):
     survey_id: Mapped[int] = fk("lesson_surveys.id")
     at: Mapped[DT]
     answers: Mapped[list] = mapped_column(JSONB, default=list)  # one value per question: 1..5 or a text
+
+
+class GroupLevel(IdMixin, TimestampMixin, Base):
+    """A group's levels one after another (owner, 17.12.2026): after the final the methodist moves the group to the next
+    level from a date; the level before is «закончен» the day before. The open row (finished_on empty) is the current one."""
+
+    __tablename__ = "group_levels"
+
+    group_id: Mapped[int] = fk("groups.id", index=True)
+    level_id: Mapped[int] = fk("levels.id")
+    started_on: Mapped[DateN]
+    finished_on: Mapped[DateN]
+    created_by: Mapped[IntN]

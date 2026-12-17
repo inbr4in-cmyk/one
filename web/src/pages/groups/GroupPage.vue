@@ -11,6 +11,7 @@ import GroupFormDrawer from '@/components/schedule/GroupFormDrawer.vue'
 import HomeworkDrawer from '@/components/homework/HomeworkDrawer.vue'
 import HomeworkModal from '@/components/homework/HomeworkModal.vue'
 import GroupMethodics from '@/components/school/GroupMethodics.vue'
+import GroupLevels from '@/components/school/GroupLevels.vue'
 import { academicsApi, type Group, type GroupMember, type Homework, type Lesson } from '@/api/academics'
 import type { Room } from '@/api/org'
 import type { StudentListItem } from '@/api/students'
@@ -320,6 +321,7 @@ const lessonState = (l: Lesson) => (l.status === 'cancelled' ? 'red' : l.attenda
           <p v-if="!members.length" class="muted m0">{{ t('groups.noMembers') }}</p>
         </template>
       </UiCard>
+      <GroupLevels v-if="g.kind !== 'club'" :group-id="g.id" :level-id="g.level_id" :members="members ?? []" @changed="load" />
 
       <div class="grid">
         <UiCard :title="t('groups.schedule')" icon="cal">

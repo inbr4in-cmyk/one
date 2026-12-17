@@ -208,6 +208,9 @@ export interface Methodics {
   items: { lesson_id: number; at: string; teacher: string; plan_no: number | null; plan_title: string | null; plan_kind: string | null; note: string | null; off_plan: boolean; expected: string | null }[]
 }
 
+export interface GroupLevelRow { level_id: number; level: string | null; started_on: string | null; finished_on: string | null; students: number; certificates: number }
+export interface StudentLevelRow { level_id: number; level: string; group_id: number; group: string; finished_on: string; certificate_id: number | null }
+
 export const academicsApi = {
   groups: (p: { branch_id?: number | null; level_id?: number | null; teacher_id?: number | null } = {}) =>
     http.get<Group[]>(`/groups${qs(p)}`),
@@ -218,6 +221,9 @@ export const academicsApi = {
     http.post<{ members: string[]; members_skipped: string[]; lessons: number; lessons_skipped: string[]; rules: number }>(`/groups/${id}/restore${preview ? '?preview=true' : ''}`),
   archiveGroup: (id: number, finished_on?: string) => http.post<null>(`/groups/${id}/archive`, { finished_on }),
   members: (id: number) => http.get<GroupMember[]>(`/groups/${id}/members`),
+  groupLevels: (id: number) => http.get<{ items: GroupLevelRow[]; next_level_id: number | null; can_change: boolean }>(`/groups/${id}/levels`),
+  levelUp: (id: number, body: { level_id: number; on: string; remove: number[] }) => http.post<{ removed: number }>(`/groups/${id}/level-up`, body, { silent: true }),
+  studentLevels: (id: number) => http.get<StudentLevelRow[]>(`/students/${id}/levels`),
   methodics: (id: number) => http.get<Methodics>(`/groups/${id}/methodics`, { silent: true }),
   addMember: (id: number, student_id: number, joined_on?: string) => http.post<{ ok: boolean }>(`/groups/${id}/members`, { student_id, joined_on }),
   memberSince: (id: number, studentId: number, joined_on: string) => http.patch<{ ok: boolean }>(`/groups/${id}/members/${studentId}`, { joined_on }),

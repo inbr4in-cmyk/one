@@ -430,6 +430,62 @@ async def change_member_since(group_id: int, student_id: int, body: MemberSinceI
     return {"ok": True}
 
 
+class LevelUpIn(In):
+    level_id: int = Field(ge=1)
+    on: date
+    remove: list[int] = Field(default_factory=list, max_length=100)
+
+
+def _can_level_up(actor: Actor) -> bool:
+    return actor.can("methodist", "edit") or actor.can("students", "archive")
+
+
+@router.get("/groups/{group_id}/levels")
+async def group_levels(group_id: int, db: DB, actor: Actor = require_staff()) -> dict:
+    """The group's levels one after another, each finished one with the number of students and certificates."""
+    from app.services import group_levels as gl
+
+    g = await _get_group(db, actor, group_id)
+    nxt = await db.scalar(select(Level.next_level_id).where(Level.id == g.level_id)) if g.level_id else None
+    return {"items": await gl.history(db, g), "next_level_id": nxt, "can_change": _can_level_up(actor) and g.kind != "club"}
+
+
+@router.post("/groups/{group_id}/level-up")
+async def level_up(group_id: int, body: LevelUpIn, db: DB, actor: Actor = require_staff()) -> dict:
+    """«Изменить уровень» (owner, 17.12.2026): the methodist moves the group to the next level from a date and takes
+    out who does not go on. Up to 92 days back, 31 ahead."""
+    from app.services import group_levels as gl
+
+    if not _can_level_up(actor):
+        raise forbidden("Уровень группы меняет методист или администратор")
+    g = await _get_group(db, actor, group_id)
+    if g.kind == "club" or not g.level_id:
+        raise bad_request("У этой группы нет уровня")
+    if await db.get(Level, body.level_id) is None:
+        raise bad_request("Уровень не найден")
+    if not today() - timedelta(days=92) <= body.on <= today() + timedelta(days=31):
+        raise bad_request("Дата: не раньше чем 92 дня назад и не позже чем через 31 день")
+    before = g.level_id
+    try:
+        out = await gl.level_up(db, g, g.level_id, body.level_id, body.on, set(body.remove), actor.id)
+    except ValueError as e:
+        raise bad_request(str(e)) from None
+    await write_audit(db, actor_id=actor.id, action="group.level_up", entity="group", entity_id=g.id, branch_id=g.branch_id,
+                      ip=actor.ip, before={"level_id": before}, after={"level_id": g.level_id, "on": body.on.isoformat(),
+                                                                         "removed": body.remove})
+    await db.commit()
+    return out
+
+
+@router.get("/students/{student_id}/levels")
+async def student_levels(student_id: int, db: DB, actor: Actor = require("students", "view")) -> list[dict]:
+    """The levels a student finished with his groups (owner, 17.12.2026)."""
+    from app.services import group_levels as gl
+
+    s = await get_student_scoped(db, actor, student_id, "students", "view")
+    return await gl.student_levels(db, s.id)
+
+
 @router.delete("/groups/{group_id}/members/{student_id}", status_code=204)
 async def remove_member(group_id: int, student_id: int, db: DB, actor: Actor = require("students", "edit")) -> None:
     g = await _get_group(db, actor, group_id, "edit")

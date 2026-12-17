@@ -3,11 +3,15 @@ import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiChip, UiIcon, UiPrompt } from '@/components/ui'
 import { certApi, type Cert } from '@/api/certificates'
+import { academicsApi, type StudentLevelRow } from '@/api/academics'
+import { dmy } from '@/utils/dates'
+import type { Locale } from '@/i18n'
 import { apiErr } from '@/utils/err'
 
 /** Student card → «Тесты»: the certificates issued after a passed Final Test (owner's ТЗ, 17.12.2026). */
 const props = defineProps<{ studentId: number; portal?: boolean }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const levels = ref<StudentLevelRow[]>([])
 const items = ref<Cert[]>([])
 const canManage = ref(false)
 const busy = ref(0)
@@ -22,6 +26,7 @@ async function load() {
       const r = await certApi.list(props.studentId)
       items.value = r.items
       canManage.value = r.can_manage
+      levels.value = await academicsApi.studentLevels(props.studentId).catch(() => [])
     }
   } catch {
     items.value = []
@@ -59,6 +64,16 @@ async function revoke(reason: string) {
 </script>
 
 <template>
+  <div v-if="levels.length" class="certs" data-testid="finished-levels">
+    <h3 class="certs-h"><UiIcon name="level" :size="18" />{{ t('nv.glv.finished') }}</h3>
+    <div v-for="l in levels" :key="`${l.group_id}-${l.level_id}`" class="list-row">
+      <div class="grow">
+        <b>{{ l.level }}</b>
+        <span><RouterLink :to="`/groups/${l.group_id}`">{{ l.group }}</RouterLink> · {{ t('nv.glv.done') }} {{ dmy(l.finished_on, locale as Locale) }}</span>
+      </div>
+      <UiChip v-if="l.certificate_id" tone="ok" small icon="certificate">{{ t('nv.glv.cert') }}</UiChip>
+    </div>
+  </div>
   <div v-if="items.length" class="certs" data-testid="certificates">
     <h3 class="certs-h"><UiIcon name="certificate" :size="18" />{{ t('nv.cert.title') }}</h3>
     <div v-for="c in items" :key="c.id" class="list-row" :class="{ off: c.revoked_at }">

@@ -27,7 +27,7 @@ from app.modules.assessment.router import Answer, finalize_final, is_right
 from app.modules.portal.access import portal_student
 from app.modules.students.scope import get_student_scoped
 from app.services import crm
-from app.services.clock import now, today
+from app.services.clock import local, now, today
 
 router = APIRouter(tags=["tests"])
 KINDS = ("progress", "final")
@@ -77,6 +77,13 @@ async def _summary(db: DB, ts: TestSession) -> None:
     body = f"Ниже порога {limit}: {len(low)} из {len(done)}. Средний результат: {avg}." + (f" {', '.join(names)[:300]}" if names else "")
     for uid in await retention.methodists(db, ts.branch_id):
         await crm.alert(db, uid, "test", f"Результаты теста: {t.title}, группа {g.name}", body=body, link=f"/tests/sessions/{ts.id}")
+    if t.kind == "final" and g is not None and g.level_id:
+        # owner 17.12.2026: after the final the methodist moves the group to the next level («Изменить уровень»)
+        from app.models import Level
+        from app.services import group_levels
+
+        lv = await db.get(Level, t.level_id or g.level_id)
+        await group_levels.ask_methodist(db, g, lv.name if lv else "уровень", local(ts.finished_at or now()).date())
 
 
 async def _finish(db: DB, ts: TestSession, at: datetime) -> None:
