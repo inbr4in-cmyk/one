@@ -54,6 +54,9 @@ async def level_up(db: AsyncSession, g: Group, from_level: int, to_level: int, o
     start = at_local(on, time(0, 0))
     for lesson in await db.scalars(select(Lesson).where(Lesson.group_id == g.id, Lesson.status != LessonStatus.CANCELLED,
                                                         Lesson.is_support.is_(False))):
+        # a lesson already marked keeps the level and the plan topic it was taught with (and its pay)
+        if lesson.attendance_marked_at is not None:
+            continue
         want = to_level if lesson.starts_at >= start else from_level
         if lesson.level_id != want and lesson.level_id in (None, from_level, to_level):
             lesson.level_id = want
