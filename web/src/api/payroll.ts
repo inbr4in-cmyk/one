@@ -135,7 +135,17 @@ export interface FaceReport {
   staff: { id: number; full_name: string }[]
 }
 
+/** «Мой заработок» (owner, 17.12.2026): each day of the month and what it brought */
+export interface EarnItem { kind: string; title: string; description: string; amount: number; group: 'salary' | 'bonus' | 'fine'; link: string | null }
+export interface EarnDay { day: string; total: number; kinds: string[]; items: EarnItem[] }
+export interface EarnCalendar {
+  period: string; user: { id: number; full_name: string }; veiled: boolean; days: EarnDay[]; undated: EarnItem[]
+  totals: { total?: number; salary?: number; bonus?: number; fine?: number; best_day?: string | null; best?: number }
+  by_kind: { kind: string; title: string; count: number; amount: number }[]
+}
+
 export const payrollApi = {
+  calendar: (p: { period: string; user_id?: number }) => http.get<EarnCalendar>(`/payroll/calendar${qs(p)}`, { silent: true }),
   faceReport: (period: string, branch_id: number) => http.get<FaceReport>(`/payroll/face-id${qs({ period, branch_id })}`, { silent: true }),
   faceUpload: (branch_id: number, file: File) => {
     const fd = new FormData()

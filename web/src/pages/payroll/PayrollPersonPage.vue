@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { UiAvatar, UiButton, UiCard, UiEmptyState, UiPeriod, UiSkeleton } from '@/components/ui'
 import SettleModal from '@/components/ops/SettleModal.vue'
+import EarnCalendar from '@/components/ops/EarnCalendar.vue'
 import { payrollApi, type PayPerson, type PayPersonGroup } from '@/api/payroll'
 import { useAuthStore } from '@/stores/auth'
 import { useBranchStore } from '@/stores/branch'
@@ -82,6 +83,7 @@ const canSettle = computed(() => auth.can('payroll.adjust') && (userId.value !==
         <div class="pp-tile"><span>{{ t('nv.payp.left') }}</span><b class="num" :class="data.left > 0 ? 'okc' : undefined">{{ money(data.left, loc) }}</b></div>
       </div>
 
+      <EarnCalendar v-if="!data.groups.length" :period="period" :user-id="userId" />
       <UiCard :title="t('nv.payp.byGroup')" flush>
         <div v-if="data.groups.length" class="pp-wrap">
           <table class="pp-grid">

@@ -553,6 +553,57 @@ async def put_mark(body: MarkIn, db: DB, actor: Actor = require(MODULE, "edit"))
     return {"status": m.status}
 
 
+@router.get("/branch-dashboard/students/{student_id}/absences")
+async def student_absences(student_id: int, db: DB, actor: Actor = require(MODULE, "view"), month: str | None = None) -> dict:
+    """«Пропуски больше 3» → a student (owner, 17.12.2026): every missed lesson of the month and all his tasks with the reason."""
+    from app.models import Attendance, Group, Lesson, Task, TaskAssignee, TaskComment, User
+
+    s = await db.get(Student, student_id)
+    allowed = actor.branches_for(MODULE, "view")
+    if s is None or (allowed is not None and s.branch_id not in allowed):
+        raise not_found("Ученик")
+    try:
+        first = date.fromisoformat(f"{month}-01") if month else today().replace(day=1)
+    except ValueError:
+        raise bad_request("Месяц в виде ГГГГ-ММ") from None
+    last = (first.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+    start, end = local_range(first, last)
+    misses = []
+    for st, comment, at, gname in (await db.execute(
+            select(Attendance.status, Attendance.comment, Lesson.starts_at, Group.name).join(Lesson, Lesson.id == Attendance.lesson_id)
+            .outerjoin(Group, Group.id == Lesson.group_id)
+            .where(Attendance.student_id == s.id, Attendance.status.in_(("absent", "excused")), Lesson.status != LessonStatus.CANCELLED,
+                   Lesson.starts_at >= start, Lesson.starts_at < end).order_by(Lesson.starts_at))).all():
+        misses.append({"at": local(at).strftime("%d.%m %H:%M"), "group": gname, "excused": st == "excused", "reason": comment})
+    tasks = list(await db.scalars(select(Task).where(Task.link_type == "student", Task.link_id == s.id, Task.archived_at.is_(None))
+                                  .order_by(Task.created_at.desc()).limit(40)))
+    ids = [t.id for t in tasks]
+    who: dict[int, list[int]] = {}
+    comments: dict[int, list[dict]] = {}
+    if ids:
+        for tid, uid in await db.execute(select(TaskAssignee.task_id, TaskAssignee.user_id).where(TaskAssignee.task_id.in_(ids))):
+            who.setdefault(tid, []).append(uid)
+        for c in await db.scalars(select(TaskComment).where(TaskComment.task_id.in_(ids)).order_by(TaskComment.id)):
+            comments.setdefault(c.task_id, []).append({"at": local(c.at).strftime("%d.%m %H:%M"), "author_id": c.author_id, "text": c.text})
+    uids = {u for v in who.values() for u in v} | {c["author_id"] for v in comments.values() for c in v}
+    names = dict((await db.execute(select(User.id, User.full_name).where(User.id.in_(uids or {0})))).all())
+    status_ru = {"new": "Новая", "in_progress": "В работе", "review": "На проверке", "done": "Выполнена", "cancelled": "Отменена"}
+    out_tasks = []
+    for t in tasks:
+        cs = comments.get(t.id, [])
+        result = next((c["text"].removeprefix("Результат: ").strip() for c in reversed(cs) if c["text"].startswith("Результат: ")), None)
+        out_tasks.append({
+            "id": t.id, "title": t.title, "description": t.description, "absence": (t.auto_kind or "").startswith("absence"),
+            "created": local(t.created_at).strftime("%d.%m.%Y"), "due": local(t.due_at).strftime("%d.%m.%Y") if t.due_at else None,
+            "status": status_ru.get(str(t.status), str(t.status)), "done": str(t.status) in ("done", "cancelled"),
+            "responsible": ", ".join(names.get(u, "") for u in who.get(t.id, [])), "reason": result,
+            "comments": [{"at": c["at"], "author": names.get(c["author_id"], ""), "text": c["text"]} for c in cs if not c["text"].startswith("Результат: ")],
+            "link": f"/tasks/{t.id}"})
+    out_tasks.sort(key=lambda x: not x["absence"])
+    return {"student": {"id": s.id, "name": s.full_name}, "month": first.strftime("%Y-%m"), "misses": misses,
+            "excused": sum(m["excused"] for m in misses), "tasks": out_tasks}
+
+
 # ---------- notifications ----------
 async def notify(db, evening: bool) -> int:
     """9:00 the day's summary to the branch admins; 18:00 the day by the week's plan."""

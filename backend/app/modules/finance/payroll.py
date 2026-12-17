@@ -491,6 +491,85 @@ async def my_pay(db: DB, actor: Actor = require("payroll", "view"), period: str 
             "breakdown": await breakdown(db, actor.id, period, [])}
 
 
+@router.get("/payroll/calendar")
+async def calendar(db: DB, actor: Actor = require("payroll", "view"), period: str | None = None, user_id: int | None = None) -> dict:
+    """«Мой заработок» (owner, 17.12.2026): what each day of the month brought, and every line behind a day.
+    The salary is spread over the days marked «Работал» in the timesheet. Others' calendars follow the payroll scope."""
+    from app.models import Lead, Payment
+    from app.services.clock import local
+
+    period = period or period_of(today())
+    month_bounds(period)
+    uid = user_id or actor.id
+    flt = [] if uid == actor.id else _scope_filter(actor, "view", None)
+    if uid != actor.id and actor.scope("payroll", "view") == OWN:
+        raise not_found("Сотрудник")
+    u = await db.get(User, uid)
+    if u is None or u.kind != "staff":
+        raise not_found("Сотрудник")
+    if await veiled(db, actor, period):
+        return {"period": period, "user": {"id": u.id, "full_name": u.full_name}, "veiled": True, "days": [], "undated": [],
+                "totals": {}, "by_kind": []}
+    rows = list(await db.scalars(select(Accrual).where(Accrual.user_id == uid, Accrual.period == period, *flt).order_by(Accrual.id)))
+    allowed = actor.branches_for("payroll", "view")
+    if uid != actor.id and allowed is not None and not await db.scalar(select(UserBranch.id).where(
+            UserBranch.user_id == uid, UserBranch.branch_id.in_(allowed or {0})).limit(1)):
+        raise not_found("Сотрудник")
+    leads = {r.ref_id for r in rows if r.ref_type == "lead" and r.ref_id}
+    pays = {r.ref_id for r in rows if r.ref_type == "payment" and r.ref_id}
+    pay_student = dict((await db.execute(select(Payment.id, Payment.student_id).where(Payment.id.in_(pays or {0})))).all())
+    lead_ok = set(await db.scalars(select(Lead.id).where(Lead.id.in_(leads or {0}))))
+
+    def link(a: Accrual) -> str | None:
+        if a.ref_type == "lead" and a.ref_id in lead_ok:
+            return f"/crm?lead={a.ref_id}"
+        if a.ref_type == "payment" and pay_student.get(a.ref_id):
+            return f"/students/{pay_student[a.ref_id]}"
+        if a.ref_type == "lesson" and a.ref_id:
+            return f"/attendance/{a.ref_id}"
+        return None
+
+    def group(kind: str) -> str:
+        return "salary" if kind == "salary" else "fine" if kind in ("deduction", "tax", "left_fine", "late_fine") else "bonus"
+
+    days: dict[date, list[dict]] = {}
+    undated: list[dict] = []
+    worked = sorted(set(await db.scalars(select(StaffDay.day).where(
+        StaffDay.user_id == uid, StaffDay.status == "work", StaffDay.day >= month_days(period)[0], StaffDay.day <= month_days(period)[-1]))))
+    for a in rows:
+        item = {"kind": a.kind, "title": KIND_NAMES.get(a.kind, a.kind), "description": a.description, "amount": int(a.amount),
+                "group": group(a.kind), "link": link(a)}
+        if a.kind == "salary" and a.ref_type == "salary":
+            if not a.amount:
+                continue
+            if not worked:
+                undated.append(item)
+                continue
+            each, rest = divmod(int(a.amount), len(worked))
+            for i, d in enumerate(worked):
+                amt = each + (rest if i == len(worked) - 1 else 0)
+                days.setdefault(d, []).append({**item, "amount": amt, "description": f"{a.description} · за день"})
+            continue
+        d = a.day or local(a.created_at).date()
+        days.setdefault(d, []).append(item)
+    order = {"salary": 0, "bonus": 1, "fine": 2}
+    out_days = [{"day": d, "total": sum(i["amount"] for i in items), "kinds": sorted({i["title"] for i in items}),
+                 "items": sorted(items, key=lambda i: order[i["group"]])} for d, items in sorted(days.items())]
+    every = [i for d in out_days for i in d["items"]] + undated
+    by_kind: dict[str, dict] = {}
+    for i in every:
+        k = by_kind.setdefault(i["kind"], {"kind": i["kind"], "title": i["title"], "count": 0, "amount": 0})
+        k["count"] += 1
+        k["amount"] += i["amount"]
+    best = max(out_days, key=lambda d: d["total"], default=None)
+    return {"period": period, "user": {"id": u.id, "full_name": u.full_name}, "veiled": False, "days": out_days, "undated": undated,
+            "totals": {"total": sum(i["amount"] for i in every), "salary": sum(i["amount"] for i in every if i["group"] == "salary"),
+                       "bonus": sum(i["amount"] for i in every if i["group"] == "bonus"),
+                       "fine": sum(i["amount"] for i in every if i["group"] == "fine"),
+                       "best_day": best["day"] if best and best["total"] > 0 else None, "best": best["total"] if best else 0},
+            "by_kind": sorted(by_kind.values(), key=lambda k: -abs(k["amount"]))}
+
+
 class AdjustIn(In):
     user_id: int
     branch_id: int

@@ -85,10 +85,18 @@ def _not_from(blocked: set[int]):
     return ChatMessage.sender_id.not_in(blocked) if blocked else ChatMessage.id.is_not(None)
 
 
+async def _kinds(db: DB, user_id: int):
+    """Older notices of kinds the person no longer gets (sales, owner 17.12.2026) are not shown or counted."""
+    from app.services.messaging import only_kinds
+
+    allowed = await only_kinds(db, user_id)
+    return Notification.kind.in_(allowed) if allowed is not None else Notification.id.is_not(None)
+
+
 async def unread_counts(db: DB, user_id: int) -> tuple[int, int]:
     """(unread notifications, unread chat messages): the tab badges, and the number on the app icon in pushes."""
     notes = await db.scalar(select(func.count()).select_from(Notification).where(
-        Notification.user_id == user_id, Notification.read_at.is_(None)))
+        Notification.user_id == user_id, Notification.read_at.is_(None), await _kinds(db, user_id)))
     chats = await db.scalar(select(func.count()).select_from(ChatMessage).join(
         ChatMember, (ChatMember.chat_id == ChatMessage.chat_id) & (ChatMember.user_id == user_id) & ChatMember.left_on.is_(None))
         .where(ChatMessage.id > func.coalesce(ChatMember.last_read_id, 0), ChatMessage.sender_id != user_id,
@@ -504,9 +512,10 @@ async def download(key: str = Path(max_length=80), exp: int = Query(ge=0, le=2**
 @router.get("/notifications")
 async def my_notifications(db: DB, actor: CurrentActor, limit: int = Query(30, ge=1, le=100)) -> dict:
     ensure_staff_mfa(actor)  # QA H-5: nothing but 2FA setup before the second factor
-    rows = await db.scalars(select(Notification).where(Notification.user_id == actor.id).order_by(Notification.id.desc()).limit(limit))
+    only = await _kinds(db, actor.id)
+    rows = await db.scalars(select(Notification).where(Notification.user_id == actor.id, only).order_by(Notification.id.desc()).limit(limit))
     unread = await db.scalar(select(func.count()).select_from(Notification).where(Notification.user_id == actor.id,
-                                                                                  Notification.read_at.is_(None)))
+                                                                                  Notification.read_at.is_(None), only))
     return {"unread": unread, "items": [{"id": n.id, "at": n.at, "kind": n.kind, "title": n.title, "body": n.body,
                                          "link": n.link, "read": n.read_at is not None} for n in rows]}
 

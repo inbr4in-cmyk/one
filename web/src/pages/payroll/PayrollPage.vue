@@ -7,6 +7,7 @@ import { UiAvatar, UiButton, UiCard, UiChip, UiDrawer, UiEmptyState, UiPeriod, U
 import SettleModal from '@/components/ops/SettleModal.vue'
 import TimesheetGrid from '@/components/ops/TimesheetGrid.vue'
 import PayBreakdownView from '@/components/ops/PayBreakdown.vue'
+import EarnCalendar from '@/components/ops/EarnCalendar.vue'
 import { payrollApi, type Accrual, type PayBreakdown, type PayrollPerson, type PayrollSheet, type PeriodStatus } from '@/api/payroll'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
@@ -153,6 +154,7 @@ const signed = (n: number) => (n > 0 ? `+${money(n, loc.value)}` : n < 0 ? `−$
 
   <UiEmptyState v-else-if="my?.veiled" icon="salary" :title="t('nv.dec4.veiled')" data-testid="pay-veiled" />
   <template v-else>
+    <EarnCalendar v-if="!my?.breakdown?.lessons_count" :period="period" />
     <div class="grid fin-k">
       <div class="card kpi">
         <div class="k">{{ t('payroll.myTotal', { period: periodLabel(period, loc) }) }}</div>

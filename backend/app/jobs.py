@@ -833,6 +833,8 @@ if __name__ == "__main__":
                                  "instagram-names": instagram_names, "ads-sync": lambda db: ads_sync_cli(db, int(sys.argv[2]) if len(sys.argv) > 2 else 7), "fx-sync": lambda db: fx_sync(db, int(sys.argv[2]) if len(sys.argv) > 2 else 40), "binotel-sync": binotel_sync, "birthdays": birthdays,
                                  "test-bpt2": lambda db: __import__("app.services.test_data", fromlist=["seed_bpt2"]).seed_bpt2(db),
                                  "about-add": lambda db: about_add(db, sys.argv[2]),
+                                 "final-bonus-preview": lambda db: __import__("app.modules.assessment.router", fromlist=["x"]).final_bonus_backfill(db, False),
+                                 "final-bonus-fix": lambda db: __import__("app.modules.assessment.router", fromlist=["x"]).final_bonus_backfill(db, True),
                                  "tests-import-preview": lambda db: __import__("app.services.test_import", fromlist=["run"]).run(db, sys.argv[2], False),
                                  "tests-import-fix": lambda db: __import__("app.services.test_import", fromlist=["run"]).run(db, sys.argv[2], True),
                                  "vocab-import-preview": lambda db: __import__("app.services.vocab_import", fromlist=["run"]).run(db, sys.argv[2], False),

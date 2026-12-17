@@ -80,8 +80,24 @@ async def send_login_code(db: AsyncSession, phone: str, code: str, *, to_user_id
     return msg
 
 
+# Owner, 17.12.2026: the sales department gets only CRM / lead / inbox notices and its own tasks; nothing else.
+# Sign-in alerts (security) stay: they protect the account.
+SALES_KINDS = frozenset({"lead", "lead_stale", "inbox", "task", "security"})
+
+
+async def only_kinds(db: AsyncSession, user_id: int) -> frozenset[str] | None:
+    """The notice kinds this person gets, or None for all. Only people whose every role is «Отдел продаж» are narrowed."""
+    from app.models.identity import Role, UserRole
+
+    codes = set(await db.scalars(select(Role.code).join(UserRole, UserRole.role_id == Role.id).where(UserRole.user_id == user_id)))
+    return SALES_KINDS if codes and codes <= {"sales"} else None
+
+
 async def notify_user(db: AsyncSession, user_id: int, kind: str, title: str, body: str | None = None,
                       link: str | None = None, meta_: dict | None = None) -> None:
+    allowed = await only_kinds(db, user_id)
+    if allowed is not None and kind not in allowed:
+        return
     # The columns hold 255 characters: a longer text is cut here, it must never fail the action that caused the notice.
     cut = lambda v: v if v is None or len(v) <= 255 else v[:254] + "…"  # noqa: E731
     db.add(Notification(user_id=user_id, at=datetime.now(UTC), kind=kind, title=cut(title), body=cut(body),

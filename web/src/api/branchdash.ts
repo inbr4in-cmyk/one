@@ -27,7 +27,11 @@ export interface BdData {
   can_settings: boolean
 }
 const q = (f: BdFilters) => qs(f as Record<string, string | number | null | undefined>)
+/** «Пропуски больше 3» → a student: the month's missed lessons and all his tasks with the reason (owner, 17.12.2026) */
+export interface BdAbsTask { id: number; title: string; description: string | null; absence: boolean; created: string; due: string | null; status: string; done: boolean; responsible: string; reason: string | null; comments: { at: string; author: string; text: string }[]; link: string }
+export interface BdAbsences { student: { id: number; name: string }; month: string; misses: { at: string; group: string | null; excused: boolean; reason: string | null }[]; excused: number; tasks: BdAbsTask[] }
 export const branchDashApi = {
+  absences: (studentId: number, month?: string) => http.get<BdAbsences>(`/branch-dashboard/students/${studentId}/absences${qs({ month })}`, { silent: true }),
   get: (f: BdFilters) => http.get<BdData>(`/branch-dashboard${q(f)}`),
   exportList: (list: string, f: BdFilters) => download(`/branch-dashboard/export${qs({ ...(f as Record<string, string | number | null | undefined>), list })}`, `branch-${list}.xlsx`),
   mark: (body: { kind: 'absence' | 'pay'; student_id: number; ref: string; contacted: boolean; comment?: string | null }) =>

@@ -21,7 +21,7 @@ from app.models import Attempt, Branch, Group, GroupMember, Lead, LeadEvent, Lev
 from app.models.crm import LeadSource
 from app.modules.crm.service import create_lead, crm_people, find_by_phone
 from app.modules.students.scope import get_student_scoped
-from app.services.clock import at_local, now, today
+from app.services.clock import at_local, local, now, today
 from app.services.coins import award_auto
 from app.services.messaging import notify_user
 from app.services.payroll import accrue_once
@@ -380,20 +380,53 @@ class AttemptOut(ORM):
     can_delete: bool = False
 
 
+async def final_bonus(db: DB, a: Attempt, t: Test, s: Student, on: date, actor_id: int | None) -> dict | None:
+    """1 000 tg to the teacher for a good final (from 60 % of the points); once per student and level. Returns the new row."""
+    from app.modules.assessment.sessions import THRESHOLDS
+
+    if not (t.max_score and a.score is not None and a.score * 100 >= THRESHOLDS["final"] * t.max_score):
+        return None
+    # the group of the test's level; a student moved up meanwhile keeps his last group of that level
+    g = await db.scalar(select(Group).join(GroupMember, GroupMember.group_id == Group.id)
+                        .where(GroupMember.student_id == s.id, Group.level_id == t.level_id)
+                        .order_by(GroupMember.left_on.is_(None).desc(), GroupMember.joined_on.desc()).limit(1))
+    if g is None or not g.teacher_id:
+        return None
+    amount = await rate(db, "teacher_final_test_bonus", on)
+    if await accrue_once(db, user_id=g.teacher_id, kind="final_test", amount=amount, ref=(f"final:{t.level_id}", s.id), on=on,
+                         branch_id=g.branch_id, description=f"Финальный тест: {s.full_name}, {a.score}/{t.max_score}", created_by=actor_id):
+        return {"teacher_id": g.teacher_id, "student": s.full_name, "score": f"{a.score}/{t.max_score}", "amount": amount, "day": on}
+    return None
+
+
+async def final_bonus_backfill(db: DB, commit: bool) -> None:
+    """Job final-bonus-preview|fix (owner 17.12.2026): the finals already done when the bar was 100 points."""
+    from app.models import User
+
+    made = []
+    for a, t in (await db.execute(select(Attempt, Test).join(Test, Test.id == Attempt.test_id)
+                                  .where(Test.kind == "final", Attempt.status == "done", Attempt.student_id.is_not(None))
+                                  .order_by(Attempt.finished_at))).all():
+        s = await db.get(Student, a.student_id)
+        row = await final_bonus(db, a, t, s, local(a.finished_at).date() if a.finished_at else today(), None)
+        if row:
+            row["teacher"] = (await db.get(User, row["teacher_id"])).full_name
+            made.append(row)
+    for r in made:
+        print(f"{r['day']}  {r['teacher']}  +{r['amount']}  {r['student']} {r['score']}")
+    print(f"{len(made)} bonuses, {sum(r['amount'] for r in made)} tg", "SAVED" if commit else "(preview, nothing saved)")
+    await (db.commit() if commit else db.rollback())
+
+
 async def finalize_final(db: DB, a: Attempt, t: Test, actor_id: int | None) -> None:
-    """> 100 of 150 → 1 000 tg to the student's teacher, once per student and level; coins to the student."""
+    """A good final test → 1 000 tg to the student's teacher, once per student and level; coins to the student.
+
+    «Good» (owner, 17.12.2026) = the line agreed on 28.11: from 60 % of the test's points (below is the red zone)."""
     a.status, a.finished_at = "done", a.finished_at or now()
     a.score = a.auto_score + (a.manual_score or 0)
     s = await db.get(Student, a.student_id)
     d = today()
-    threshold = await rate(db, "final_test_bonus_threshold", d)
-    if a.score > threshold:
-        g = await db.scalar(select(Group).join(GroupMember, GroupMember.group_id == Group.id)
-                            .where(GroupMember.student_id == s.id, GroupMember.left_on.is_(None), Group.level_id == t.level_id))
-        if g:
-            await accrue_once(db, user_id=g.teacher_id, kind="final_test", amount=await rate(db, "teacher_final_test_bonus", d),
-                              ref=(f"final:{t.level_id}", s.id), on=d, branch_id=g.branch_id,
-                              description=f"Финальный тест: {s.full_name}, {a.score}/{t.max_score}", created_by=actor_id)
+    await final_bonus(db, a, t, s, d, actor_id)
     if t.pass_score is None or a.score >= t.pass_score:
         await award_auto(db, s.id, "final_test", ("test", t.id), f"Финальный тест: {a.score}")
 

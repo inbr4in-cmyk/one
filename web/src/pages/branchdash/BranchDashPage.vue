@@ -2,9 +2,9 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { UiButton, UiCard, UiCheck, UiInput, UiModal, UiSegmented, UiSkeleton, UiTextarea } from '@/components/ui'
+import { UiButton, UiCard, UiCheck, UiDrawer, UiInput, UiModal, UiSegmented, UiSkeleton, UiTextarea } from '@/components/ui'
 import MdTable from '@/components/methodist/MdTable.vue'
-import { branchDashApi, type BdData, type BdFilters, type BdSettings } from '@/api/branchdash'
+import { branchDashApi, type BdAbsences, type BdData, type BdFilters, type BdSettings } from '@/api/branchdash'
 import type { MdCard, MdRow } from '@/api/methodist'
 import { tasksApi } from '@/api/tasks'
 import { useToastStore } from '@/stores/toast'
@@ -84,7 +84,30 @@ const mf = reactive({ contacted: false, comment: '' })
 const taskRow = ref<MdRow | null>(null)
 const tf = reactive({ due: '', result: '' })
 const busy = ref(false)
+// «Пропуски больше 3» → the student's misses and all his tasks with the reason (owner, 17.12.2026)
+const absRow = ref<MdRow | null>(null)
+const abs = ref<BdAbsences | null>(null)
+const absOpen = computed({ get: () => !!absRow.value, set: (v) => { if (!v) absRow.value = null } })
+async function openAbsences(r: MdRow) {
+  absRow.value = r
+  abs.value = null
+  abs.value = await branchDashApi.absences(Number(r._id), r._ref ? String(r._ref) : undefined).catch(() => null)
+}
+function markFromAbs() {
+  const r = absRow.value
+  if (!r) return
+  const m = (r._mark ?? {}) as { contacted?: boolean; comment?: string | null }
+  markKind.value = 'absence'
+  mf.contacted = !!m.contacted
+  mf.comment = m.comment ?? ''
+  absRow.value = null
+  markRow.value = r
+}
 function onRow(key: string, r: MdRow) {
+  if (key.startsWith('absences') && r._id) {
+    void openAbsences(r)
+    return
+  }
   const kind = key.startsWith('absences') ? 'absence' : key.startsWith('pay_') ? 'pay' : null
   if (kind && data.value?.can_edit && r._ref) {
     const m = (r._mark ?? {}) as { contacted?: boolean; comment?: string | null }
@@ -254,6 +277,32 @@ const BLOCKS = computed<{ key: string; title: string; table: string; nums: Num[]
     <MdTable v-if="openList && openKey" :list="openList" @row="onRow(openKey!, $event)" @excel="excel(openKey!)" />
   </UiModal>
 
+  <UiDrawer v-model:open="absOpen" :title="absRow ? String(absRow.name ?? '') : ''">
+    <UiSkeleton v-if="!abs" :lines="6" />
+    <div v-else class="stack ab-d" data-testid="bd-absences">
+      <div class="ab-sum"><b class="num">{{ abs.misses.length }}</b> {{ t('nv.adm.abs.misses') }}<template v-if="abs.excused"> · {{ t('nv.adm.abs.excused', { n: abs.excused }) }}</template></div>
+      <div class="ab-list">
+        <div v-for="(m, i) in abs.misses" :key="i" class="ab-m">
+          <span class="num">{{ m.at }}</span><span class="muted">{{ m.group }}</span>
+          <span :class="m.excused ? 'okc' : 'redc'">{{ m.excused ? t('nv.adm.abs.warned') : t('nv.adm.abs.absent') }}</span>
+          <span v-if="m.reason" class="ab-r">{{ m.reason }}</span>
+        </div>
+      </div>
+      <h4 class="m0">{{ t('nv.adm.abs.tasks') }}</h4>
+      <p v-if="!abs.tasks.length" class="muted m0">{{ t('nv.adm.abs.noTasks') }}</p>
+      <div v-for="x in abs.tasks" :key="x.id" class="ab-t" :class="{ done: x.done }">
+        <div class="ab-th"><b>{{ x.title }}</b><span class="sp" /><span class="ab-st">{{ x.status }}</span></div>
+        <span class="muted">{{ x.created }}<template v-if="x.due"> → {{ x.due }}</template><template v-if="x.responsible"> · {{ x.responsible }}</template></span>
+        <div v-if="x.reason" class="ab-reason"><b>{{ t('nv.adm.abs.reason') }}:</b> {{ x.reason }}</div>
+        <div v-for="(c, i) in x.comments" :key="i" class="ab-c"><span class="muted">{{ c.at }} {{ c.author }}:</span> {{ c.text }}</div>
+        <button type="button" class="linkish" @click="router.push(x.link)">{{ t('nv.adm.openTask') }}</button>
+      </div>
+    </div>
+    <template #footer>
+      <UiButton v-if="absRow?._link" variant="ghost" @click="router.push(String(absRow._link))">{{ t('nv.md.openCard') }}</UiButton>
+      <UiButton v-if="data?.can_edit && absRow?._ref" variant="primary" @click="markFromAbs">{{ t('nv.md.contacted') }}</UiButton>
+    </template>
+  </UiDrawer>
   <UiModal v-model:open="markOpen" :title="markRow ? String(markRow.name ?? '') : ''">
     <div class="stack">
       <UiCheck v-model="mf.contacted" :label="t('nv.md.contacted')" />
@@ -328,4 +377,16 @@ const BLOCKS = computed<{ key: string; title: string; table: string; nums: Num[]
   .md-cards { grid-template-columns: 1fr 1fr }
   .md-cv { font-size: 20px }
 }
+.ab-sum { font-size: 15px }
+.ab-sum b { font-size: 20px }
+.ab-list { display: grid; gap: 6px }
+.ab-m { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 13.5px; padding: 6px 0; border-bottom: 1px solid var(--line) }
+.ab-r { flex-basis: 100%; color: var(--muted) }
+.ab-t { border: 1px solid var(--line); border-left: 3px solid var(--red-600); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; font-size: 13.5px }
+.ab-t.done { border-left-color: var(--ok, #14703f) }
+.ab-th { display: flex; gap: 8px; align-items: baseline }
+.ab-st { font-size: 12px; color: var(--muted); white-space: nowrap }
+.ab-reason { background: var(--bg, #f6f6f6); border-radius: 8px; padding: 6px 8px }
+.ab-c { font-size: 13px }
+.linkish { background: none; border: 0; padding: 0; color: var(--navy-600); font: inherit; font-size: 13px; text-align: left; cursor: pointer }
 </style>
