@@ -30,12 +30,17 @@ const loc = computed(() => locale.value as Locale)
 
 /** Own-scope payroll.view is "my pay" only; branch or network scope also sees the sheet. */
 const canSheet = computed(() => auth.can('payroll.view', 'branch'))
-type Tab = 'sheet' | 'timesheet' | 'my'
-const tab = keptRef<Tab>('payroll.tab', () => (canSheet.value ? 'sheet' : 'my'))
+type Tab = 'sheet' | 'timesheet' | 'earn' | 'my'
+/** «Мой заработок» (owner, 17.12.2026): managers and branch admins see their own month day by day; teachers have their lessons grid */
+const canEarn = computed(() => !auth.user?.roles.includes('teacher') && !auth.user?.roles.includes('owner'))
+const tab = keptRef<Tab>('payroll.tab', () => (canSheet.value ? 'sheet' : canEarn.value ? 'earn' : 'my'))
 if (route.query.tab === 'timesheet' && canSheet.value) tab.value = 'timesheet'
-else if (route.query.tab === 'my' || !canSheet.value) tab.value = 'my'
+else if (route.query.tab === 'earn' && canEarn.value) tab.value = 'earn'
+else if (route.query.tab === 'my' || (!canSheet.value && tab.value !== 'earn')) tab.value = 'my'
+if (tab.value === 'earn' && !canEarn.value) tab.value = canSheet.value ? 'sheet' : 'my'
 const tabs = computed(() => [
   ...(canSheet.value ? [{ value: 'sheet' as const, label: t('payroll.tab.sheet') }, { value: 'timesheet' as const, label: t('payroll.tab.timesheet') }] : []),
+  ...(canEarn.value ? [{ value: 'earn' as const, label: t('nv.earn.title') }] : []),
   { value: 'my' as const, label: t('nav.myPay') },
 ])
 const period = keptRef('payroll.period', () => periodOf())
@@ -117,6 +122,7 @@ const signed = (n: number) => (n > 0 ? `+${money(n, loc.value)}` : n < 0 ? `−$
   </div>
 
   <TimesheetGrid v-if="tab === 'timesheet'" :period="period" :branch-id="branch.filterId" />
+  <EarnCalendar v-else-if="tab === 'earn'" :period="period" />
 
   <template v-else-if="tab === 'sheet'">
     <div v-if="branch.filterId === null" class="alert info">
@@ -154,7 +160,6 @@ const signed = (n: number) => (n > 0 ? `+${money(n, loc.value)}` : n < 0 ? `−$
 
   <UiEmptyState v-else-if="my?.veiled" icon="salary" :title="t('nv.dec4.veiled')" data-testid="pay-veiled" />
   <template v-else>
-    <EarnCalendar v-if="!my?.breakdown?.lessons_count" :period="period" />
     <div class="grid fin-k">
       <div class="card kpi">
         <div class="k">{{ t('payroll.myTotal', { period: periodLabel(period, loc) }) }}</div>
