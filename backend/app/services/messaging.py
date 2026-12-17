@@ -85,6 +85,10 @@ async def send_login_code(db: AsyncSession, phone: str, code: str, *, to_user_id
 SALES_KINDS = frozenset({"lead", "lead_stale", "inbox", "task", "security"})
 
 
+# Owner, 17.12.2026: the branch admin gets no notices about incoming messages and leads (the sales department works them).
+ADMIN_SKIP = frozenset({"inbox", "lead", "lead_stale"})
+
+
 async def only_kinds(db: AsyncSession, user_id: int) -> frozenset[str] | None:
     """The notice kinds this person gets, or None for all. Only people whose every role is «Отдел продаж» are narrowed."""
     from app.models.identity import Role, UserRole
@@ -93,15 +97,38 @@ async def only_kinds(db: AsyncSession, user_id: int) -> frozenset[str] | None:
     return SALES_KINDS if codes and codes <= {"sales"} else None
 
 
+async def wants(db: AsyncSession, user_id: int, kind: str) -> bool:
+    from app.models.identity import Role, UserRole
+
+    codes = set(await db.scalars(select(Role.code).join(UserRole, UserRole.role_id == Role.id).where(UserRole.user_id == user_id)))
+    if codes and codes <= {"sales"}:
+        return kind in SALES_KINDS
+    if kind in ADMIN_SKIP and "branch_admin" in codes and "sales" not in codes:
+        return False
+    return True
+
+
+async def kind_filter(db: AsyncSession, user_id: int):
+    """SQL condition on Notification.kind: older notices of kinds the person no longer gets are not shown or counted."""
+    from app.models.identity import Role, UserRole
+
+    codes = set(await db.scalars(select(Role.code).join(UserRole, UserRole.role_id == Role.id).where(UserRole.user_id == user_id)))
+    if codes and codes <= {"sales"}:
+        return Notification.kind.in_(SALES_KINDS)
+    if "branch_admin" in codes and "sales" not in codes:
+        return Notification.kind.not_in(ADMIN_SKIP)
+    return Notification.id.is_not(None)
+
+
 async def notify_user(db: AsyncSession, user_id: int, kind: str, title: str, body: str | None = None,
-                      link: str | None = None, meta_: dict | None = None) -> None:
-    allowed = await only_kinds(db, user_id)
-    if allowed is not None and kind not in allowed:
-        return
+                      link: str | None = None, meta_: dict | None = None) -> bool:
+    if not await wants(db, user_id, kind):
+        return False
     # The columns hold 255 characters: a longer text is cut here, it must never fail the action that caused the notice.
     cut = lambda v: v if v is None or len(v) <= 255 else v[:254] + "…"  # noqa: E731
     db.add(Notification(user_id=user_id, at=datetime.now(UTC), kind=kind, title=cut(title), body=cut(body),
                         link=link if link is None or len(link) <= 255 else None, meta=meta_ or {}))
+    return True
 
 
 async def get_template(db: AsyncSession, code: str, locale: str) -> MessageTemplate | None:

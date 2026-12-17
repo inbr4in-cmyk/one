@@ -117,7 +117,8 @@ async def alert(db: AsyncSession, user_id: int, kind: str, title: str, body: str
     """A notification that also pops up on the person's screen right away."""
     from app.services.realtime import publish
 
-    await notify_user(db, user_id, kind, title, body=body, link=link)
+    if not await notify_user(db, user_id, kind, title, body=body, link=link):
+        return  # this person does not get such notices (owner 17.12.2026: the branch admin gets none about leads and messages)
     await publish(f"user:{user_id}", {"type": "alert", "kind": kind, "title": title, "body": body, "link": link})
 
 

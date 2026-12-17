@@ -86,11 +86,10 @@ def _not_from(blocked: set[int]):
 
 
 async def _kinds(db: DB, user_id: int):
-    """Older notices of kinds the person no longer gets (sales, owner 17.12.2026) are not shown or counted."""
-    from app.services.messaging import only_kinds
+    """Older notices of kinds the person no longer gets (sales, branch admin: owner 17.12.2026) are not shown or counted."""
+    from app.services.messaging import kind_filter
 
-    allowed = await only_kinds(db, user_id)
-    return Notification.kind.in_(allowed) if allowed is not None else Notification.id.is_not(None)
+    return await kind_filter(db, user_id)
 
 
 async def unread_counts(db: DB, user_id: int) -> tuple[int, int]:

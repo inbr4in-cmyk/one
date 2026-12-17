@@ -259,7 +259,8 @@ async def lead_control(db: AsyncSession) -> dict:
                 continue
             link = f"/students/{lead.student_id}" if lead.student_id else f"/crm/leads/{lead.id}"
             for uid in await retention.branch_admins(db, lead.branch_id):
-                await crm.alert(db, uid, "lead", f"{lead.full_name} оплатил, но ещё не в группе",
+                # kind «group»: putting a paid student into a group is the admin's own work, not a lead notice
+                await crm.alert(db, uid, "group", f"{lead.full_name} оплатил, но ещё не в группе",
                                 body="Добавьте ученика в группу" if lead.student_id else "Создайте карточку ученика и добавьте в группу",
                                 link=link)
             out["paid_no_group"] += 1

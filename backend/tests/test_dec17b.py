@@ -41,7 +41,28 @@ async def test_sales_notices_only_crm_and_tasks(db, client):
     d = (await client.get("/api/notifications", headers=await login(client, u.phone))).json()
     assert sorted(i["kind"] for i in d["items"]) == ["inbox", "lead", "task"] and d["unread"] == 3
     d = (await client.get("/api/notifications", headers=await login(client, adm.phone))).json()
-    assert len(d["items"]) == 6
+    # owner 17.12.2026 (later): the branch admin gets nothing about incoming messages and leads
+    assert sorted(i["kind"] for i in d["items"]) == ["complaint", "news", "payroll", "task"]
+    # older such notices are hidden too, and the pop-up alert is not sent
+    db.add(Notification(user_id=adm.id, at=__import__("datetime").datetime.now(__import__("datetime").UTC), kind="lead_stale", title="old"))
+    await db.commit()
+    from app.services import crm
+    sent = []
+
+    async def fake_publish(channel, payload):
+        sent.append(channel)
+
+    import app.services.realtime as rt
+    orig = rt.publish
+    rt.publish = fake_publish
+    try:
+        await crm.alert(db, adm.id, "inbox", "Новое сообщение")
+        await crm.alert(db, u.id, "inbox", "Новое сообщение")
+    finally:
+        rt.publish = orig
+    assert sent == [f"user:{u.id}"]
+    d = (await client.get("/api/notifications", headers=await login(client, adm.phone))).json()
+    assert len(d["items"]) == 4
 
 
 async def test_final_bonus_from_60_percent(db, client, owner_h):
