@@ -3,15 +3,16 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { planApi, type PlanTile } from '@/api/plan'
 import { useBranchStore } from '@/stores/branch'
+import { RouterLink } from 'vue-router'
 
 /** The running week against the plan, by branch, as rings (owner, 11.12.2026): the same numbers as the «План» section. */
 const { t } = useI18n()
 const branch = useBranchStore()
 const rows = ref<PlanTile[]>([])
 onMounted(async () => (rows.value = await planApi.tile().catch(() => [])))
-const shown = computed(() => rows.value.filter((r) => (branch.filterId === null || r.branch_id === branch.filterId) && (r.sales.plan || r.leads.plan)))
+const shown = computed(() => rows.value.filter((r) => (branch.filterId === null || r.branch_id === branch.filterId) && (r.sales?.plan || r.leads.plan)))
 
-type Num = PlanTile['sales']
+type Num = PlanTile['leads']
 const R = 46
 const C = 2 * Math.PI * R
 const share = (n: Num) => (n.plan > 0 ? Math.min(1, n.fact / n.plan) : 0)
@@ -20,15 +21,15 @@ const tone = (n: Num) => (pct(n) >= 100 ? 'ok' : pct(n) >= 70 ? 'warn' : 'bad')
 const dash = (n: Num) => `${C * share(n)} ${C}`
 /** where the week's plan should be by today: a short tick across the ring */
 const tick = (n: Num) => (n.plan > 0 ? Math.min(1, n.plan_today / n.plan) * 360 : 0)
-const big = (r: PlanTile) => [{ key: 'tileSales', n: r.sales }, { key: 'tileLeads', n: r.leads }]
+const big = (r: PlanTile) => (r.leads_only ? [{ key: 'tileLeads', n: r.leads }] : [{ key: 'tileSales', n: r.sales as Num }, { key: 'tileLeads', n: r.leads }])
 const small = (r: PlanTile) => [{ key: 'm.trial_booked', n: r.trial_booked }, { key: 'm.trial_visited', n: r.trial_visited }].filter((x): x is { key: string; n: Num } => !!x.n && x.n.plan > 0)
 </script>
 
 <template>
   <div v-if="shown.length" class="pt-row" data-testid="plan-tiles">
-    <RouterLink v-for="r in shown" :key="r.branch_id" to="/plan" class="card ptile">
+    <component :is="r.leads_only ? 'div' : RouterLink" v-for="r in shown" :key="r.branch_id" v-bind="r.leads_only ? {} : { to: '/plan' }" class="card ptile">
       <div class="k">{{ t('nv.splan.tile') }} · <b>{{ r.branch }}</b></div>
-      <div class="rings">
+      <div class="rings" :class="{ one: r.leads_only }">
         <div v-for="x in big(r)" :key="x.key" class="pring" :class="tone(x.n)">
           <svg viewBox="0 0 120 120" role="img" :aria-label="`${t('nv.splan.' + x.key)}: ${x.n.fact} / ${x.n.plan}`">
             <circle class="track" cx="60" cy="60" :r="R" />
@@ -50,7 +51,7 @@ const small = (r: PlanTile) => [{ key: 'm.trial_booked', n: r.trial_booked }, { 
           <div><span>{{ t('nv.splan.' + x.key) }}</span><b>{{ t('nv.splan.of', { x: x.n.fact, y: x.n.plan }) }}</b></div>
         </div>
       </div>
-    </RouterLink>
+    </component>
   </div>
 </template>
 
@@ -60,6 +61,7 @@ const small = (r: PlanTile) => [{ key: 'm.trial_booked', n: r.trial_booked }, { 
 .ptile .k { font-size: 13px; color: var(--muted); margin-bottom: 10px }
 .ptile .k b { color: var(--ink); font-size: 15px }
 .rings { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
+.rings.one { grid-template-columns: 1fr }
 .pring { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; min-width: 0 }
 .pring svg { width: 128px; max-width: 100%; height: auto }
 .track { fill: none; stroke: var(--line); stroke-width: 12 }

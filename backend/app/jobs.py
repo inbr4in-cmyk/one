@@ -421,6 +421,9 @@ async def minutely(db: AsyncSession) -> dict:
         out["branch_morning"] = await _bd.notify(db, False)
     if local(now()).hour >= 18 and await once(f"branch-evening:{local(now()).date()}", 2 * DAY):
         out["branch_evening"] = await _bd.notify(db, True)
+    if local(now()).hour >= 20 and await once(f"content-evening:{local(now()).date()}", 2 * DAY):
+        from app.modules import content_plan as _cp  # ТЗ SMM v5 п. 9: 20:00 task for the SMM and the videographer
+        out["content_evening"] = await _cp.evening_check(db)
     await db.commit()
     if await once("debt-control", 1800):  # twice an hour is enough
         from app.modules.work import debt

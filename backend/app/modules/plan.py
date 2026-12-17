@@ -373,13 +373,20 @@ async def import_plan(db: DB, file: UploadFile = File(...), commit: bool = False
     return out
 
 
+def _targetologist(actor: Actor) -> bool:
+    """Owner, 17.12.2026: the targetologist sees the leads plan (both branches), nothing of sales."""
+    return any("таргет" in (actor.all_roles.get(c) or "").lower() for c in actor.role_codes)
+
+
 @router.get("/plans/tile")
 async def tile(db: DB, actor: Actor = require_staff()) -> list[dict]:
     """The running week for the dashboard: sales and leads, fact of plan, by branch. The same numbers as the section."""
-    if not (actor.role_codes & VIEW_ROLES):
+    leads_only = not (actor.role_codes & VIEW_ROLES)
+    if leads_only and not _targetologist(actor):
         return []
     w = monday(today())
-    data = await weeks(db, _scope(actor, None), w, w)
-    return [{"branch_id": r["branch_id"], "branch": r["branch"], "week_start": r["week_start"],
-             **{k: {"plan": r["plan"][k], "fact": r["fact"][k], "percent": r["percent"][k], "plan_today": r["plan_today"][k]} for k in METRICS}}
+    data = await weeks(db, None if leads_only else _scope(actor, None), w, w)
+    keys = ("leads",) if leads_only else METRICS
+    return [{"branch_id": r["branch_id"], "branch": r["branch"], "week_start": r["week_start"], "leads_only": leads_only,
+             **{k: {"plan": r["plan"][k], "fact": r["fact"][k], "percent": r["percent"][k], "plan_today": r["plan_today"][k]} for k in keys}}
             for r in data["weeks"]]

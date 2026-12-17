@@ -89,20 +89,44 @@ SALES_KINDS = frozenset({"lead", "lead_stale", "inbox", "task", "security"})
 ADMIN_SKIP = frozenset({"inbox", "lead", "lead_stale"})
 
 
-async def only_kinds(db: AsyncSession, user_id: int) -> frozenset[str] | None:
-    """The notice kinds this person gets, or None for all. Only people whose every role is «Отдел продаж» are narrowed."""
+# Owner, 17.12.2026: a targetologist gets only his own notices: his tasks, news, pay, complaints, training, security.
+TARGET_KINDS = frozenset({"task", "security", "news", "payroll", "complaint", "training"})
+
+
+async def _roles(db: AsyncSession, user_id: int) -> list[tuple[str, str]]:
     from app.models.identity import Role, UserRole
 
-    codes = set(await db.scalars(select(Role.code).join(UserRole, UserRole.role_id == Role.id).where(UserRole.user_id == user_id)))
-    return SALES_KINDS if codes and codes <= {"sales"} else None
+    rows = (await db.execute(select(Role.code, Role.name).join(UserRole, UserRole.role_id == Role.id)
+                             .where(UserRole.user_id == user_id))).all()
+    return [(c, (n or "").lower()) for c, n in rows]
+
+
+def _allow(roles: list[tuple[str, str]]) -> frozenset[str] | None:
+    """The only kinds a person gets, or None for all. Narrowed when every role is «Отдел продаж» or a targetologist."""
+    if not roles:
+        return None
+    kinds: set[str] = set()
+    for code, name in roles:
+        if code == "sales":
+            kinds |= SALES_KINDS
+        elif "таргет" in name:
+            kinds |= TARGET_KINDS
+        else:
+            return None
+    return frozenset(kinds)
+
+
+async def only_kinds(db: AsyncSession, user_id: int) -> frozenset[str] | None:
+    """The notice kinds this person gets, or None for all."""
+    return _allow(await _roles(db, user_id))
 
 
 async def wants(db: AsyncSession, user_id: int, kind: str) -> bool:
-    from app.models.identity import Role, UserRole
-
-    codes = set(await db.scalars(select(Role.code).join(UserRole, UserRole.role_id == Role.id).where(UserRole.user_id == user_id)))
-    if codes and codes <= {"sales"}:
-        return kind in SALES_KINDS
+    roles = await _roles(db, user_id)
+    only = _allow(roles)
+    codes = {c for c, _ in roles}
+    if only is not None:
+        return kind in only
     if kind in ADMIN_SKIP and "branch_admin" in codes and "sales" not in codes:
         return False
     return True
@@ -110,11 +134,11 @@ async def wants(db: AsyncSession, user_id: int, kind: str) -> bool:
 
 async def kind_filter(db: AsyncSession, user_id: int):
     """SQL condition on Notification.kind: older notices of kinds the person no longer gets are not shown or counted."""
-    from app.models.identity import Role, UserRole
-
-    codes = set(await db.scalars(select(Role.code).join(UserRole, UserRole.role_id == Role.id).where(UserRole.user_id == user_id)))
-    if codes and codes <= {"sales"}:
-        return Notification.kind.in_(SALES_KINDS)
+    roles = await _roles(db, user_id)
+    only = _allow(roles)
+    codes = {c for c, _ in roles}
+    if only is not None:
+        return Notification.kind.in_(only)
     if "branch_admin" in codes and "sales" not in codes:
         return Notification.kind.not_in(ADMIN_SKIP)
     return Notification.id.is_not(None)

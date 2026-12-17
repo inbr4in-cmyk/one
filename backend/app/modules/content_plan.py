@@ -10,7 +10,7 @@ from datetime import date, datetime, time, timedelta
 from fastapi import APIRouter, File, UploadFile
 from fastapi.responses import Response
 from pydantic import Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, or_, select
 
 from app.core.audit import write_audit
 from app.core.deps import DB, Actor, require
@@ -232,6 +232,45 @@ class MarkIn(In):
     note: str | None = Field(default=None, max_length=500)
 
 
+LINK_KIND = (("reels", r"instagram\.com/(reels?|p)/"), ("карусел", r"instagram\.com/p/"), ("пост", r"instagram\.com/p/"),
+             ("сторис", r"instagram\.com/stories/"), ("эфир", r"instagram\.com/"))
+
+
+def planned_at(it: ContentPlanItem) -> datetime:
+    from app.services.clock import at_local
+
+    m = re.match(r"^\s*(\d{1,2})[:.](\d{2})", it.time_text or "")
+    hm = time(int(m[1]), int(m[2])) if m and int(m[1]) < 24 and int(m[2]) < 60 else time(0, 0)
+    return at_local(it.day, hm)
+
+
+def _check_mark(it: ContentPlanItem, status: str, link: str | None, qty: int | None, note: str) -> None:
+    """ТЗ SMM v5 (owner 17.12.2026): «вышло» not before the planned time, with a link of the right format, stories with
+    their number; «не вышло» with the reason. Filming and the videographer's videos need no link."""
+    if status == "missed" and not note:
+        raise bad_request("Укажите причину, почему не вышло")
+    if status != "published":
+        return
+    if now() < planned_at(it):
+        raise bad_request(f"Ещё рано: по плану {it.day:%d.%m} {it.time_text or ''}".strip())
+    if _shoot(it.format):
+        return
+    fmt = it.format.lower()
+    if "сторис" in fmt and not qty:
+        raise bad_request("Укажите, сколько сторис вышло")
+    if not link:
+        raise bad_request("Для «Вышло» нужна ссылка на публикацию")
+    if "tiktok" in (it.account or "").lower():
+        if "tiktok.com/" not in link:
+            raise bad_request("Нужна ссылка на TikTok")
+        return
+    for word, rx in LINK_KIND:
+        if word in fmt and not re.search(rx, link):
+            raise bad_request(f"Ссылка не подходит к формату «{it.format}»")
+    if "instagram.com/" not in link:
+        raise bad_request("Нужна ссылка на Instagram")
+
+
 @router.patch("/content-plan/items/{item_id}")
 async def mark(item_id: int, body: MarkIn, db: DB, actor: Actor = require("content", "edit")) -> dict:
     it = await db.get(ContentPlanItem, item_id)
@@ -240,6 +279,7 @@ async def mark(item_id: int, body: MarkIn, db: DB, actor: Actor = require("conte
     link = (body.link or "").strip() or None
     if link and not re.match(r"^https://[^\s]+$", link):
         raise bad_request("Ссылка должна начинаться с https://")
+    _check_mark(it, body.status, link, body.done_qty, (body.note or "").strip())
     it.status, it.link, it.note = body.status, link, (body.note or "").strip() or None
     it.done_qty = body.done_qty if body.status == "published" else None
     it.marked_by, it.marked_at = actor.id, now()
@@ -288,3 +328,63 @@ async def template(actor: Actor = require("content", "view")) -> Response:
     return Response(buf.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": "attachment; filename=content-plan-template.xlsx"})
 
+
+
+# ---------- evening check (ТЗ v5, п. 9, owner 17.12.2026) ----------
+SHOOT = ("съёмка", "съемка", "видео от видеографа")
+
+
+def _shoot(fmt: str) -> bool:
+    return any(fmt.lower().startswith(s) for s in SHOOT)
+
+
+async def _people(db, words: tuple[str, ...]) -> list[int]:
+    from app.models.identity import Role, UserRole
+
+    return list(await db.scalars(
+        select(User.id).join(UserRole, UserRole.user_id == User.id).join(Role, Role.id == UserRole.role_id)
+        .where(or_(*[func.lower(Role.name).contains(w) for w in words], Role.code.in_(words)), Role.archived_at.is_(None), User.is_active.is_(True),
+               User.archived_at.is_(None), User.kind == "staff").distinct().order_by(User.id)))
+
+
+async def evening_check(db, day: date | None = None) -> dict:
+    """Mon–Sat at 20:00: one task for the SMM listing today's lines with no «вышло» / «не вышло» (due 23:00);
+    the same for the videographer about «Съёмка» / «Видео от видеографа». Nothing open → no task."""
+    from app.models import Task, TaskAssignee
+    from app.models.work import TaskStatus
+    from app.services.clock import at_local
+    from app.services.messaging import notify_user
+
+    d = day or today()
+    if d.weekday() == 6:
+        return {"skipped": "sunday"}
+    rows = list(await db.scalars(select(ContentPlanItem).where(ContentPlanItem.day == d,
+                                                               ContentPlanItem.status.in_(("planned", "ready")))
+                                 .order_by(ContentPlanItem.time_text.nulls_last(), ContentPlanItem.position)))
+    out: dict = {}
+    from app.models.identity import Role, UserRole
+
+    owner = await db.scalar(select(UserRole.user_id).join(Role, Role.id == UserRole.role_id).where(Role.code == "owner")
+                            .order_by(UserRole.user_id).limit(1))
+    for who, word, items in (("smm", ("smm", "смм"), [r for r in rows if not _shoot(r.format)]),
+                             ("video", ("видеограф",), [r for r in rows if _shoot(r.format)])):
+        if not items:
+            out[who] = 0
+            continue
+        people = await _people(db, word)
+        if not people:
+            out[who] = "нет сотрудника"
+            continue
+        lines = [f"• {r.code} · {r.format}{' ×' + str(r.qty) if r.qty > 1 else ''} · {r.time_text or '—'} · {r.topic[:120]}" for r in items]
+        t = Task(title=f"Контент-план {d:%d.%m}: отметьте {len(items)} пункт(ов)",
+                 description="Отметьте каждый пункт: «вышло» со ссылкой или «не вышло» с причиной.\n" + "\n".join(lines),
+                 creator_id=owner or people[0], due_at=at_local(d, time(23, 0)), status=TaskStatus.NEW,
+                 auto_kind="content", link_type="content", extra={"day": d.isoformat(), "items": [r.id for r in items]})
+        db.add(t)
+        await db.flush()
+        for uid in people:
+            db.add(TaskAssignee(task_id=t.id, user_id=uid))
+            await notify_user(db, uid, "task", t.title, link=f"/tasks/{t.id}")
+        out[who] = len(items)
+    await db.commit()
+    return out

@@ -1,6 +1,6 @@
 """Owner 15.12.2026: SMM content plan loaded from Excel each week; the fact is marked in the programme."""
 import io
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 import openpyxl
 
@@ -34,7 +34,9 @@ def _week(d0=MON):
     ]
 
 
-async def test_smm_loads_the_week_and_marks_the_fact(client, db, owner_h):
+async def test_smm_loads_the_week_and_marks_the_fact(client, db, owner_h, monkeypatch):
+    from app.modules import content_plan
+    monkeypatch.setattr(content_plan, "now", lambda: datetime.now(UTC) + timedelta(days=7))  # past every planned time
     smm = await make_staff(db, "smm", ["Янги шахар"], "+77020001501", "SMM Акмарал")
     sales = await make_staff(db, "sales", ["Янги шахар"], "+77020001502", "Продажи")
     h = await login(client, smm.phone)
@@ -58,7 +60,13 @@ async def test_smm_loads_the_week_and_marks_the_fact(client, db, owner_h):
     r = await client.patch(f"/api/content-plan/items/{st}", headers=h, json={"status": "published", "done_qty": 4,
                                                                           "link": "https://instagram.com/stories/1eng.kz"})
     assert r.status_code == 200 and r.json()["marked_by"] == "SMM Акмарал"
-    await client.patch(f"/api/content-plan/items/{items[1]['id']}", headers=h, json={"status": "published"})
+    r = await client.patch(f"/api/content-plan/items/{items[1]['id']}", headers=h, json={"status": "published"})
+    assert r.status_code == 400  # owner 17.12.2026: «вышло» needs a link
+    r = await client.patch(f"/api/content-plan/items/{items[1]['id']}", headers=h,
+                           json={"status": "published", "link": "https://www.instagram.com/stories/1eng.kz/1"})
+    assert r.status_code == 400  # a Reels line needs a Reels link
+    await client.patch(f"/api/content-plan/items/{items[1]['id']}", headers=h,
+                       json={"status": "published", "link": "https://www.instagram.com/reel/AbC1/"})
     wk = (await client.get(f"/api/content-plan?week={(MON + timedelta(days=3)).isoformat()}", headers=h)).json()
     sm = {s["format"]: (s["plan"], s["done"]) for s in wk["summary"]}
     assert sm["Сторис"] == (5, 4) and sm["Reels"] == (1, 1)

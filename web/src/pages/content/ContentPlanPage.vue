@@ -189,7 +189,7 @@ function openImport() {
       <div v-if="cur.script" class="script">{{ cur.script }}</div>
       <template v-if="data?.can_edit">
         <UiSegmented v-model="mf.status" :options="statusOptions" :label="t('nv.content.status')" size="sm" block />
-        <UiInput v-if="mf.status === 'published' && cur.qty > 1" v-model="mf.done" inputmode="numeric" :label="t('nv.content.doneQty', { n: cur.qty })" />
+        <UiInput v-if="mf.status === 'published' && (cur.qty > 1 || /сторис/i.test(cur.format))" v-model="mf.done" inputmode="numeric" :label="t('nv.content.doneQty', { n: cur.qty })" />
         <UiInput v-if="mf.status === 'published'" v-model="mf.link" :label="t('nv.content.link')" placeholder="https://instagram.com/…" :maxlength="500" />
         <UiInput v-model="mf.note" :label="t('nv.content.note')" :maxlength="500" />
       </template>
