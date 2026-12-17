@@ -128,6 +128,7 @@ class LeadCard(BaseModel):
     can_edit: bool = True  # False: the admin left this funnel stage to me for viewing only
     assignee_name: str | None = None
     unanswered: bool = False  # the client wrote last and nobody has answered yet
+    unread: int = 0  # client messages nobody opened yet: the card goes to the top of its column and blinks
     free: bool = False  # the manager missed the deadline: every manager sees the lead, who works it first takes it
     work_due_at: datetime | None = None
     last_note: str | None = None  # the newest note / call written by a manager
@@ -211,6 +212,7 @@ async def _cards(db: DB, actor: Actor, leads: list[Lead]) -> list[LeadCard]:
             c.last_note, c.last_note_at = (n.text or "")[:200], n.at
         if conv:
             c.conversation_id, c.channel = conv[0], conv[1]
+            c.unread = int(conv[3] or 0)
             c.unanswered = bool(conv[2] and conv[5] and conv[5] <= conv[2] and not calm)
             if conv[3] and conv[2] and not crm_svc.quiet(st):
                 c.waiting_min = int((t - conv[2]).total_seconds() // 60)
@@ -369,7 +371,13 @@ async def board(db: DB, actor: Actor = require("crm", "view"), pipeline: str = "
         if st.is_won or st.is_lost:
             s2 = s2.where(Lead.stage_changed_at >= now() - timedelta(days=30))
         total = await db.scalar(select(func.count()).select_from(s2.subquery()))
-        leads = list(await db.scalars(s2.order_by(Lead.is_hot.desc(), Lead.stage_changed_at.desc()).limit(100)))
+        # Owner, 17.12.2026: a lead whose client just wrote jumps to the top of its column until the chat is opened.
+        unread_at = (select(func.max(Conversation.last_inbound_at))
+                     .join(ExternalContact, ExternalContact.id == Conversation.contact_id)
+                     .where(ExternalContact.lead_id == Lead.id, Conversation.unread > 0)
+                     .correlate(Lead).scalar_subquery())
+        leads = list(await db.scalars(s2.order_by(unread_at.desc().nulls_last(), Lead.is_hot.desc(),
+                                                  Lead.stage_changed_at.desc()).limit(100)))
         cols.append({"stage": StageOut.model_validate(st).model_dump(), "total": total,
                      "leads": [c.model_dump() for c in await _cards(db, actor, leads)]})
     # Owner, 15.12.2026: the last column «Архив» — leads taken out of work, newest first; a card can be brought back.

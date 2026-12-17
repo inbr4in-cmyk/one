@@ -40,6 +40,8 @@ class StudentPatch(In):
     contract_no: str | None = Field(default=None, max_length=64)
     contract_date: date | None = None
     name_en: str | None = Field(default=None, max_length=255)  # Latin name for certificates
+    gender: str | None = Field(default=None, pattern="^(m|f)$")
+    study_start: date | None = None  # «Дата начала обучения в школе» (справка)
     # manual status: studying / finished the course / left (freezes have their own flow)
     status: str | None = Field(default=None, pattern="^(active|finished|left|waiting)$")
     # With status «left»: why (the methodist's decision needs it; other staff may add what they know).
@@ -110,6 +112,8 @@ class StudentOut(StudentListOut):
     contract_no: str | None = None
     contract_date: date | None = None
     name_en: str | None = None
+    gender: str | None = None
+    study_start: date | None = None
     sales_user_id: int | None
     office_user_id: int | None
     user_id: int | None

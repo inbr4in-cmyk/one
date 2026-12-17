@@ -17,7 +17,7 @@ const ui = useUiStore()
 const route = useRoute()
 const { t } = useI18n()
 
-const items = computed(() => visibleNav(auth.can))
+const items = computed(() => visibleNav(auth.can, auth.user?.roles ?? []))
 type Entry = { item: NavItem } | { section: 'student' | 'money'; items: NavItem[] }
 /** The menu from top to bottom: single items, and headings that fold their items («Студент», «Финансы»). */
 const main = computed(() => {

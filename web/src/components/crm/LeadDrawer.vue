@@ -11,6 +11,7 @@ import LinkStudentModal from './LinkStudentModal.vue'
 import LostReasonModal from './LostReasonModal.vue'
 import TrialPicker from './TrialPicker.vue'
 import LeadTasks from './LeadTasks.vue'
+import InboxThread from '@/components/inbox/InboxThread.vue'
 import { crmApi, type Lead, type LeadDetails, type LostKind, type Pipeline, type Stage } from '@/api/crm'
 import type { Lesson } from '@/api/academics'
 import { ApiError } from '@/api/http'
@@ -365,13 +366,16 @@ watch(() => props.leadId, (id) => id && load(id), { immediate: true })
 
       <div class="lead-acts">
         <UiButton v-if="canEdit && !lead.student_id" variant="primary" icon="cal" block @click="openTrial">{{ lead.trial_lesson_id ? t('crm.rebookTrial') : t('crm.bookTrial') }}</UiButton>
-        <UiButton v-if="lead.conversation_id && auth.can('inbox.view')" icon="inbox" block :to="`/inbox/${lead.conversation_id}`">{{ t('crm.openDialog') }}</UiButton>
         <UiButton v-if="lead.student_id && auth.can('students.view')" icon="user" block :to="{ name: 'student', params: { id: lead.student_id } }">{{ t('crm.openStudent') }}</UiButton>
         <UiButton v-else-if="!lead.student_id && stage?.is_won && auth.can('students.create')" icon="users" block :loading="busy" @click="convert">{{ t('crm.convert') }}</UiButton>
         <UiButton v-if="canEdit && !lead.student_id && !lead.archived_at" icon="user" block @click="linkOpen = true">{{ t('nv.link.btn') }}</UiButton>
         <UiButton v-if="canEdit && !lead.student_id" icon="teachers" block data-testid="lead-staff" @click="staffPrompt = true">{{ t('nv.crmx.staff') }}</UiButton>
         <UiButton v-if="canEdit && lead.archived_at" variant="navy" icon="history" block :loading="busy" data-testid="lead-restore" @click="restore">{{ t('nv.crmx.restore') }}</UiButton>
       </div>
+      <!-- Owner, 17.12.2026: sales work only in CRM, the client's chat opens right inside the lead card. -->
+      <section v-if="lead.conversation_id && auth.can('inbox.view')" class="lead-chat" data-testid="lead-chat">
+        <InboxThread :id="lead.conversation_id" in-drawer />
+      </section>
       <div v-if="lead.existing_student && !lead.student_id" class="alert info">
         <UiIcon name="alert" />
         <div class="grow"><span>{{ t('nv.link.match', { name: lead.existing_student.full_name }) }}</span></div>
@@ -477,6 +481,8 @@ watch(() => props.leadId, (id) => id && load(id), { immediate: true })
 </template>
 
 <style scoped>
+.lead-chat { height: 460px; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: hidden }
+.lead-chat :deep(.ib-chat) { flex: 1; min-height: 0 }
 .lost-box { display: grid; gap: 6px; margin-bottom: 10px }
 .lost-h { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
 .lost-h .linkbtn { margin: 0 }

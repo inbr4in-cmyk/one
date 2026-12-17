@@ -16,7 +16,7 @@ const emit = defineEmits<{ done: [Student] }>()
 const { t } = useI18n()
 const refs = useRefsStore()
 const toast = useToastStore()
-const form = reactive({ full_name: '', birth_date: '', phone: '', level_id: 0, source: '', notes: '', contract_no: '', contract_date: '', name_en: '', status: '', leave_reason: '', return_note: '', left_on: '', return_on: '', fr_from: '', fr_to: '', fr_reason: '' })
+const form = reactive({ full_name: '', birth_date: '', phone: '', level_id: 0, source: '', notes: '', contract_no: '', contract_date: '', name_en: '', gender: '', study_start: '', status: '', leave_reason: '', return_note: '', left_on: '', return_on: '', fr_from: '', fr_to: '', fr_reason: '' })
 const errors = reactive<{ full_name: string | null; phone: string | null; contract: string | null; leave: string | null; freeze: string | null }>({ full_name: null, phone: null, contract: null, leave: null, freeze: null })
 const busy = ref(false)
 
@@ -49,7 +49,7 @@ watch(open, (v) => {
   const s = props.student
   Object.assign(form, {
     full_name: s.full_name, birth_date: s.birth_date ?? '', phone: s.phone ?? '', level_id: s.level_id ?? 0,
-    source: s.source ?? '', notes: s.notes ?? '', contract_no: s.contract_no ?? '', contract_date: s.contract_date ?? '', name_en: s.name_en ?? '', status: s.status, leave_reason: '', return_note: '', left_on: todayIso(), return_on: '',
+    source: s.source ?? '', notes: s.notes ?? '', contract_no: s.contract_no ?? '', contract_date: s.contract_date ?? '', name_en: s.name_en ?? '', gender: s.gender ?? '', study_start: s.study_start ?? '', status: s.status, leave_reason: '', return_note: '', left_on: todayIso(), return_on: '',
     fr_from: todayIso(), fr_to: isoDate(addDays(schoolNow(), 14)), fr_reason: '',
   })
   errors.full_name = errors.phone = errors.contract = errors.leave = errors.freeze = null
@@ -73,6 +73,8 @@ async function submit() {
       contract_no: form.contract_no.trim() || null,
       contract_date: form.contract_date || null,
       name_en: form.name_en.trim(),
+      ...(form.gender ? { gender: form.gender as 'm' | 'f' } : {}),
+      ...(form.study_start && form.study_start !== (props.student.study_start ?? '') ? { study_start: form.study_start } : {}),
       ...(canStatus.value && !freezing.value && form.status !== props.student.status ? { status: form.status as 'active' | 'waiting' | 'finished' | 'left' } : {}),
       ...(leaving.value ? { leave_reason: form.leave_reason.trim() || null, return_note: form.return_note.trim() || null, left_on: form.left_on || null, return_on: form.return_on || null } : {}),
     })
@@ -118,6 +120,10 @@ async function submit() {
       <div class="form-2">
         <UiInput v-model="form.contract_no" :label="t('contract.no')" :error="errors.contract" :maxlength="64" autocomplete="off" />
         <UiInput v-model="form.contract_date" type="date" :label="t('contract.date')" />
+      </div>
+      <div class="form-2">
+        <UiField :label="t('nv.ref.gender')"><UiSelect v-model="form.gender" :options="[{ value: '', label: '—' }, { value: 'm', label: t('nv.ref.m') }, { value: 'f', label: t('nv.ref.f') }]" :label="t('nv.ref.gender')" block /></UiField>
+        <UiInput v-model="form.study_start" type="date" :label="t('nv.ref.start')" />
       </div>
       <UiInput v-model="form.name_en" :label="t('nv.cert.nameEn')" :maxlength="255" autocomplete="off" placeholder="Aruzhan Almyrza" />
       <UiField v-if="canStatus" :label="t('students.col.status')">

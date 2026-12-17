@@ -105,7 +105,11 @@ watch(q, () => {
   timer = setTimeout(load, 300)
 })
 watch([tab, source, owner, () => branch.filterId], load)
-watch(openId, (id) => router.replace({ query: { ...route.query, lead: id ?? undefined } }))
+watch(openId, (id) => {
+  router.replace({ query: { ...route.query, lead: id ?? undefined } })
+  const f = id ? findLead(id) : null
+  if (f && f.lead.conversation_id && auth.can('inbox.view')) f.lead.unread = 0 // the chat opens inside the card and is read
+})
 onMounted(async () => {
   pipelines.value = await crmApi.pipelines().catch(() => [])
   load()
@@ -297,13 +301,14 @@ function onCardKey(e: KeyboardEvent, l: Lead) {
           <p v-if="c.stage.hint" class="col-hint">{{ c.stage.hint }}</p>
           <TransitionGroup name="fade" tag="div" class="col-b">
             <article
-              v-for="l in visible(c.leads)" :key="l.id" class="lead" :class="{ arch: !!l.archived_at, hot: isWaiting(l), dragging: dragId === l.id, star: l.is_hot, unans: l.unanswered || isWaiting(l), free: l.free }"
+              v-for="l in visible(c.leads)" :key="l.id" class="lead" :class="{ arch: !!l.archived_at, hot: isWaiting(l), dragging: dragId === l.id, star: l.is_hot, unans: l.unanswered || isWaiting(l), free: l.free, newmsg: (l.unread ?? 0) > 0 }"
               :draggable="auth.can('crm.edit')" tabindex="0" role="button" :aria-label="l.full_name"
               @dragstart="onDragStart($event, l)" @dragend="onDragEnd" @click="openId = l.id" @keydown="onCardKey($event, l)"
             >
               <div class="r1">
                 <span class="srcico" :class="SRC[l.source]?.cls" :title="srcLabel(l.source)"><svg><use :href="`#i-${SRC[l.source]?.icon ?? 'user'}`" /></svg></span>
                 <b>{{ l.full_name }}</b>
+                <span v-if="(l.unread ?? 0) > 0" class="newbadge" :title="t('nv.crmx.newMsg')">{{ l.unread }}</span>
                 <UiAvatar v-if="l.owner_name" :name="l.owner_name" size="sm" :title="l.owner_name" />
                 <span v-else class="chip red xs" :title="t('crm.unassigned')"><span class="chip-t">{{ t('crm.unassigned') }}</span></span>
               </div>
@@ -353,5 +358,9 @@ function onCardKey(e: KeyboardEvent, l: Lead) {
 .ltask b { font-weight: 600; white-space: nowrap }
 .ltask.bad { color: var(--red-ink); font-weight: 600 }
 .lead.arch { opacity: .75 }
+.lead.newmsg { border-color: var(--red); animation: newmsg 1.2s ease-in-out infinite }
+.newbadge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--red); color: #fff; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center }
+@keyframes newmsg { 0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, .45) } 50% { box-shadow: 0 0 0 5px rgba(220, 38, 38, .12); background: #fff5f5 } }
+@media (prefers-reduced-motion: reduce) { .lead.newmsg { animation: none; background: #fff5f5 } }
 .linkbtn { background: none; border: 0; padding: 0; color: var(--navy, #1f3a8a); font-size: 12px; cursor: pointer }
 </style>

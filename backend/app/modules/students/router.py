@@ -190,7 +190,7 @@ async def card(db: DB, s: Student, actor: Actor) -> StudentOut:
         **_list_out(s, actor, [g.name for m, g in groups if m.left_on is None]).model_dump(exclude={"birth_date"}),
         subscription={"name": sub[1], "valid_to": sub[0].isoformat()} if sub else None,
         birth_date=s.birth_date, photo_url=s.photo_url, source=s.source, notes=s.notes, contract_no=s.contract_no, contract_date=s.contract_date,
-        name_en=s.name_en, sales_user_id=s.sales_user_id, office_user_id=s.office_user_id, user_id=s.user_id, stars=s.stars,
+        name_en=s.name_en, gender=s.gender, study_start=s.study_start, sales_user_id=s.sales_user_id, office_user_id=s.office_user_id, user_id=s.user_id, stars=s.stars,
         coins=await coin_balance(db, s.id),
         balance=BalanceOut(lessons_paid=s.lessons_paid, lessons_done=s.lessons_done, lessons_left=s.lessons_left,
                            money_balance=s.money_balance, lesson_price=s.balance_lesson_price),
@@ -456,7 +456,7 @@ async def _mark_left(db: DB, s: Student, actor: Actor, reason: str, note: str | 
 @router.patch("/{student_id}", response_model=StudentOut)
 async def update_student(student_id: int, body: StudentPatch, db: DB, actor: Actor = require("students", "edit")) -> StudentOut:
     s = await get_student_scoped(db, actor, student_id, "students", "edit")
-    fields = ["full_name", "birth_date", "phone", "level_id", "source", "notes", "photo_url", "contract_no", "contract_date", "status", "name_en"]
+    fields = ["full_name", "birth_date", "phone", "level_id", "source", "notes", "photo_url", "contract_no", "contract_date", "status", "name_en", "gender", "study_start"]
     before = snapshot(s, fields)
     data = body.model_dump(exclude_unset=True)
     if data.get("birth_date") and data["birth_date"] != s.birth_date:
@@ -499,6 +499,10 @@ async def update_student(student_id: int, body: StudentPatch, db: DB, actor: Act
     if data.get("status") == StudentStatus.FINISHED and s.status != StudentStatus.FINISHED:
         # «Закончил»: the student's individual group has nobody left and closes by itself (owner, 08.12.2026)
         await retention.leave_groups(db, s, today(), actor_id=actor.id, kinds=retention.PRIVATE)
+    if data.get("study_start"):
+        if not date(2015, 1, 1) <= data["study_start"] <= today():
+            raise bad_request("Неверная дата начала обучения")
+        s.study_start_ok = True
     if "name_en" in data:
         data["name_en"] = " ".join((data["name_en"] or "").split()) or None
     if "contract_no" in data:

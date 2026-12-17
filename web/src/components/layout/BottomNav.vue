@@ -15,7 +15,7 @@ const ui = useUiStore()
 const { t } = useI18n()
 const route = useRoute()
 const activeKey = computed(() => (route.meta.parent as string | undefined) ?? (route.name as string | undefined))
-const items = computed(() => visibleNav(auth.can).filter((i) => i.group === 'main').slice(0, 4))
+const items = computed(() => visibleNav(auth.can, auth.user?.roles ?? []).filter((i) => i.group === 'main').slice(0, 4))
 </script>
 
 <template>

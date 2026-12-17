@@ -70,6 +70,8 @@ export interface Lead {
   created_at: string
   /** the client wrote last, nobody answered */
   unanswered?: boolean
+  /** client messages nobody opened yet */
+  unread?: number
   /** the manager missed the deadline: any manager may take the lead */
   free?: boolean
   last_note?: string | null

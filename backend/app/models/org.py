@@ -16,6 +16,7 @@ class Branch(IdMixin, TimestampMixin, ArchiveMixin, Base):
     gis_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     # Kaspi Pay link of the branch: the «Оплатить через Kaspi» button of the app and the cabinet opens it
     pay_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    floor: Mapped[str | None] = mapped_column(String(16), nullable=True)  # «этаж» in the справка address
     admin_id: Mapped[int | None] = fk("users.id", nullable=True, use_alter=True)
 
 

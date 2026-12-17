@@ -31,6 +31,9 @@ class Student(IdMixin, TimestampMixin, ArchiveMixin, Base):
     user_id: Mapped[int | None] = fk("users.id", nullable=True)
     full_name: Mapped[str] = mapped_column(String(255), index=True)
     name_en: Mapped[StrN]  # «ФИО на английском» for the certificate: Имя Фамилия in Latin letters
+    gender: Mapped[str | None] = mapped_column(String(1), nullable=True)  # m | f: «обучается он / она» in the справка
+    study_start: Mapped[DateN]  # «Дата начала обучения в школе» (справка); old-CRM students confirm it once
+    study_start_ok: Mapped[bool] = mapped_column(default=False, server_default="false")
     birth_date: Mapped[DateN]
     phone: Mapped[StrN] = mapped_column(String(32), index=True, default=None)
     photo_url: Mapped[StrN]

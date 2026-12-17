@@ -41,6 +41,7 @@ CATALOG: dict[str, tuple[str, dict[str, str]]] = {
     "news": ("Новости и объявления", {"edit": "Создание и редактирование"}),
     "branchdash": ("Дашборд администратора филиала", {"view": "Просмотр", "edit": "Отметки «связались» (директор: план недели и пороги)"}),
     "methodist": ("Дашборд методиста", {"view": "Просмотр", "edit": "Задачи, решения и отметки"}),
+    "docs": ("Справки об обучении", {"issue": "Выдать справку, загрузить скан, журнал", "void": "Аннулировать справку"}),
     "ads": ("Реклама (Meta)", {"view": "Просмотр: расход, клики, лиды, цена лида", "sync": "Обновить из Meta"}),
     "content": ("Контент-план (SMM)", {"view": "Просмотр", "edit": "Загрузка плана и отметки"}),
     "complaints": ("Жалобы", {"view": "Просмотр", "answer": "Ответ"}),
@@ -119,7 +120,7 @@ DEFAULT_ROLES: dict[str, dict] = {
         "perms": _p(
             "dashboard.view schedule.view students.view,create,edit,view_contacts attendance.view "
             "crm.view,create,edit inbox.view,reply payments.view,create books.view,sell shop.view,issue coins.view "
-            "chats.use,message_parents,message_students,message_staff training.view branches.view",
+            "chats.use,message_parents,message_students,message_staff training.view branches.view docs.issue",
             BRANCH,
         )
         + _p("tasks.view payroll.view", OWN),

@@ -107,7 +107,7 @@ export const router = createRouter({
 export function homePath(): string {
   const auth = useAuthStore()
   if (auth.user && !auth.isStaff) return '/portal'
-  return visibleNav(auth.can)[0]?.path ?? '/settings/security'
+  return visibleNav(auth.can, auth.user?.roles ?? [])[0]?.path ?? '/settings/security'
 }
 
 /** Notification links written for staff screens, mapped onto the cabinet. */

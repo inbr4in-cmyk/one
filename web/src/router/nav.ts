@@ -19,6 +19,8 @@ export interface NavItem {
   section?: 'student' | 'money'
   /** Not in the menu: opened from inside the page of this menu item (complaints live inside «Задачи») */
   under?: string
+  /** Hidden from the menu of people whose every role is sales: they work in CRM only (owner, 17.12.2026) */
+  notForSales?: boolean
 }
 
 /** Menu headings that open and fold; a heading is shown when the user may open at least one of its items. */
@@ -34,7 +36,7 @@ export const NAV: NavItem[] = [
   { key: 'dashboard', path: '/dashboard', icon: 'dash', perm: ['dashboard.view', 'branchdash.view', 'methodist.view', 'ads.view'], group: 'main', page: () => import('@/pages/dashboard/DashboardGate.vue') },
   { key: 'crm', path: '/crm', icon: 'crm', perm: 'crm.view', group: 'main', counter: 'crm', page: () => import('@/pages/crm/CrmPage.vue') },
   {
-    key: 'inbox', path: '/inbox', route: '/inbox/:id(\\d+)?', icon: 'inbox', perm: 'inbox.view', group: 'main', counter: 'inbox',
+    key: 'inbox', path: '/inbox', route: '/inbox/:id(\\d+)?', icon: 'inbox', perm: 'inbox.view', group: 'main', counter: 'inbox', notForSales: true,
     page: () => import('@/pages/inbox/InboxPage.vue'),
   },
   {
@@ -65,6 +67,7 @@ export const NAV: NavItem[] = [
   { key: 'about', path: '/about', icon: 'globe', group: 'main', page: () => import('@/pages/AboutPage.vue') },
   { key: 'tasks', path: '/tasks', icon: 'task', perm: 'tasks.view', group: 'main', counter: 'tasks', soft: true, page: () => import('@/pages/tasks/TasksPage.vue') },
   { key: 'complaints', path: '/complaints', icon: 'flag', perm: 'complaints.view', group: 'main', under: 'tasks', route: '/complaints/:id(\\d+)?', page: () => import('@/pages/complaints/ComplaintsPage.vue') },
+  { key: 'references', path: '/references', icon: 'file', perm: 'docs.issue', group: 'main', under: 'tasks', page: () => import('@/pages/references/ReferencesPage.vue') },
   { key: 'reviews', path: '/reviews', icon: 'flag', perm: 'complaints.view', group: 'main', under: 'tasks', route: '/reviews/:id(\\d+)?', page: () => import('@/pages/complaints/ReviewsPage.vue') },
   { key: 'training', path: '/training', icon: 'learning-base', perm: 'training.view', group: 'main', page: () => import('@/pages/training/TrainingPage.vue') },
   { key: 'tests', path: '/tests', icon: 'tests', perm: 'tests.view', group: 'main', page: () => import('@/pages/tests/TestsPage.vue') },
@@ -116,6 +119,7 @@ export function allowed(perm: string | string[] | undefined, can: (perm: string)
   return Array.isArray(perm) ? perm.some(can) : can(perm)
 }
 
-export function visibleNav(can: (perm: string) => boolean): NavItem[] {
-  return NAV.filter((i) => !i.under && allowed(i.perm, can))
+export function visibleNav(can: (perm: string) => boolean, roles: string[] = []): NavItem[] {
+  const salesOnly = roles.length > 0 && roles.every((r) => r === 'sales')
+  return NAV.filter((i) => !i.under && allowed(i.perm, can) && !(salesOnly && i.notForSales))
 }

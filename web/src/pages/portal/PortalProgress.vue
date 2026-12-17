@@ -3,6 +3,7 @@ import { nowMs } from '@/utils/clock'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiCard, UiEmptyState, UiIcon, UiSkeleton, UiTabs } from '@/components/ui'
+import PortalReference from '@/components/students/PortalReference.vue'
 import StudentCertificates from '@/components/students/StudentCertificates.vue'
 import { portalApi, type PortalMark, type PortalTest } from '@/api/portal'
 import { usePortalStore } from '@/stores/portal'
@@ -16,8 +17,8 @@ const { t, locale } = useI18n()
 const portal = usePortalStore()
 const toast = useToastStore()
 const loc = computed(() => locale.value as Locale)
-const tab = ref<'attendance' | 'tests'>('attendance')
-const tabs = computed(() => [{ value: 'attendance' as const, label: t('portal.tab.attendance') }, { value: 'tests' as const, label: t('portal.tab.tests') }])
+const tab = ref<'attendance' | 'tests' | 'docs'>('attendance')
+const tabs = computed(() => [{ value: 'attendance' as const, label: t('portal.tab.attendance') }, { value: 'tests' as const, label: t('portal.tab.tests') }, { value: 'docs' as const, label: t('nv.ref.title') }])
 const data = ref<{ items: PortalMark[]; month: { lessons: number; present: number; rate: number | null } } | null>(null)
 const tests = ref<PortalTest[] | null>(null)
 const rating = ref<number | null>(null)
@@ -97,6 +98,10 @@ const pct = (x: PortalTest) => (x.max_score ? Math.round((x.score / x.max_score)
       </div>
     </UiCard>
   </template>
+
+  <UiCard v-else-if="tab === 'docs'">
+    <PortalReference v-if="portal.child" :key="portal.child.id" :student-id="portal.child.id" />
+  </UiCard>
 
   <UiCard v-else>
     <StudentCertificates v-if="portal.child" :key="portal.child.id" :student-id="portal.child.id" portal />
