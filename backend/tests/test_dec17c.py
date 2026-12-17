@@ -76,3 +76,54 @@ async def test_final_bonus_backfill_old_scores(db, client, owner_h, capsys):
     await final_bonus_backfill(db, True)
     rows = list(await db.scalars(select(Accrual).where(Accrual.kind == "final_test", Accrual.user_id == teacher.id)))
     assert len(rows) == 1 and rows[0].day == date.today()
+
+
+async def test_final_bonus_group_moved_up(db, client, owner_h, capsys):
+    """A group moves to the next level after its final (its level is rewritten): the teacher of that day still gets it."""
+    from datetime import date
+
+    from app.models import Accrual, Group, Level, OldTestScore
+    from app.modules.assessment.router import final_bonus_backfill
+    from tests.test_security import _world
+
+    _, teacher, g, (a, b) = await _world(db, client, owner_h)
+    old = await db.get(Level, g["level_id"])
+    up = Level(name="Next level", code="NXT", color="#123456", lesson_price=1000, order=99, track="adults", duration_months=3)
+    db.add(up)
+    await db.flush()
+    old.next_level_id = up.id
+    (await db.get(Group, g["id"])).level_id = up.id
+    db.add(OldTestScore(student_id=a["id"], level_id=old.id, kind="final", number=1, score=80, max_score=100, taken_on=date.today()))
+    await db.commit()
+    await final_bonus_backfill(db, True)
+    assert "1 bonuses" in capsys.readouterr().out
+    assert await db.scalar(select(Accrual.id).where(Accrual.kind == "final_test", Accrual.user_id == teacher.id))
+
+
+async def test_claude_connector_task_review_and_content_plan(db, client, owner_h):
+    """Owner 17.12.2026: the connector may create a task and add a review (nothing else) and reads the content plan."""
+    from datetime import date
+
+    from app.models import AuditLog, GisReview, Task
+    from tests.conftest import branch_id
+    from tests.test_dec07 import _rpc
+
+    path = (await client.post("/api/ai-access", headers=owner_h, json={"name": "Claude"})).json()["path"]
+    u = await make_staff(db, "sales", ["Янги шахар"], "+77090003201", "Исполнитель")
+    y = await branch_id(db, "Янги шахар")
+    await db.commit()
+    r = (await _rpc(client, path, "tools/call", {"name": "school_create_task", "arguments": {
+        "title": "Позвонить родителям", "assignee_ids": [u.id], "due_at": "2026-12-20", "branch_id": y}}))["result"]
+    assert not r["isError"], r
+    assert await db.scalar(select(Task.id).where(Task.title == "Позвонить родителям"))
+    r = (await _rpc(client, path, "tools/call", {"name": "school_create_review", "arguments": {
+        "branch_id": y, "author": "Айгерим", "rating": 5, "body": "Отличная школа", "posted_on": date.today().isoformat()}}))["result"]
+    assert not r["isError"], r
+    assert await db.scalar(select(GisReview.id).where(GisReview.author == "Айгерим"))
+    # a field outside the list is not passed on; another write is not a tool
+    bad = await _rpc(client, path, "tools/call", {"name": "school_delete_student", "arguments": {}})
+    assert "error" in bad
+    got = (await _rpc(client, path, "tools/call", {"name": "school_read", "arguments": {
+        "path": "/content-plan/items", "params": {"date_from": "2026-12-01", "date_to": "2026-12-31", "status": "late"}}}))["result"]
+    assert not got["isError"], got
+    assert await db.scalar(select(AuditLog.id).where(AuditLog.action == "ai.write"))

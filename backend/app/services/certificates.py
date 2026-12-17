@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import write_audit
 from app.core.config import get_settings
-from app.models import Attempt, Branch, Certificate, Group, GroupMember, Level, Student, Test, TestSession, User
+from app.models import Attempt, Branch, Certificate, Group, Level, Student, Test, TestSession, User
 from app.services.clock import local, now, today
 
 PASS_PERCENT = 60  # owner 28.11 / 17.12: from 60 % the Final Test is passed
@@ -57,9 +57,8 @@ async def _group(db: AsyncSession, a: Attempt, t: Test) -> Group | None:
         g = await db.scalar(select(Group).join(TestSession, TestSession.group_id == Group.id).where(TestSession.id == a.session_id))
         if g:
             return g
-    return await db.scalar(select(Group).join(GroupMember, GroupMember.group_id == Group.id)
-                           .where(GroupMember.student_id == a.student_id, Group.level_id == t.level_id)
-                           .order_by(GroupMember.left_on.is_(None).desc(), GroupMember.joined_on.desc()).limit(1))
+    from app.modules.assessment.router import _group_on
+    return await _group_on(db, a.student_id, t.level_id, local(a.finished_at or now()).date()) if t.level_id else None
 
 
 async def _admins_notice(db: AsyncSession, branch_id: int | None, title: str, body: str) -> None:
@@ -96,7 +95,7 @@ async def on_final_done(db: AsyncSession, a: Attempt, t: Test, actor_id: int | N
     if not good or s is None:
         return None
     g = await _group(db, a, t)
-    level = await db.get(Level, g.level_id) if g and g.level_id else None
+    level = await db.get(Level, t.level_id) if t.level_id else None  # the test's level: the group may have moved up since
     if g is None or level is None or not g.teacher_id:
         await _admins_notice(db, s.branch_id, "Сертификат не создан",
                              f"{s.full_name}: у группы нет {'уровня' if g and not level else 'учителя' if g else 'группы'}")

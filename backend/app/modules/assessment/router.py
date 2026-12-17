@@ -381,12 +381,24 @@ class AttemptOut(ORM):
 
 
 async def _group_on(db: DB, student_id: int, level_id: int, on: date) -> Group | None:
-    """The student's group of this level on the test day (membership history); else the last one of that level."""
-    q = (select(Group).join(GroupMember, GroupMember.group_id == Group.id)
-         .where(GroupMember.student_id == student_id, Group.level_id == level_id))
-    g = await db.scalar(q.where(GroupMember.joined_on <= on, or_(GroupMember.left_on.is_(None), GroupMember.left_on > on))
-                        .order_by(GroupMember.joined_on.desc()).limit(1))
-    return g or await db.scalar(q.order_by(GroupMember.left_on.is_(None).desc(), GroupMember.joined_on.desc()).limit(1))
+    """The group the student was in on the test day. A group keeps its id when it moves up a level (its level is
+    rewritten), so the group of that day is taken whatever its level is now: the one still on the test's level, else
+    the one now on the next level, else the only group of that day; then the last group ever of the test's level."""
+    from app.models import Level
+
+    day = list(await db.scalars(
+        select(Group).join(GroupMember, GroupMember.group_id == Group.id)
+        .where(GroupMember.student_id == student_id, GroupMember.joined_on <= on,
+               or_(GroupMember.left_on.is_(None), GroupMember.left_on > on), Group.kind != "club")
+        .order_by(GroupMember.joined_on.desc())))
+    nxt = await db.scalar(select(Level.next_level_id).where(Level.id == level_id))
+    for pick in ([g for g in day if g.level_id == level_id], [g for g in day if nxt and g.level_id == nxt],
+                 day if len(day) == 1 else []):
+        if pick:
+            return pick[0]
+    return await db.scalar(select(Group).join(GroupMember, GroupMember.group_id == Group.id)
+                           .where(GroupMember.student_id == student_id, Group.level_id == level_id)
+                           .order_by(GroupMember.left_on.is_(None).desc(), GroupMember.joined_on.desc()).limit(1))
 
 
 async def give_final_bonus(db: DB, s: Student, level_id: int | None, score: int | None, max_score: int | None, on: date,
@@ -399,7 +411,7 @@ async def give_final_bonus(db: DB, s: Student, level_id: int | None, score: int 
         return None
     g = await _group_on(db, s.id, level_id, on)
     if g is None or not g.teacher_id:
-        return {"skip": "нет группы этого уровня" if g is None else "у группы нет учителя", "student": s.full_name,
+        return {"skip": "не нашлась группа ученика на день теста" if g is None else "у группы нет учителя", "student": s.full_name,
                 "score": f"{score}/{max_score}", "day": on}
     amount = await rate(db, "teacher_final_test_bonus", on)
     if await accrue_once(db, user_id=g.teacher_id, kind="final_test", amount=amount, ref=(f"final:{level_id}", s.id), on=on,

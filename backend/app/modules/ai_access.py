@@ -2,8 +2,9 @@
 
 The owner makes a key in the settings and adds its address to his assistant as a connector (MCP over HTTP).
 The assistant then asks for data with two tools: the list of what can be read, and one reading. A reading is an
-ordinary GET of this API made in the owner's name, so it shows what the owner sees and nothing can be changed:
-only GET is ever sent, only the sections listed below, and the database session of such a request is read only.
+ordinary GET of this API made in the owner's name, so it shows what the owner sees: only GET, only the sections
+listed below, and the database session of such a request is read only. Owner, 17.12.2026: two changes only, a task
+and a review typed in, each through its own fixed API call (WRITES), never a general POST.
 Every reading is written to the audit log. The key is kept as a hash; ending its session or «Отключить» closes it.
 """
 import json
@@ -37,7 +38,7 @@ PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 SECTIONS = {
     "about", "ads", "audit", "books", "branches", "checkins", "coins", "complaints", "crm", "daily-report",
     "daily-reports", "dashboard", "debtors", "expense-categories", "expenses", "finance", "forms", "form-responses", "groups",
-    "homework", "lesson-surveys", "lessons", "levels", "news", "packages", "payments", "payroll", "plans", "profiles", "rates",
+    "homework", "content-plan", "gis-reviews", "lesson-surveys", "lessons", "levels", "news", "packages", "payments", "payroll", "plans", "profiles", "rates",
     "reports", "roles", "search", "shop", "staff", "staff-directory", "students", "tasks", "test-sessions", "training",
 }
 # Never: files and pictures, Excel, QR codes, videos of answers, and anything that is not plain data.
@@ -47,7 +48,9 @@ SAFE_PATH = re.compile(r"^/[A-Za-z0-9_\-/.]{1,200}$")
 INSTRUCTIONS = (
     "One English — школа английского языка в Шымкенте (филиалы «Янги шахар» и «Север»). Это подключение даёт "
     "чтение данных программы школы от имени владельца: ученики, группы, расписание и посещаемость, оплаты, финансы, "
-    "зарплата, лиды CRM, задачи, отчёты. Изменить ничего нельзя. Сначала вызовите school_sections, чтобы увидеть "
+    "зарплата, лиды CRM, задачи, отчёты, контент-план (/content-plan/items с датами date_from, date_to и статусом). "
+    "Изменить можно только две вещи: создать задачу (school_create_task) и добавить отзыв (school_create_review); всё "
+    "остальное только чтение. Перед созданием задачи найдите id сотрудников в /staff. Сначала вызовите school_sections, чтобы увидеть "
     "список разделов и их параметры, затем school_read с нужным путём. Суммы в тенге (₸), время школы UTC+5, даты в "
     "параметрах в виде ГГГГ-ММ-ДД. Большие списки сужайте фильтрами и поиском. Данные личные: не публикуйте их."
 )
@@ -106,7 +109,53 @@ TOOLS = [
         },
         "annotations": {"readOnlyHint": True, "openWorldHint": False},
     },
+    {
+        "name": "school_create_task",
+        "title": "Создать задачу в One English",
+        "description": "Создаёт задачу сотрудникам от имени владельца. assignee_ids — id сотрудников из /staff. due_at — срок "
+                       "в виде ГГГГ-ММ-ДДTЧЧ:ММ (время школы). link_type student|lead|group|lesson и link_id — к чему задача.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "minLength": 2, "maxLength": 255},
+                "description": {"type": "string", "maxLength": 8000},
+                "assignee_ids": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 50},
+                "due_at": {"type": "string"},
+                "priority": {"type": "string", "enum": ["low", "normal", "high"]},
+                "branch_id": {"type": "integer"},
+                "link_type": {"type": "string", "enum": ["student", "lead", "group", "lesson"]},
+                "link_id": {"type": "integer"},
+            },
+            "required": ["title", "assignee_ids"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False},
+    },
+    {
+        "name": "school_create_review",
+        "title": "Добавить отзыв в One English",
+        "description": "Добавляет отзыв о школе (как «Добавить отзыв» в Задачи → Отзывы): branch_id филиала из /branches, "
+                       "author, rating 1–5, body текст, posted_on дата отзыва ГГГГ-ММ-ДД. Тот же отзыв дважды не добавляется.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "branch_id": {"type": "integer"},
+                "author": {"type": "string", "maxLength": 255},
+                "rating": {"type": "integer", "minimum": 1, "maximum": 5},
+                "body": {"type": "string", "maxLength": 20000},
+                "posted_on": {"type": "string"},
+            },
+            "required": ["branch_id", "rating", "posted_on"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
+    },
 ]
+# The only two changes the assistant may make (owner, 17.12.2026): tool → the one API call it makes, and its fields.
+WRITES = {
+    "school_create_task": ("/tasks", ("title", "description", "assignee_ids", "due_at", "priority", "branch_id", "link_type", "link_id")),
+    "school_create_review": ("/gis-reviews", ("branch_id", "author", "rating", "body", "posted_on")),
+}
 
 
 # ---------- the keys (the owner's settings) ----------
@@ -219,6 +268,29 @@ async def _read(request: Request, db: DB, k: AiKey, sess: AuthSession, args: dic
     return _text(text)
 
 
+async def _write(request: Request, db: DB, k: AiKey, sess: AuthSession, name: str, args: dict) -> dict:
+    """One of the two allowed changes, made through the same API call as the button on the site (same checks, same
+    rights, its own audit line), plus an «ai.write» line. Nothing else is ever posted."""
+    path, fields = WRITES[name]
+    body = {f: args[f] for f in fields if args.get(f) is not None}
+    if name == "school_create_task" and isinstance(body.get("due_at"), str) and len(body["due_at"]) <= 16:
+        body["due_at"] = body["due_at"] + ("T18:00" if len(body["due_at"]) == 10 else "") + ":00+05:00"
+    token = create_access_token(k.user_id, sess.id, True)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=request.app), base_url="http://ai.internal") as c:
+        r = await c.post(f"/api{path}", json=body, headers={"Authorization": f"Bearer {token}", "X-Real-IP": client_ip(request)})
+    await write_audit(db, actor_id=k.user_id, action="ai.write", entity="ai_key", entity_id=k.id, ip=client_ip(request),
+                      note=name, after={"status": r.status_code})
+    try:
+        data = r.json()
+    except ValueError:
+        data = None
+    if r.status_code >= 400:
+        detail = data.get("detail") if isinstance(data, dict) else None
+        return _text(f"Ошибка {r.status_code}: {detail if isinstance(detail, str) else 'проверьте поля'}", True)
+    return _text(("Задача создана: " if name == "school_create_task" else "Отзыв добавлен: ")
+                 + json.dumps(data, ensure_ascii=False, separators=(",", ":"), default=str)[:4000])
+
+
 async def _handle(request: Request, db: DB, k: AiKey, sess: AuthSession, msg) -> dict | None:
     if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0" or not isinstance(msg.get("method"), str):
         return _error(msg.get("id") if isinstance(msg, dict) else None, -32600, "Invalid request")
@@ -243,6 +315,8 @@ async def _handle(request: Request, db: DB, k: AiKey, sess: AuthSession, msg) ->
             return _result(rid, _text(catalog(request.app)))
         if name == "school_read" and isinstance(args, dict):
             return _result(rid, await _read(request, db, k, sess, args))
+        if name in WRITES and isinstance(args, dict):
+            return _result(rid, await _write(request, db, k, sess, name, args))
         return _error(rid, -32602, "Unknown tool")
     return _error(rid, -32601, "Method not found")
 

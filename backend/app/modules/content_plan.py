@@ -158,6 +158,37 @@ async def week(db: DB, week: date | None = None, actor: Actor = require("content
             "can_edit": actor.can("content", "edit")}
 
 
+@router.get("/content-plan/items")
+async def items(db: DB, date_from: date, date_to: date, status: str | None = None, account: str | None = None,
+                format: str | None = None, actor: Actor = require("content", "view")) -> dict:
+    """Content plan items between two dates (up to 93 days), with filters by status, account and format; plan and fact
+    per format. status: planned (в плане), ready (готово), published (вышло), missed (не вышло), late (просрочено)."""
+    if date_to < date_from or (date_to - date_from).days > 92:
+        raise bad_request("Период: с какого по какое число, не больше 93 дней")
+    q = select(ContentPlanItem).where(ContentPlanItem.day >= date_from, ContentPlanItem.day <= date_to)
+    if status == "late":
+        q = q.where(ContentPlanItem.status.in_(("planned", "ready")), ContentPlanItem.day < today())
+    elif status:
+        if status not in STATUSES:
+            raise bad_request("Статус: planned, ready, published, missed или late")
+        q = q.where(ContentPlanItem.status == status)
+    if account:
+        q = q.where(ContentPlanItem.account.ilike(f"%{account.strip()[:60]}%"))
+    if format:
+        q = q.where(ContentPlanItem.format.ilike(f"%{format.strip()[:60]}%"))
+    rows = list(await db.scalars(q.order_by(ContentPlanItem.day, ContentPlanItem.position, ContentPlanItem.id).limit(1000)))
+    ids = {r.marked_by for r in rows if r.marked_by}
+    names = dict((await db.execute(select(User.id, User.full_name).where(User.id.in_(ids)))).all()) if ids else {}
+    summary: dict[str, dict] = {}
+    for r in rows:
+        x = summary.setdefault(r.format, {"format": r.format, "plan": 0, "done": 0, "missed": 0})
+        x["plan"] += r.qty
+        x["done"] += (r.done_qty if r.done_qty is not None else r.qty) if r.status == "published" else 0
+        x["missed"] += r.qty if r.status == "missed" else 0
+    return {"from": date_from.isoformat(), "to": date_to.isoformat(), "count": len(rows),
+            "items": [_out(r, names) for r in rows], "summary": list(summary.values())}
+
+
 @router.post("/content-plan/import")
 async def import_plan(db: DB, file: UploadFile = File(...), commit: bool = False, actor: Actor = require("content", "edit")) -> dict:
     """First a preview (weeks, lines, what is wrong); `commit=true` replaces those weeks."""

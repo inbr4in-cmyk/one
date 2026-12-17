@@ -27,7 +27,7 @@ async def test_the_owner_makes_a_key_and_the_assistant_reads_with_it(client, db,
     assert init["result"]["protocolVersion"] == "2025-06-18" and "tools" in init["result"]["capabilities"]
     assert (await client.post(path, json={"jsonrpc": "2.0", "method": "notifications/initialized"})).status_code == 202
     tools = (await _rpc(client, path, "tools/list"))["result"]["tools"]
-    assert [t["name"] for t in tools] == ["school_sections", "school_read"]
+    assert [t["name"] for t in tools] == ["school_sections", "school_read", "school_create_task", "school_create_review"]
     sections = (await _rpc(client, path, "tools/call", {"name": "school_sections", "arguments": {}}))["result"]["content"][0]["text"]
     assert "/students" in sections and "/payments" in sections and "xlsx" not in sections and "/auth" not in sections
 
