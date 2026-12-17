@@ -4,7 +4,7 @@ from sqlalchemy import Boolean, Index, Integer, Numeric, String, UniqueConstrain
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import ArchiveMixin, Base, IdMixin, TimestampMixin
-from app.models._types import DT, DTN, D, Int, IntN, Json, StrN, TextN, fk
+from app.models._types import DT, DTN, D, DateN, Int, IntN, Json, StrN, TextN, fk
 
 
 class LeadSource:
@@ -98,6 +98,8 @@ class Lead(IdMixin, TimestampMixin, ArchiveMixin, Base):
     is_hot: Mapped[bool] = mapped_column(Boolean, default=False)
     work_due_at: Mapped[DTN]  # the responsible manager must work the lead before this moment
     free_since: Mapped[DTN]  # he did not: the lead is open to every manager until somebody works it
+    # the day the client promised to pay after the trial (branch admin's dashboard «Должны купить сегодня», 17.12.2026)
+    buy_on: Mapped[DateN]
 
 
 class LeadEvent(IdMixin, Base):

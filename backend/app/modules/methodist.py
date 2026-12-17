@@ -94,8 +94,8 @@ def _month(d: date) -> tuple[date, date]:
 class Ctx:
     """The filters as the person may use them."""
 
-    def __init__(self, actor: Actor, branch_id, date_from, date_to, teacher_id, level_id, group_id):
-        allowed = actor.branches_for("methodist", "view")
+    def __init__(self, actor: Actor, branch_id, date_from, date_to, teacher_id, level_id, group_id, module: str = "methodist"):
+        allowed = actor.branches_for(module, "view")
         if branch_id is not None and allowed is not None and branch_id not in allowed:
             raise forbidden("Нет доступа к этому филиалу")
         self.branches = {branch_id} if branch_id else allowed  # None = all
@@ -729,13 +729,17 @@ async def export(db: DB, actor: Actor = require("methodist", "view"), list_key: 
                  branch_id: int | None = None, date_from: date | None = Query(default=None, alias="from"),
                  date_to: date | None = Query(default=None, alias="to"), teacher_id: int | None = None,
                  level_id: int | None = None, group_id: int | None = None) -> StreamingResponse:
-    from openpyxl import Workbook
-    from openpyxl.styles import Font, PatternFill
-
     data = await build(db, Ctx(actor, branch_id, date_from, date_to, teacher_id, level_id, group_id))
     lst = data["lists"].get(list_key)
     if lst is None:
         raise not_found("Список")
+    return xlsx(lst, f"methodist-{list_key}.xlsx")
+
+
+def xlsx(lst: dict, filename: str) -> StreamingResponse:
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+
     wb = Workbook()
     ws = wb.active
     ws.title = lst["title"][:31].replace("/", "-").replace(":", "")
@@ -754,7 +758,7 @@ async def export(db: DB, actor: Actor = require("methodist", "view"), list_key: 
     wb.save(buf)
     buf.seek(0)
     return StreamingResponse(buf, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                             headers={"Content-Disposition": f'attachment; filename="methodist-{list_key}.xlsx"'})
+                             headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
 class SettingsIn(In):

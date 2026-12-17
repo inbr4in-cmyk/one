@@ -83,10 +83,12 @@ class LeadPatch(In):
     assignee_id: int | None = None
     is_hot: bool | None = None
     branch_id: int | None = None
+    buy_on: date | None = None
 
 
 PATCH_TITLES = {"full_name": "имя", "phone": "телефон", "age": "возраст", "parent_name": "родитель",
-                "parent_phone": "телефон родителя", "level_id": "уровень", "notes": "заметка", "next_action_at": "следующий шаг"}
+                "parent_phone": "телефон родителя", "level_id": "уровень", "notes": "заметка", "next_action_at": "следующий шаг",
+                "buy_on": "обещал оплатить"}
 
 
 class LeadCard(BaseModel):
@@ -113,6 +115,7 @@ class LeadCard(BaseModel):
     lost_reason: str | None
     lost_kind: str | None = None
     next_action_at: datetime | None
+    buy_on: date | None = None
     last_activity_at: datetime | None
     notes: str | None
     is_hot: bool

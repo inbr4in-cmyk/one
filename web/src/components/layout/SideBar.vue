@@ -28,7 +28,8 @@ const main = computed(() => {
     if (box) box.items.push(i)
     else out.push(sec ? { section: sec, items: [i] } : { item: i })
   }
-  return out
+  // A heading with one page (e.g. only «Реклама» for the targetologist) is just that page.
+  return out.map((e): Entry => ('section' in e && e.items.length === 1 ? { item: e.items[0]! } : e))
 })
 const settings = computed(() => items.value.filter((i) => i.group === 'settings'))
 const activeKey = computed(() => {

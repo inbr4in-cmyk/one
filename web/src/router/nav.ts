@@ -27,8 +27,12 @@ export const SECTIONS: Record<'student' | 'money', { icon: string }> = {
   money: { icon: 'finance' },
 }
 
+/** Pages about lessons and students: staff without schedule or students (targetologist, videographer) do not need them. */
+const SCHOOL = ['schedule.view', 'students.view']
+
 export const NAV: NavItem[] = [
   { key: 'dashboard', path: '/dashboard', icon: 'dash', perm: 'dashboard.view', group: 'main', page: () => import('@/pages/dashboard/DashboardGate.vue') },
+  { key: 'branchdash', path: '/branch-dashboard', icon: 'branches', perm: 'branchdash.view', group: 'main', page: () => import('@/pages/branchdash/BranchDashPage.vue') },
   { key: 'methodist', path: '/methodist', icon: 'graduation', perm: 'methodist.view', group: 'main', page: () => import('@/pages/methodist/MethodistPage.vue') },
   { key: 'crm', path: '/crm', icon: 'crm', perm: 'crm.view', group: 'main', counter: 'crm', page: () => import('@/pages/crm/CrmPage.vue') },
   {
@@ -47,15 +51,15 @@ export const NAV: NavItem[] = [
     page: () => import('@/pages/attendance/AttendancePage.vue'),
   },
   { key: 'coins', path: '/coins', icon: 'coin', perm: ['coins.view', 'shop.view'], group: 'main', section: 'student', page: () => import('@/pages/coins/CoinsPage.vue') },
-  { key: 'roadmap', path: '/roadmap', icon: 'trend', group: 'main', section: 'student', page: () => import('@/pages/RoadmapPage.vue') },
+  { key: 'roadmap', path: '/roadmap', perm: SCHOOL, icon: 'trend', group: 'main', section: 'student', page: () => import('@/pages/RoadmapPage.vue') },
 
-  { key: 'materials', path: '/materials', icon: 'notebook', group: 'main', section: 'student', page: () => import('@/pages/materials/MaterialsPage.vue') },
+  { key: 'materials', path: '/materials', perm: SCHOOL, icon: 'notebook', group: 'main', section: 'student', page: () => import('@/pages/materials/MaterialsPage.vue') },
   { key: 'finance', path: '/finance', icon: 'trend', perm: 'finance.view', group: 'main', section: 'money', page: () => import('@/pages/finance/FinancePage.vue') },
   { key: 'payroll', path: '/payroll', icon: 'salary', perm: 'payroll.view', group: 'main', section: 'money', page: () => import('@/pages/payroll/PayrollPage.vue') },
   { key: 'payments', path: '/payments', icon: 'wallet', perm: 'payments.view', group: 'main', section: 'money', page: () => import('@/pages/payments/PaymentsPage.vue') },
   { key: 'debtors', path: '/debtors', icon: 'debt', perm: 'payments.view', group: 'main', section: 'money', page: () => import('@/pages/debtors/DebtorsPage.vue') },
   { key: 'books', path: '/books', route: '/books/:tab(transfers|report)?', icon: 'book', perm: 'books.view', group: 'main', section: 'money', page: () => import('@/pages/books/BooksPage.vue') },
-  { key: 'ads', path: '/ads', icon: 'trend', perm: 'finance.view', group: 'main', section: 'money', page: () => import('@/pages/ads/AdsPage.vue') },
+  { key: 'ads', path: '/ads', icon: 'trend', perm: ['finance.view', 'ads.view'], group: 'main', section: 'money', page: () => import('@/pages/ads/AdsPage.vue') },
   { key: 'plan', path: '/plan', icon: 'trend', perm: 'crm.view', group: 'main', page: () => import('@/pages/plan/PlanPage.vue') },
   { key: 'content', path: '/content-plan', icon: 'calendar-add', perm: 'content.view', group: 'main', page: () => import('@/pages/content/ContentPlanPage.vue') },
   { key: 'reports', path: '/reports', icon: 'kpi', perm: 'students.archive', group: 'main', page: () => import('@/pages/reports/ReportsPage.vue') },
@@ -66,7 +70,7 @@ export const NAV: NavItem[] = [
   { key: 'reviews', path: '/reviews', icon: 'flag', perm: 'complaints.view', group: 'main', under: 'tasks', route: '/reviews/:id(\\d+)?', page: () => import('@/pages/complaints/ReviewsPage.vue') },
   { key: 'training', path: '/training', icon: 'learning-base', perm: 'training.view', group: 'main', page: () => import('@/pages/training/TrainingPage.vue') },
   { key: 'tests', path: '/tests', icon: 'tests', perm: 'tests.view', group: 'main', page: () => import('@/pages/tests/TestsPage.vue') },
-  { key: 'quiz', path: '/quiz', icon: 'trophy', group: 'main', page: () => import('@/pages/quiz/QuizPage.vue') },
+  { key: 'quiz', path: '/quiz', perm: SCHOOL, icon: 'trophy', group: 'main', page: () => import('@/pages/quiz/QuizPage.vue') },
   { key: 'forms', path: '/forms', icon: 'star', perm: 'students.archive', group: 'main', page: () => import('@/pages/forms/FormsPage.vue') },
   { key: 'roles', path: '/settings/roles', icon: 'key', perm: 'roles.view', group: 'settings', page: () => import('@/pages/settings/RolesPage.vue') },
   { key: 'staff', path: '/settings/staff', icon: 'teachers', perm: 'staff.view', group: 'settings', page: () => import('@/pages/settings/StaffPage.vue') },

@@ -75,13 +75,15 @@ function spark(key: 'results' | 'cpl' | 'spend') {
 const tiles = computed(() => {
   const x = d.value
   if (!x) return []
-  return [
+  const all = [
     { key: 'leads', icon: 'users', tone: 'navy', v: int(x.total.results), sub: '', dl: delta(x.total.results, x.prev_total.results), line: spark('results') },
     { key: 'cpl', icon: 'funnel', tone: 'info', v: money(x.total.cpl), sub: tenge(x.total.cpl_kzt), dl: delta(x.total.cpl, x.prev_total.cpl, true), line: spark('cpl') },
     { key: 'spend', icon: 'wallet', tone: 'red', v: money(x.total.spend), sub: tenge(x.total.spend_kzt), dl: delta(x.total.spend, x.prev_total.spend), line: spark('spend') },
     { key: 'roas', icon: 'trend', tone: 'ok', v: x.total.roas == null ? (x.rate ? '—' : t('nv.adsd.noRate')) : `${x.total.roas}×`,
       sub: x.crm.revenue ? t('nv.adsd.revenue', { s: `${int(Math.round(x.crm.revenue))} ₸` }) : '', dl: delta(x.total.roas, x.prev_total.roas), line: '' },
   ]
+  // without finance the server sends no revenue: no ROAS tile
+  return x.crm.revenue == null ? all.filter((i) => i.key !== 'roas') : all
 })
 
 const funnel = computed(() => {
@@ -113,7 +115,7 @@ const canRate = computed(() => auth.can('settings.edit') && d.value && !d.value.
           <button type="button" class="ab-arr" :disabled="day >= todayIso()" :aria-label="'→'" @click="shift(1)"><UiIcon name="down" :size="14" class="r" /></button>
         </div>
         <UiSegmented v-model="days" size="sm" :options="[{ value: 1, label: t('nv.adsd.day') }, { value: 7, label: t('nv.adsd.d7') }, { value: 30, label: t('nv.adsd.d30') }]" />
-        <UiButton v-if="auth.can('finance.edit') || auth.can('settings.edit')" size="sm" variant="ghost" :loading="syncing" @click="sync">{{ t('nv.adsd.refresh') }}</UiButton>
+        <UiButton v-if="auth.can('finance.edit') || auth.can('settings.edit') || auth.can('ads.sync')" size="sm" variant="ghost" :loading="syncing" @click="sync">{{ t('nv.adsd.refresh') }}</UiButton>
       </template>
     </div>
 

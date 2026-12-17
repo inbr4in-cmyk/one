@@ -2,7 +2,7 @@ import { download, http, qs } from './http'
 
 /** Methodist dashboard (owner's ТЗ, 15.12.2026): every number is a list sent with it. */
 export interface MdCol { key: string; title: string }
-export type MdRow = Record<string, unknown> & { _id?: number; _link?: string; _red?: boolean; _yellow?: boolean; _ref?: string; _mark?: Record<string, unknown> }
+export type MdRow = Record<string, unknown> & { _id?: number; _link?: string; _red?: boolean; _yellow?: boolean; _ref?: string; _task?: boolean; _mark?: Record<string, unknown> }
 export interface MdList { title: string; cols: MdCol[]; rows: MdRow[] }
 export interface MdCard { key: string; title: string; value: number | string; sub: string; color: 'green' | 'yellow' | 'red'; list: string }
 export interface MdSettings {

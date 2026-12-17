@@ -415,6 +415,11 @@ async def minutely(db: AsyncSession) -> dict:
     out["teacher_reminders"] = await _md.teacher_reminders(db)
     if local(now()).hour >= 9 and await once(f"methodist-morning:{local(now()).date()}", 2 * DAY):
         out["methodist_morning"] = await _md.morning(db)
+    from app.modules import branchdash as _bd
+    if local(now()).hour >= 9 and await once(f"branch-morning:{local(now()).date()}", 2 * DAY):
+        out["branch_morning"] = await _bd.notify(db, False)
+    if local(now()).hour >= 18 and await once(f"branch-evening:{local(now()).date()}", 2 * DAY):
+        out["branch_evening"] = await _bd.notify(db, True)
     await db.commit()
     if await once("debt-control", 1800):  # twice an hour is enough
         from app.modules.work import debt

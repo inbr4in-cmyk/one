@@ -1,12 +1,12 @@
 """«Реклама»: what the Facebook / Instagram ads cost and what they brought, next to the CRM numbers (owner, 28.11.2026)."""
 from datetime import date, timedelta
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 
 from app.core.audit import write_audit
-from app.core.deps import DB, Actor, require
-from app.core.errors import bad_request
+from app.core.deps import DB, Actor, require_staff
+from app.core.errors import bad_request, forbidden
 from app.models import AdInsight, Lead, LeadStage
 from app.services import ads, meta
 from app.services import crm as crm_svc
@@ -14,12 +14,23 @@ from app.services.clock import local_range, today
 
 router = APIRouter(tags=["ads"])
 
+
+def _ads(action: str):
+    """«Реклама» opens with its own right (targetologist, 17.12.2026) or with finance as before."""
+
+    async def dep(actor: Actor = require_staff()) -> Actor:
+        if not (actor.can("ads", action) or actor.can("finance", "view")):
+            raise forbidden()
+        return actor
+
+    return Depends(dep)
+
 # Leads that come from the ads: the school advertises in Instagram and to WhatsApp.
 AD_SOURCES = ("instagram", "whatsapp")
 
 
 @router.get("/ads/report")
-async def report(db: DB, actor: Actor = require("finance", "view"), date_from: date | None = None, date_to: date | None = None) -> dict:
+async def report(db: DB, actor: Actor = _ads("view"), date_from: date | None = None, date_to: date | None = None) -> dict:
     d2 = date_to or today()
     d1 = date_from or d2.replace(day=1)
     if d1 > d2:
@@ -55,7 +66,7 @@ async def report(db: DB, actor: Actor = require("finance", "view"), date_from: d
 
 
 @router.post("/ads/sync")
-async def sync_now(db: DB, actor: Actor = require("finance", "view"), days: int = 30) -> dict:
+async def sync_now(db: DB, actor: Actor = _ads("sync"), days: int = 30) -> dict:
     """«Обновить»: reads the statistics from Meta now (the nightly job does the same for the last week)."""
     if not meta.ads_ready():
         raise bad_request("Реклама не подключена: ключ вводится на сервере")
@@ -106,7 +117,7 @@ async def _crm(db, d1: date, d2: date) -> dict:
 
 
 @router.get("/ads/dashboard")
-async def dashboard(db: DB, actor: Actor = require("finance", "view"), day: date | None = None, days: int = 1) -> dict:
+async def dashboard(db: DB, actor: Actor = _ads("view"), day: date | None = None, days: int = 1) -> dict:
     from app.models import AdAgeInsight
     from app.services.values import setting
 
@@ -138,6 +149,8 @@ async def dashboard(db: DB, actor: Actor = require("finance", "view"), day: date
             day_rate = {lo + timedelta(days=i): manual for i in range((d2 - lo).days + 1)} if manual > 0 else {}
     rate = day_rate.get(d2) or None
     crm_now, crm_prev = await _crm(db, d1, d2), await _crm(db, p1, p2)
+    if not actor.can("finance", "view"):  # the school's money stays with finance: no revenue, no ROAS
+        crm_now["revenue"] = crm_prev["revenue"] = None
 
     def kzt(items) -> dict:
         """spend and cost per lead in tenge, each day at that day's rate"""
@@ -149,7 +162,7 @@ async def dashboard(db: DB, actor: Actor = require("finance", "view"), day: date
 
     def roas(t: dict, c: dict) -> float | None:
         cost = t.get("spend_kzt") or 0
-        return round(c["revenue"] / cost, 2) if cost > 0 else None
+        return round(c["revenue"] / cost, 2) if cost > 0 and c["revenue"] is not None else None
 
     t_now, t_prev = {**_sum(cur), **kzt(cur)}, {**_sum(prev), **kzt(prev)}
     series = []

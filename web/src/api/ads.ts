@@ -21,7 +21,7 @@ export const adsApi = {
 }
 
 export interface AdSum { spend: number; impressions: number; clicks: number; results: number; cpl: number | null; spend_kzt?: number | null; cpl_kzt?: number | null }
-export interface AdCrm { leads: number; trial_booked: number; trial_visited: number; paid: number; revenue: number }
+export interface AdCrm { leads: number; trial_booked: number; trial_visited: number; paid: number; revenue: number | null }
 export interface AdsDashboard {
   configured: boolean
   period: [string, string]
@@ -34,8 +34,8 @@ export interface AdsDashboard {
   rate_day?: string | null
   rate_source?: 'nbk' | 'manual' | null
   synced_at: string | null
-  total: AdSum & { roas: number | null; revenue: number }
-  prev_total: AdSum & { roas: number | null; revenue: number }
+  total: AdSum & { roas: number | null; revenue: number | null }
+  prev_total: AdSum & { roas: number | null; revenue: number | null }
   crm: AdCrm
   crm_prev: AdCrm
   series: (AdSum & { day: string })[]

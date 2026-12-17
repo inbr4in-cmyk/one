@@ -39,7 +39,9 @@ CATALOG: dict[str, tuple[str, dict[str, str]]] = {
     "tests": ("Тесты", {"view": "Просмотр", "edit": "Конструктор", "review": "Ручная проверка"}),
     "training": ("База обучения", {"view": "Просмотр", "edit": "Материалы", "progress": "Прогресс сотрудников"}),
     "news": ("Новости и объявления", {"edit": "Создание и редактирование"}),
+    "branchdash": ("Дашборд администратора филиала", {"view": "Просмотр", "edit": "Отметки «связались» (директор: план недели и пороги)"}),
     "methodist": ("Дашборд методиста", {"view": "Просмотр", "edit": "Задачи, решения и отметки"}),
+    "ads": ("Реклама (Meta)", {"view": "Просмотр: расход, клики, лиды, цена лида", "sync": "Обновить из Meta"}),
     "content": ("Контент-план (SMM)", {"view": "Просмотр", "edit": "Загрузка плана и отметки"}),
     "complaints": ("Жалобы", {"view": "Просмотр", "answer": "Ответ"}),
     "audit": ("Журнал действий", {"view": "Просмотр"}),
@@ -107,7 +109,7 @@ DEFAULT_ROLES: dict[str, dict] = {
             "payments.view,create,discount,refund finance.view,edit,export payroll.view,adjust,approve "
             "tasks.view,create books.view,sell,stock coins.view,award,writeoff shop.view,edit,issue "
             "chats.use,message_students,message_parents,message_staff,monitor tests.view,review "
-            "training.view,progress complaints.view,answer staff.view branches.view,create,edit,archive news.edit content.view",
+            "training.view,progress complaints.view,answer staff.view branches.view,create,edit,archive news.edit content.view branchdash.view,edit",
             BRANCH,
         ),
         "coin_limit": 1000,

@@ -211,13 +211,13 @@ async function savePhone() {
 
 /* ---- «Редактировать»: fix a name or a phone typed wrong ---- */
 const editOpen = ref(false)
-const edit = ref({ full_name: '', phone: '', age: '', parent_name: '', parent_phone: '', level_id: 0, notes: '' })
+const edit = ref({ full_name: '', phone: '', age: '', parent_name: '', parent_phone: '', level_id: 0, notes: '', buy_on: '' })
 const levelOptions = computed(() => [{ value: 0, label: '—' }, ...refs.levels.map((x) => ({ value: x.id, label: x.name }))])
 function openEdit() {
   const l = lead.value
   if (!l) return
   edit.value = { full_name: l.full_name, phone: l.phone ?? '', age: l.age ? String(l.age) : '', parent_name: l.parent_name ?? '',
-    parent_phone: l.parent_phone ?? '', level_id: l.level_id ?? 0, notes: l.notes ?? '' }
+    parent_phone: l.parent_phone ?? '', level_id: l.level_id ?? 0, notes: l.notes ?? '', buy_on: l.buy_on ?? '' }
   editOpen.value = true
 }
 async function saveEdit() {
@@ -229,6 +229,7 @@ async function saveEdit() {
     updated(await crmApi.patch(l.id, {
       full_name: e.full_name.trim(), phone: e.phone.trim() || null, age: Number(e.age) || null, parent_name: e.parent_name.trim() || null,
       parent_phone: e.parent_phone.trim() || null, level_id: e.level_id || null, notes: e.notes.trim() || null,
+      buy_on: e.buy_on || null,
     }))
     toast.ok(t('common.saved'))
     editOpen.value = false
@@ -400,6 +401,7 @@ watch(() => props.leadId, (id) => id && load(id), { immediate: true })
         <template v-if="lead.parent_name"><dt>{{ t('crm.parent') }}</dt><dd>{{ lead.parent_name }}<template v-if="lead.parent_phone"> · {{ formatPhone(lead.parent_phone) }}</template></dd></template>
         <dt>{{ t('students.form.level') }}</dt>
         <dd><LevelTag v-if="lead.level_id" :id="lead.level_id" full /><UiChip v-else tone="warn" small>{{ t('crm.noTest') }}</UiChip><template v-if="lead.placement_score !== null"> · {{ t('crm.score', { n: lead.placement_score }) }}</template></dd>
+        <template v-if="lead.buy_on"><dt>{{ t('nv.adm.buyOn') }}</dt><dd>{{ dmy(lead.buy_on, loc) }}</dd></template>
         <dt>{{ t('nv.leadOwner') }}</dt><dd>{{ lead.owner_name ?? t('crm.unassigned') }}</dd>
         <template v-if="lead.free"><dt>{{ t('nv.lw.free') }}</dt><dd class="redc">{{ t('nv.lw.freeHint') }}</dd></template>
         <dt>{{ t('nv.assignee') }}</dt>
@@ -460,6 +462,7 @@ watch(() => props.leadId, (id) => id && load(id), { immediate: true })
         <UiInput v-model="edit.parent_phone" type="tel" :label="t('nv.parentPhone')" placeholder="+7" />
       </div>
       <UiField :label="t('students.form.level')"><UiSelect v-model="edit.level_id" :options="levelOptions" :label="t('students.form.level')" block /></UiField>
+      <UiInput v-model="edit.buy_on" type="date" :label="t('nv.adm.buyOn')" />
       <UiTextarea v-model="edit.notes" :label="t('nv.leadNote')" :rows="3" :maxlength="4000" />
     </form>
     <template #footer="{ close }">

@@ -58,6 +58,7 @@ const ru = {
     plan: 'План',
     content: 'Контент-план',
     methodist: 'Методист',
+    branchdash: 'Дашборд филиала',
     debtors: 'Должники',
     reports: 'Отчёты',
     ads: 'Реклама',

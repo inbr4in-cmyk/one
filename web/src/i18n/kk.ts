@@ -59,6 +59,7 @@ const kk: Messages = {
     plan: 'Жоспар',
     content: 'Контент-жоспар',
     methodist: 'Әдіскер',
+    branchdash: 'Филиал дашборды',
     debtors: 'Борышкерлер',
     reports: 'Есептер',
     ads: 'Жарнама',
