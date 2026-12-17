@@ -9,7 +9,6 @@ import { useAuthStore } from '@/stores/auth'
 /**
  * One «Дашборд» for everybody, each role sees its own data (owner, 17.12.2026):
  * owner the school's dashboard, branch admin the branch's, methodist the methodist's, targetologist the ads.
- * Who has several (the owner) switches between them on top.
  */
 const DashboardPage = defineAsyncComponent(() => import('./DashboardPage.vue'))
 const BranchDashPage = defineAsyncComponent(() => import('@/pages/branchdash/BranchDashPage.vue'))
@@ -25,10 +24,11 @@ type Tab = 'school' | 'branch' | 'methodist' | 'ads'
 const tabs = computed<Tab[]>(() => {
   const owner = !!auth.user?.roles.includes('owner')
   const out: Tab[] = []
-  if (owner) out.push('school')
-  if (auth.can('branchdash.view')) out.push('branch')
+  // owner 17.12.2026: everybody sees only their own dashboard; only the owner sees all of them (switch on top)
+  if (owner) return ['school', 'branch', 'methodist']
   if (auth.can('methodist.view')) out.push('methodist')
-  if (!owner && auth.can('ads.view')) out.push('ads') // the owner sees the ads on the school's dashboard
+  else if (auth.can('branchdash.view')) out.push('branch')
+  else if (auth.can('ads.view')) out.push('ads')
   return out
 })
 const tab = computed<Tab | ''>({
