@@ -127,3 +127,31 @@ async def test_claude_connector_task_review_and_content_plan(db, client, owner_h
         "path": "/content-plan/items", "params": {"date_from": "2026-12-01", "date_to": "2026-12-31", "status": "late"}}}))["result"]
     assert not got["isError"], got
     assert await db.scalar(select(AuditLog.id).where(AuditLog.action == "ai.write"))
+
+
+async def test_call_record_is_streamed(db, client, owner_h, monkeypatch):
+    """Owner 17.12.2026: «▶ Запись» on a call with a talk; the Binotel link never reaches the page."""
+    from datetime import UTC, datetime
+
+    from app.models import AuditLog, PhoneCall
+    from app.services import binotel
+
+    async def fake(ext):
+        assert ext == "g-1"
+        return b"ID3audio", "audio/mpeg"
+    monkeypatch.setattr(binotel, "record", fake)
+    monkeypatch.setattr(binotel, "ready", lambda: True)
+    c = PhoneCall(external_id="g-1", started_at=datetime.now(UTC), incoming=True, phone="+77010000000", disposition="ANSWER",
+                  answered=True, waitsec=3, billsec=40)
+    m = PhoneCall(external_id="g-2", started_at=datetime.now(UTC), incoming=True, phone="+77010000000", disposition="NOANSWER",
+                  answered=False, waitsec=9, billsec=0)
+    db.add_all([c, m])
+    await db.commit()
+    r = await client.get(f"/api/crm/calls/record?call_id={c.id}", headers=owner_h)
+    assert r.status_code == 200 and r.content == b"ID3audio" and r.headers["content-type"].startswith("audio/")
+    assert (await client.get("/api/crm/calls/record?ext=g-1", headers=owner_h)).status_code == 200
+    assert (await client.get(f"/api/crm/calls/record?call_id={m.id}", headers=owner_h)).status_code == 400
+    assert await db.scalar(select(AuditLog.id).where(AuditLog.action == "call.listen"))
+    t = await make_staff(db, "teacher", ["Янги шахар"], "+77090003301", "Учитель")
+    await db.commit()
+    assert (await client.get(f"/api/crm/calls/record?call_id={c.id}", headers=await login(client, t.phone))).status_code == 403

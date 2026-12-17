@@ -229,3 +229,30 @@ async def sync(db: AsyncSession) -> dict:
             leads += (await db.scalar(select(func.count()).select_from(Lead))) - before
             await db.commit()
     return {"ok": True, "read": len(rows), "taken": taken, "leads": leads}
+
+
+RECORD_HOSTS = (".amazonaws.com", ".binotel.com", ".binotel.ua")
+RECORD_MAX = 60 * 1024 * 1024
+
+
+async def record(external_id: str) -> tuple[bytes, str]:
+    """The recording of a call (owner, 17.12.2026): Binotel gives a link to the file for 15 minutes
+    (stats/call-record); the file is fetched here and handed to the page, so the link never leaves the server."""
+    from urllib.parse import urlparse
+
+    data = await request("stats/call-record.json", {"generalCallID": external_id})
+    url = data.get("url") or next((v for v in data.values() if isinstance(v, str) and v.startswith("https://")), None)
+    host = urlparse(url or "").hostname or ""
+    if not url or not url.startswith("https://") or not host.endswith(RECORD_HOSTS):
+        raise RuntimeError("Записи разговора нет")
+    async with httpx.AsyncClient(timeout=60, follow_redirects=False) as client:
+        async with client.stream("GET", url) as r:
+            if r.status_code != 200:
+                raise RuntimeError("Запись разговора недоступна")
+            out = bytearray()
+            async for chunk in r.aiter_bytes():
+                out += chunk
+                if len(out) > RECORD_MAX:
+                    raise RuntimeError("Запись слишком большая")
+            kind = r.headers.get("content-type", "audio/mpeg").split(";")[0]
+    return bytes(out), kind if kind.startswith("audio/") else "audio/mpeg"

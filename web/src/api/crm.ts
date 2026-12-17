@@ -1,4 +1,4 @@
-import { http, qs } from './http'
+import { blob, http, qs } from './http'
 
 /** Built-in codes; the school can add its own (s1, s2…) on the Справочники page, so any string is possible. */
 export type LeadSource = string
@@ -264,6 +264,7 @@ export interface PhoneCallRow {
   status: 'answered' | 'missed' | 'busy' | 'voicemail' | 'out' | 'out_missed'
   /** a missed call: has anybody reached the client since; null for an answered or an outgoing one */
   called_back: boolean | null
+  has_record?: boolean
   waitsec: number
   billsec: number
   phone: string | null
@@ -277,4 +278,6 @@ export interface CallsPage { date_from: string; date_to: string; total: number; 
 export const callsApi = {
   list: (p: { date_from: string; date_to: string; kind: 'all' | 'missed' | 'answered' | 'waiting' | 'outgoing'; q?: string | null; limit: number; offset: number }) =>
     http.get<CallsPage>(`/crm/calls${qs(p)}`),
+  /** the recording of a talk: by the call's id (list of calls) or its Binotel id (a lead's history) */
+  record: (p: { call_id?: number; ext?: string }) => blob(`/crm/calls/record${qs(p)}`),
 }

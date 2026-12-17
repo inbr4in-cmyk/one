@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CallRecord from '@/components/crm/CallRecord.vue'
 import { useSourceLabel } from '@/composables/useSourceLabel'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -440,7 +441,7 @@ watch(() => props.leadId, (id) => id && load(id), { immediate: true })
       <ul class="tl">
         <li v-for="e in d?.events ?? []" :key="e.id">
           <UiIcon :name="EVENT_ICONS[e.kind] ?? 'note'" :size="16" />
-          <div>{{ e.text ?? (te(`crm.event.${e.kind}`) ? t(`crm.event.${e.kind}`) : e.kind) }}<span>{{ e.actor_name ?? t('nv.byClient') }} · {{ dmy(e.at, loc) }} {{ hm(e.at, loc) }}</span></div>
+          <div>{{ e.text ?? (te(`crm.event.${e.kind}`) ? t(`crm.event.${e.kind}`) : e.kind) }}<span>{{ e.actor_name ?? t('nv.byClient') }} · {{ dmy(e.at, loc) }} {{ hm(e.at, loc) }}</span><CallRecord v-if="e.meta?.binotel && Number(e.meta?.billsec) > 0" :ext="String(e.meta.binotel)" /></div>
           <UiButton v-if="isAdmin && e.kind !== 'created'" size="sm" variant="ghost" danger icon="delete" style="margin-left: auto" :aria-label="t('nv.leadDel.event')" :title="t('nv.leadDel.event')" @click="delEvent = { id: e.id, text: e.text ?? '' }" />
         </li>
       </ul>

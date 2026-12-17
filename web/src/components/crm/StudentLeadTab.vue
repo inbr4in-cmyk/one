@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CallRecord from '@/components/crm/CallRecord.vue'
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiCard, UiChip, UiEmptyState, UiIcon, UiSkeleton } from '@/components/ui'
@@ -56,7 +57,7 @@ onMounted(load)
       <ul v-else class="sl-events">
         <li v-for="e in it.events" :key="e.id">
           <UiIcon :name="ICONS[e.kind] ?? 'note'" :size="16" />
-          <div>{{ e.text ?? (te(`crm.event.${e.kind}`) ? t(`crm.event.${e.kind}`) : e.kind) }}<span>{{ e.actor_name ?? t('nv.byClient') }} · {{ dmy(e.at, loc.value) }} {{ hm(e.at, loc.value) }}</span></div>
+          <div>{{ e.text ?? (te(`crm.event.${e.kind}`) ? t(`crm.event.${e.kind}`) : e.kind) }}<span>{{ e.actor_name ?? t('nv.byClient') }} · {{ dmy(e.at, loc.value) }} {{ hm(e.at, loc.value) }}</span><CallRecord v-if="e.meta?.binotel && Number(e.meta?.billsec) > 0" :ext="String(e.meta.binotel)" /></div>
         </li>
       </ul>
     </UiCard>

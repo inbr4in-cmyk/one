@@ -2,10 +2,13 @@
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Query
+from fastapi.responses import Response
 from sqlalchemy import and_, exists, func, select
 from sqlalchemy.orm import aliased
 
+from app.core.audit import write_audit
 from app.core.deps import DB, Actor, require
+from app.core.errors import bad_request, not_found
 from app.core.query import paginate
 from app.core.security import mask_phone
 from app.models import Lead, LeadEvent, PhoneCall, Student
@@ -62,6 +65,7 @@ async def calls(db: DB, actor: Actor = require("crm", "view"), date_from: date |
         "items": [{
             "id": c.id, "started_at": c.started_at, "incoming": c.incoming, "answered": c.answered, "status": status(c),
             # a missed call: has anybody reached the client since
+            "has_record": bool(c.answered and c.billsec),
             "called_back": None if c.answered or not c.incoming or not c.phone else c.id not in open_ids, "waitsec": c.waitsec, "billsec": c.billsec,
             "phone": (c.phone if full else mask_phone(c.phone)) or None,
             "employee": binotel.who(known, c.employee, c.internal), "internal": c.internal, "line": c.line,
@@ -69,3 +73,23 @@ async def calls(db: DB, actor: Actor = require("crm", "view"), date_from: date |
             "student": {"id": c.student_id, "name": students.get(c.student_id)} if c.student_id else None,
         } for c in rows],
     }
+
+
+@router.get("/calls/record")
+async def call_record(db: DB, actor: Actor = require("crm", "view"), call_id: int | None = None,
+                      ext: str | None = Query(None, max_length=64)) -> Response:
+    """Listen to a call (owner, 17.12.2026): from the list of calls (call_id) or a lead's history (ext = Binotel id)."""
+    c = await db.get(PhoneCall, call_id) if call_id else await db.scalar(select(PhoneCall).where(PhoneCall.external_id == ext)) if ext else None
+    if c is None:
+        raise not_found("Звонок")
+    if not c.answered or not c.billsec:
+        raise bad_request("У этого звонка нет разговора")
+    if not binotel.ready():
+        raise bad_request("Binotel не подключён")
+    try:
+        audio, kind = await binotel.record(c.external_id)
+    except RuntimeError as e:
+        raise bad_request(str(e)) from None
+    await write_audit(db, actor_id=actor.id, action="call.listen", entity="phone_call", entity_id=c.id, ip=actor.ip)
+    await db.commit()
+    return Response(audio, media_type=kind, headers={"Cache-Control": "no-store", "Content-Disposition": "inline"})

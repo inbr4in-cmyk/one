@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CallRecord from '@/components/crm/CallRecord.vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiEmptyState, UiIcon, UiInput, UiPager, UiSegmented, UiSkeleton } from '@/components/ui'
@@ -61,7 +62,7 @@ onBeforeUnmount(() => { if (poll) clearInterval(poll); if (typing) clearTimeout(
   <div v-else class="card" data-testid="calls">
     <div class="scroll-x">
       <table class="cl">
-        <thead><tr><th>{{ t('nv.calls.when') }}</th><th>{{ t('nv.calls.result') }}</th><th>{{ t('nv.calls.phone') }}</th><th>{{ t('nv.calls.who') }}</th><th>{{ t('nv.calls.employee') }}</th><th>{{ t('nv.calls.back') }}</th><th class="r">{{ t('nv.calls.wait') }}</th><th class="r">{{ t('nv.calls.talk') }}</th></tr></thead>
+        <thead><tr><th>{{ t('nv.calls.when') }}</th><th>{{ t('nv.calls.result') }}</th><th>{{ t('nv.calls.phone') }}</th><th>{{ t('nv.calls.who') }}</th><th>{{ t('nv.calls.employee') }}</th><th>{{ t('nv.calls.back') }}</th><th class="r">{{ t('nv.calls.wait') }}</th><th class="r">{{ t('nv.calls.talk') }}</th><th>{{ t('nv.calls.record') }}</th></tr></thead>
         <tbody>
           <tr v-for="c in data.items" :key="c.id" :class="{ miss: c.called_back === false }">
             <td class="num nw">{{ dmy(c.started_at, loc) }} {{ hm(c.started_at, loc) }}</td>
@@ -77,6 +78,7 @@ onBeforeUnmount(() => { if (poll) clearInterval(poll); if (typing) clearTimeout(
             <td><span v-if="c.called_back === true" class="cl-cb ok"><UiIcon name="ok" :size="14" />{{ t('nv.calls.backYes') }}</span><b v-else-if="c.called_back === false" class="cl-cb bad">{{ t('nv.calls.backNo') }}</b><span v-else class="muted">—</span></td>
             <td class="r num">{{ c.incoming ? mmss(c.waitsec) : '—' }}</td>
             <td class="r num">{{ c.answered ? mmss(c.billsec) : '—' }}</td>
+            <td><CallRecord v-if="c.has_record" :call-id="c.id" /></td>
           </tr>
         </tbody>
       </table>
