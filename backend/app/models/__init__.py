@@ -51,4 +51,5 @@ from app.models.store import Book, BookMovement, BookStock, CoinEntry, ShopItem,
 from app.models.work import DailyReport, StaffCheckin, StaffProfile, Task, TaskAssignee, TaskComment
 
 __all__ = [n for n in dir() if n[0].isupper()]
-from app.models.reference import StudyReference  # noqa: F401
+from app.models.reference import StudyReference
+from app.models.contract import Contract  # noqa: F401

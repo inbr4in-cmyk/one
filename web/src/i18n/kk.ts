@@ -83,6 +83,7 @@ const kk: Messages = {
     payroll: 'Жалақы',
     complaints: 'Шағымдар',
     reviews: 'Пікірлер',
+    contracts: 'Шарттар',
     references: 'Анықтамалар',
     training: 'Қызметкерлерді оқыту',
     tests: 'Тесттер',

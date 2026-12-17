@@ -82,6 +82,7 @@ const ru = {
     payroll: 'Зарплата',
     complaints: 'Жалобы',
     reviews: 'Отзывы',
+    contracts: 'Договоры',
     references: 'Справки',
     training: 'Обучение сотрудников',
     tests: 'Тесты',

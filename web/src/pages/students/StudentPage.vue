@@ -20,6 +20,7 @@ import OldTestModal from '@/components/students/OldTestModal.vue'
 import StudentCoinsTab from '@/components/store/StudentCoinsTab.vue'
 import StudentFeedbackTab from '@/components/methodist/StudentFeedbackTab.vue'
 import ReferenceModal from '@/components/students/ReferenceModal.vue'
+import ContractModal from '@/components/students/ContractModal.vue'
 import StudentCertificates from '@/components/students/StudentCertificates.vue'
 import StudentLeadTab from '@/components/crm/StudentLeadTab.vue'
 import StudentBooksTab from '@/components/store/StudentBooksTab.vue'
@@ -61,6 +62,7 @@ const oldTest = ref(false)
 const oldDel = ref<Attempt | null>(null)
 const canOldTest = ref(false)
 const refOpen = ref(false)
+const ctOpen = ref(false)
 async function reloadTests() {
   attempts.value = await studentsApi.tests(id.value).catch(() => [])
 }
@@ -279,6 +281,7 @@ const canRefund = (p: Payment) => auth.can('payments.refund') && p.refunded < p.
         </div>
         <div class="head-acts">
           <UiButton v-if="auth.can('students.edit')" icon="edit" @click="modal = 'edit'">{{ t('students.edit.action') }}</UiButton>
+          <UiButton v-if="auth.can('contracts.view') && !['lead', 'trial'].includes(s.status) && !s.archived_at" icon="file" data-testid="ct-open" @click="ctOpen = true">{{ t('nv.ct.action') }}<template v-if="s.contract_no"> № {{ s.contract_no }}</template></UiButton>
           <UiButton v-if="auth.can('docs.issue') && s.status === 'active' && !s.archived_at" icon="file" data-testid="ref-open" @click="refOpen = true">{{ t('nv.ref.action') }}</UiButton>
           <UiButton v-if="auth.can('chats.use') && s.user_id" icon="chat" @click="message">{{ t('students.message') }}</UiButton>
           <UiButton v-if="auth.can('students.edit') && !s.user_id && s.phone && !s.archived_at" icon="key" @click="giveAccount">{{ t('students.account') }}</UiButton>
@@ -473,6 +476,7 @@ const canRefund = (p: Payment) => auth.can('payments.refund') && p.refunded < p.
     <TransferModal :open="modal === 'transfer'" :student="s" @update:open="(v) => !v && (modal = null)" @done="updated" />
     <FreezeModal :open="modal === 'freeze'" :student="s" @update:open="(v) => !v && (modal = null)" @done="updated" />
     <ReferenceModal v-if="s" v-model:open="refOpen" :student-id="s.id" />
+    <ContractModal v-if="s" v-model:open="ctOpen" :student-id="s.id" />
     <StudentEditModal :open="modal === 'edit'" :student="s" @update:open="(v) => !v && (modal = null)" @done="updated" />
     <LeaveDecisionModal :open="modal === 'leave'" :student="s" @update:open="(v) => !v && (modal = null)" @done="updated" />
     <GuardianModal :open="modal === 'guardian'" :student="s" @update:open="(v) => !v && (modal = null)" @done="updated" />

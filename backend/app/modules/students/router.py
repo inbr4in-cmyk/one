@@ -318,9 +318,16 @@ async def export_students(
 
 
 async def _contract_free(db: DB, contract_no: str | None, student_id: int | None = None) -> None:
+    """The number must not repeat within its year (owner 17.12.2026: from 2027 the numbers start again from 1)."""
     if not contract_no:
         return
-    q = select(Student.id).where(Student.contract_no == contract_no, Student.archived_at.is_(None))
+    from sqlalchemy import func
+
+    from app.models import Contract
+
+    year = (await db.scalar(select(Contract.year).where(Contract.student_id == student_id)) if student_id else None) or today().year
+    q = (select(Student.id).outerjoin(Contract, Contract.student_id == Student.id)
+         .where(Student.contract_no == contract_no, Student.archived_at.is_(None), func.coalesce(Contract.year, today().year) == year))
     if student_id:
         q = q.where(Student.id != student_id)
     if await db.scalar(q):
@@ -350,6 +357,9 @@ async def create_student(body: StudentIn, db: DB, actor: Actor = require("studen
         s.user_id = u.id
     for g in body.guardians:
         await add_guardian(db, s, g)
+    from app.services import contract as contract_svc
+
+    await contract_svc.ensure(db, s, actor.id)  # owner 17.12.2026: the contract number comes by itself
     await write_audit(db, actor_id=actor.id, action="student.create", entity="student", entity_id=s.id,
                       branch_id=s.branch_id, ip=actor.ip, after=snapshot(s, ["full_name", "branch_id", "level_id", "status"]))
     await db.commit()
@@ -508,6 +518,23 @@ async def update_student(student_id: int, body: StudentPatch, db: DB, actor: Act
     if "contract_no" in data:
         data["contract_no"] = (data["contract_no"] or "").strip() or None
         await _contract_free(db, data["contract_no"], s.id)
+        from app.models import Contract
+
+        ct = await db.scalar(select(Contract).where(Contract.student_id == s.id))
+        if ct is not None and data["contract_no"] != ct.number:
+            if ct.status in ("signed", "terminated") or not data["contract_no"]:
+                raise conflict(f"У ученика договор № {ct.number}: номер подписанного договора не меняется" if data["contract_no"]
+                               else f"У ученика договор № {ct.number}: номер нельзя стереть")
+            if await db.scalar(select(Contract.id).where(Contract.number == data["contract_no"], Contract.year == ct.year,
+                                                         Contract.id != ct.id)):
+                raise conflict(f"Договор № {data['contract_no']} уже есть")
+            ct.number, ct.seq = data["contract_no"], None
+    if data.get("contract_date"):
+        from app.models import Contract
+
+        ct = await db.scalar(select(Contract).where(Contract.student_id == s.id))
+        if ct is not None and ct.status not in ("signed", "terminated"):
+            ct.contract_date, ct.date_source = data["contract_date"], "card"
     if "phone" in data and data["phone"]:
         data["phone"] = normalize_phone(data["phone"])
     if data.get("phone") and data["phone"] != s.phone:
