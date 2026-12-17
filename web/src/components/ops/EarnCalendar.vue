@@ -43,6 +43,8 @@ const wds = computed(() => Array.from({ length: 7 }, (_, i) => new Intl.DateTime
 const dayTitle = (iso: string) => new Intl.DateTimeFormat(loc.value === 'kk' ? 'kk-KZ' : 'ru-RU', { day: 'numeric', month: 'long', weekday: 'long' }).format(parseDate(iso))
 const maxKind = computed(() => Math.max(1, ...(d.value?.by_kind ?? []).map((k) => Math.abs(k.amount))))
 const groups = computed(() => (['salary', 'bonus', 'fine'] as const).map((g) => ({ g, items: (open.value?.items ?? []).filter((i) => i.group === g) })).filter((x) => x.items.length))
+/** owner 17.12.2026: the salary and the bonuses of a day on lines of their own */
+const parts = (x: EarnDay) => (['salary', 'bonus', 'fine'] as const).map((g) => ({ g, n: x[g] ?? 0 })).filter((p) => p.n !== 0)
 function go(link: string) {
   open.value = null
   void router.push(link)
@@ -72,7 +74,9 @@ function go(link: string) {
               <span class="ec-n">{{ c.n }}</span>
               <template v-if="byDay.get(c.iso)">
                 <b class="num ec-s" :class="{ neg: (byDay.get(c.iso)?.total ?? 0) < 0 }"><span class="full">{{ signed(byDay.get(c.iso)?.total ?? 0) }}</span><span class="short">{{ short(byDay.get(c.iso)?.total ?? 0) }}</span></b>
-                <span class="ec-k">{{ byDay.get(c.iso)?.kinds.join(' · ') }}</span>
+                <span v-for="g in parts(byDay.get(c.iso)!)" :key="g.g" class="ec-p" :class="g.g">
+                  <em>{{ t(`nv.earn.g.${g.g}`) }}</em><b class="num"><span class="full">{{ signed(g.n) }}</span><span class="short">{{ short(g.n) }}</span></b>
+                </span>
               </template>
             </button>
           </template>
@@ -136,6 +140,12 @@ function go(link: string) {
 .ec-s { font-size: 15px; color: var(--ok, #14703f) }
 .ec-s.neg { color: var(--red-600) }
 .ec-s .short { display: none }
+.ec-p { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; line-height: 1.3; min-width: 0 }
+.ec-p em { font-style: normal; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.ec-p b { font-weight: 700 }
+.ec-p.bonus b { color: var(--ok, #14703f) }
+.ec-p.fine b { color: var(--red-600) }
+.ec-p .short { display: none }
 .ec-k { font-size: 11.5px; color: var(--muted); line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical }
 .ec-empty { margin-top: 12px }
 .ec-und { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; font-size: 13px }
@@ -155,6 +165,10 @@ function go(link: string) {
   .ec-cal { gap: 4px }
   .ec-d { min-height: 56px; padding: 5px; border-radius: 9px }
   .ec-k { display: none }
+  .ec-p em { display: none }
+  .ec-p .full { display: none }
+  .ec-p .short { display: inline }
+  .ec-p { font-size: 10.5px }
   .ec-s { font-size: 12px }
   .ec-s .full { display: none }
   .ec-s .short { display: inline }

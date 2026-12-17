@@ -52,3 +52,14 @@ async def test_published_needs_time_link_and_stories_count(client, db):
     assert (await p(it[2], {"status": "missed"})).status_code == 400
     assert (await p(it[2], {"status": "missed", "note": "Не успели"})).status_code == 200
     assert late
+
+
+async def test_no_final_bonus_for_family_and_friends(db):
+    from app.models import Level
+    from app.modules.assessment.router import no_final_bonus
+
+    ff = Level(name="FF3", code="ff3_t", lesson_price=0)
+    beg = Level(name="Beginner", code="beg_t", lesson_price=0)
+    db.add_all([ff, beg])
+    await db.flush()
+    assert await no_final_bonus(db, ff.id) is True and await no_final_bonus(db, beg.id) is False

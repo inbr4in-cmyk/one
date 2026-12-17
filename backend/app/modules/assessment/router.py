@@ -1,7 +1,7 @@
 """Test builder, public QR placement test (ТЗ 6) and final level tests (ТЗ 5.5)."""
-
 import hashlib
 import hmac
+import re
 from datetime import date, datetime, time, timedelta
 from typing import Annotated
 
@@ -15,7 +15,7 @@ from app.core.config import get_settings
 from app.core.deps import DB, Actor, CurrentActor, ensure_staff_mfa, require
 from app.core.errors import bad_request, forbidden, not_found
 from app.core.ratelimit import client_ip, hit
-from app.core.schemas import In, ORM
+from app.core.schemas import ORM, In
 from app.core.security import create_purpose_token, decode_purpose_token, normalize_phone
 from app.models import Attempt, Branch, Group, GroupMember, Lead, LeadEvent, Level, OldTestScore, Question, Student, Test
 from app.models.crm import LeadSource
@@ -401,6 +401,14 @@ async def _group_on(db: DB, student_id: int, level_id: int, on: date) -> Group |
                            .order_by(GroupMember.left_on.is_(None).desc(), GroupMember.joined_on.desc()).limit(1))
 
 
+async def no_final_bonus(db: DB, level_id: int) -> bool:
+    """Owner, 17.12.2026: Family and Friends levels (FF1…FF4) give no final bonus; it starts from Beginner."""
+    from app.models import Level
+
+    lv = await db.get(Level, level_id)
+    return lv is not None and any(re.match(r"\s*(ff|family)", (x or "").lower()) for x in (lv.name, lv.code, lv.cert_code))
+
+
 async def give_final_bonus(db: DB, s: Student, level_id: int | None, score: int | None, max_score: int | None, on: date,
                            actor_id: int | None) -> dict | None:
     """1 000 tg to the teacher for a good final (from 60 % of the points); once per student and level (the same ref for
@@ -408,6 +416,8 @@ async def give_final_bonus(db: DB, s: Student, level_id: int | None, score: int 
     from app.modules.assessment.sessions import THRESHOLDS
 
     if not (level_id and max_score and score is not None and score * 100 >= THRESHOLDS["final"] * max_score):
+        return None
+    if await no_final_bonus(db, level_id):
         return None
     g = await _group_on(db, s.id, level_id, on)
     if g is None or not g.teacher_id:

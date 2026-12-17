@@ -50,6 +50,7 @@ function cell(g: PayPersonGroup, day: number) {
   return { amount: ls.reduce((s, l) => s + l.amount, 0), base: ls.reduce((s, l) => s + l.base, 0), kpi: ls.reduce((s, l) => s + l.kpi, 0), count: ls.length, tip: ls.map((l) => `${l.time} · ${l.note}`).join('\n'), lessons: ls }
 }
 const dayPart = (day: number, k: 'base' | 'kpi') => (data.value?.groups ?? []).reduce((s, g) => s + g.lessons.filter((l) => l.day === day).reduce((x, l) => x + l[k], 0), 0)
+const finalDay = (day: number) => (data.value?.finals ?? []).filter((f) => f.day === day).reduce((s, f) => s + f.amount, 0)
 const dayTotal = (day: number) => (data.value?.groups ?? []).reduce((s, g) => s + g.lessons.filter((l) => l.day === day).reduce((x, l) => x + l.amount, 0), 0)
 const short = (n: number) => n.toLocaleString(intlLocale(loc.value))
 const kindLabel = (k: string) => (te(`payroll.kind.${k}`) ? t(`payroll.kind.${k}`) : k)
@@ -101,7 +102,7 @@ const canSettle = computed(() => auth.can('payroll.adjust') && (userId.value !==
                   <template v-else>{{ g.name }}</template>
                   <span>{{ formatLabel(g.kind) }} · {{ t('nv.payp.nLessons', { n: g.count }) }}</span>
                 </th>
-                <td class="tot num"><b>{{ short(g.amount) }}</b><span class="pp-split">{{ t('nv.payp.rateShort') }} {{ short(g.base) }}</span><span class="pp-split k">KPI {{ short(g.kpi) }}</span><span v-if="g.bonus" class="pp-split b" :title="g.bonus_note ?? undefined">{{ t('nv.payp.bonus') }} {{ short(g.bonus) }}</span><span v-if="g.bonus && g.bonus_note" class="pp-split bn">{{ g.bonus_note }}</span></td>
+                <td class="tot num"><b>{{ short(g.amount) }}</b><span class="pp-split">{{ t('nv.payp.rateShort') }} {{ short(g.base) }}</span><span class="pp-split k">KPI {{ short(g.kpi) }}</span><span v-if="g.bonus" class="pp-split b" :title="g.bonus_note ?? undefined">{{ t('nv.payp.bonus') }} {{ short(g.bonus) }}</span><span v-if="g.bonus && g.bonus_note" class="pp-split bn">{{ g.bonus_note }}</span><template v-if="g.final"><span class="pp-split f">{{ t('nv.payp.final') }} +{{ short(g.final) }}</span><span v-for="f in g.finals" :key="f.student_id" class="pp-split fn">{{ f.student }}<template v-if="f.score"> · {{ f.score }}</template> · {{ dmy(f.date, loc) }}</span></template></td>
                 <td v-for="d in days" :key="d.n" :class="{ sun: d.sun }">
                   <template v-for="c in [cell(g, d.n)]" :key="0">
                     <template v-if="c && canOpen">
@@ -109,6 +110,7 @@ const canSettle = computed(() => auth.can('payroll.adjust') && (userId.value !==
                     </template>
                     <span v-else-if="c" class="pp-cell num" :class="{ zero: c.amount === 0 }" :title="c.tip">{{ short(c.base) }}<i v-if="c.count > 1">×{{ c.count }}</i></span>
                     <span v-if="c && c.kpi" class="pp-kpi num" :title="'KPI'">+{{ short(c.kpi) }}</span>
+                    <span v-for="f in (g.finals ?? []).filter((x) => x.day === d.n)" :key="'f' + f.student_id" class="pp-fin num" :title="`${t('nv.payp.final')}: ${f.student} ${f.score}`">+{{ short(f.amount) }}</span>
                   </template>
                 </td>
               </tr>
@@ -128,6 +130,11 @@ const canSettle = computed(() => auth.can('payroll.adjust') && (userId.value !==
                 <th class="g">KPI</th>
                 <td class="tot num">{{ short(data.kpi_total) }}</td>
                 <td v-for="d in days" :key="d.n" class="num" :class="{ sun: d.sun }">{{ dayPart(d.n, 'kpi') ? short(dayPart(d.n, 'kpi')) : '' }}</td>
+              </tr>
+              <tr v-if="data.final_total" class="sub f">
+                <th class="g">{{ t('nv.payp.final') }} <span class="muted">× {{ data.finals?.length }}</span></th>
+                <td class="tot num">{{ short(data.final_total) }}</td>
+                <td v-for="d in days" :key="d.n" class="num" :class="{ sun: d.sun }">{{ finalDay(d.n) ? short(finalDay(d.n)) : '' }}</td>
               </tr>
             </tfoot>
           </table>
@@ -167,6 +174,10 @@ const canSettle = computed(() => auth.can('payroll.adjust') && (userId.value !==
 .pp-split.b { color: var(--red-ink); font-weight: 700 }
 .pp-split.bn { white-space: normal; max-width: 150px; font-size: 10.5px }
 .pp-split.k, .pp-kpi, tr.sub.k td { color: var(--ok, #1a8a4a) }
+.pp-split.f, .pp-fin, tr.sub.f td { color: var(--navy-600, #1a3d8f) }
+.pp-split.f { font-weight: 700 }
+.pp-split.fn { white-space: normal; max-width: 170px; font-size: 10.5px }
+.pp-fin { display: block; font-size: 11px; font-weight: 600; margin-top: 2px }
 .pp-kpi { display: block; font-size: 11px; font-weight: 600; margin-top: 2px }
 tr.sub th, tr.sub td { font-weight: 500; font-size: 12px }
 .pp-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px }

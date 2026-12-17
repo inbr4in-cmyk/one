@@ -76,6 +76,9 @@ async def test_final_bonus_backfill_old_scores(db, client, owner_h, capsys):
     await final_bonus_backfill(db, True)
     rows = list(await db.scalars(select(Accrual).where(Accrual.kind == "final_test", Accrual.user_id == teacher.id)))
     assert len(rows) == 1 and rows[0].day == date.today()
+    # owner 17.12.2026: the teacher's pay page shows it apart, with the student and the score
+    pp = (await client.get(f"/api/payroll/person?user_id={teacher.id}", headers=owner_h)).json()
+    assert pp["final_total"] == 1000 and pp["finals"][0]["score"] == "70/100" and pp["finals"][0]["group"] == g["name"]
 
 
 async def test_final_bonus_group_moved_up(db, client, owner_h, capsys):

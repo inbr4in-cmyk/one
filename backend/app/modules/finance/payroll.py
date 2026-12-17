@@ -244,8 +244,31 @@ async def person(user_id: int, db: DB, actor: Actor = require("payroll", "view")
         if a.kind == "group_keep" and f"g{a.ref_id}" in groups:
             groups[f"g{a.ref_id}"]["bonus"] += a.amount
             groups[f"g{a.ref_id}"]["bonus_note"] = a.description.split(": ", 1)[-1]
+    # owner 17.12.2026: the final-test bonus is shown at the group of the test day, with the student and the score
+    # (it stays a line of «other» too, the sums do not change)
+    finals: list[dict] = []
+    for a, *_ in rows:
+        if a.kind != "final_test" or not (a.ref_type or "").startswith("final:") or not a.ref_id:
+            continue
+        from app.models import Student
+        from app.modules.assessment.router import _group_on
+
+        on = a.day or local(a.created_at).date()
+        st = await db.get(Student, a.ref_id)
+        grp = await _group_on(db, a.ref_id, int(a.ref_type.split(":")[1]), on) if st else None
+        item = {"day": on.day if on.strftime("%Y-%m") == period else None, "date": on.isoformat(), "amount": a.amount,
+                "student": st.full_name if st else "—", "student_id": a.ref_id,
+                "score": (a.description or "").rsplit(", ", 1)[-1] if ", " in (a.description or "") else "",
+                "group": grp.name if grp else None}
+        finals.append(item)
+        sec = groups.get(f"g{grp.id}") if grp else None
+        if sec is not None:
+            sec["final"] = sec.get("final", 0) + a.amount
+            sec.setdefault("finals", []).append(item)
     for sec in groups.values():
         sec["lessons"].sort(key=lambda x: (x["date"], x["time"]))
+        sec.setdefault("final", 0)
+        sec.setdefault("finals", [])
     total = sum(r[0].amount for r in rows)
     payouts = await _payout_list(db, user_id, period)
     paid = sum(b["total"] for b in payouts)
@@ -257,7 +280,7 @@ async def person(user_id: int, db: DB, actor: Actor = require("payroll", "view")
             "lessons_total": lessons_total, "rate_total": sum(s["base"] for s in groups.values()),
             "kpi_total": sum(s["kpi"] for s in groups.values()), "lessons_count": sum(s["count"] for s in groups.values()),
             "other": other, "other_total": total - lessons_total, "total": total, "paid": paid, "left": total - paid,
-            "payouts": payouts, "veiled": hidden}
+            "finals": finals, "final_total": sum(f["amount"] for f in finals), "payouts": payouts, "veiled": hidden}
 
 
 @router.get("/payroll/accruals", response_model=list[AccrualOut])
@@ -554,6 +577,8 @@ async def calendar(db: DB, actor: Actor = require("payroll", "view"), period: st
         days.setdefault(d, []).append(item)
     order = {"salary": 0, "bonus": 1, "fine": 2}
     out_days = [{"day": d, "total": sum(i["amount"] for i in items), "kinds": sorted({i["title"] for i in items}),
+                 # owner 17.12.2026: «бонус отдельно и оклад отдельно»
+                 **{g: sum(i["amount"] for i in items if i["group"] == g) for g in ("salary", "bonus", "fine")},
                  "items": sorted(items, key=lambda i: order[i["group"]])} for d, items in sorted(days.items())]
     every = [i for d in out_days for i in d["items"]] + undated
     by_kind: dict[str, dict] = {}

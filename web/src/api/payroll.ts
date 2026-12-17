@@ -78,7 +78,8 @@ export interface TimesheetPerson {
 export interface Timesheet { period: string; branch_id: number; norm: number; workdays: number[]; locked: boolean; can_edit: boolean; people: TimesheetPerson[] }
 
 export interface PayPersonLesson { lesson_id: number; day: number; date: string; time: string; amount: number; base: number; kpi: number; note: string }
-export interface PayPersonGroup { key: string; group_id: number | null; name: string; kind: string; count: number; amount: number; base: number; kpi: number; bonus?: number; bonus_note?: string | null; lessons: PayPersonLesson[] }
+export interface PayPersonGroup { key: string; group_id: number | null; name: string; kind: string; count: number; amount: number; base: number; kpi: number; bonus?: number; bonus_note?: string | null; lessons: PayPersonLesson[]; final?: number; finals?: PayFinal[] }
+export interface PayFinal { day: number | null; date: string; amount: number; student: string; student_id: number; score: string; group: string | null }
 export interface PayPerson {
   user: { id: number; full_name: string; position: string | null; pay_scheme: string | null }
   period: string
@@ -91,6 +92,8 @@ export interface PayPerson {
   lessons_count: number
   other: { id: number; kind: string; title: string; amount: number; description: string; created_at: string }[]
   other_total: number
+  finals?: PayFinal[]
+  final_total?: number
   total: number
   paid: number
   left: number
@@ -137,7 +140,7 @@ export interface FaceReport {
 
 /** «Мой заработок» (owner, 17.12.2026): each day of the month and what it brought */
 export interface EarnItem { kind: string; title: string; description: string; amount: number; group: 'salary' | 'bonus' | 'fine'; link: string | null }
-export interface EarnDay { day: string; total: number; kinds: string[]; items: EarnItem[] }
+export interface EarnDay { day: string; total: number; kinds: string[]; items: EarnItem[]; salary?: number; bonus?: number; fine?: number }
 export interface EarnCalendar {
   period: string; user: { id: number; full_name: string }; veiled: boolean; days: EarnDay[]; undated: EarnItem[]
   totals: { total?: number; salary?: number; bonus?: number; fine?: number; best_day?: string | null; best?: number }
