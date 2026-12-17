@@ -535,6 +535,21 @@ async def close_finished_groups(db: AsyncSession, commit: bool) -> dict:
     return out
 
 
+async def ig_check(db: AsyncSession) -> int:
+    """What the school's Instagram key can read (posts, stories, statistics, other accounts of the content plan).
+    Prints statuses and counts only, never the key."""
+    from app.models.plan import ContentPlanItem
+    from app.services import meta
+
+    accounts = sorted({a for a in await db.scalars(select(ContentPlanItem.account).distinct()) if a})
+    import re
+    names = sorted({w.lstrip("@").lower() for a in accounts for w in re.split(r"[\s,;/]+", a)
+                    if re.fullmatch(r"@?[A-Za-z0-9._]{3,30}", w) and ("@" in w or "." in w)})
+    for line in await meta.ig_check(names):
+        print(line)
+    return 0
+
+
 async def instagram_names(db: AsyncSession) -> int:
     """Instagram contacts saved without a name get the name and @username from their profile. Safe to repeat."""
     from app.models import ExternalContact, Lead
@@ -830,7 +845,7 @@ if __name__ == "__main__":
     else:
         print(asyncio.run(_run({"minutely": minutely, "nightly": nightly, "leave-followups": leave_followups,
                                  "close-left-members": close_left_members, "staff-chat": staff_chat, "review-account": review_account,
-                                 "instagram-names": instagram_names, "ads-sync": lambda db: ads_sync_cli(db, int(sys.argv[2]) if len(sys.argv) > 2 else 7), "fx-sync": lambda db: fx_sync(db, int(sys.argv[2]) if len(sys.argv) > 2 else 40), "binotel-sync": binotel_sync, "birthdays": birthdays,
+                                 "instagram-names": instagram_names, "ig-check": ig_check, "ads-sync": lambda db: ads_sync_cli(db, int(sys.argv[2]) if len(sys.argv) > 2 else 7), "fx-sync": lambda db: fx_sync(db, int(sys.argv[2]) if len(sys.argv) > 2 else 40), "binotel-sync": binotel_sync, "birthdays": birthdays,
                                  "test-bpt2": lambda db: __import__("app.services.test_data", fromlist=["seed_bpt2"]).seed_bpt2(db),
                                  "about-add": lambda db: about_add(db, sys.argv[2]),
                                  "final-bonus-preview": lambda db: __import__("app.modules.assessment.router", fromlist=["x"]).final_bonus_backfill(db, False, *[__import__("datetime").date.fromisoformat(x) for x in sys.argv[2:4]]),

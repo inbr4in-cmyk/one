@@ -271,3 +271,53 @@ async def ads_insights(since, until, by_age: bool = False, by_ad: bool = False) 
             out += [x for x in data.get("data") or [] if isinstance(x, dict)]
             url, params = (data.get("paging") or {}).get("next"), None
     return out
+
+
+async def ig_check(usernames: list[str] | None = None) -> list[str]:
+    """Owner, 17.12.2026: can the school's Instagram key read posts, stories and statistics (content-plan auto-check)?
+    Returns lines with HTTP status, Meta's error code/message and counts only; the key itself is never in the output."""
+    token, s = ig_token(), get_settings()
+    if not token:
+        return ["нет ключа Instagram"]
+    base, ig = _ig_graph(token), (s.ig_page_id if not token.startswith("IG") else "me")
+    out = [f"key kind: {'Instagram login (IGAA)' if token.startswith('IG') else 'Facebook/Unified (EAA)'}; graph {s.meta_graph_version}"]
+    media_fields = "id,media_type,media_product_type,timestamp,permalink,like_count,comments_count"
+    checks = [
+        ("account", f"{base}/{ig}", {"fields": "id,username,media_count,followers_count"}),
+        ("media", f"{base}/{ig}/media", {"fields": media_fields, "limit": 5}),
+        ("stories", f"{base}/{ig}/stories", {"fields": "id,media_type,timestamp"}),
+        ("insights(account reach, day)", f"{base}/{ig}/insights", {"metric": "reach", "period": "day"}),
+    ]
+    for u in usernames or []:
+        u = u.strip().lstrip("@")
+        if u:
+            checks.append((f"business_discovery @{u}", f"{base}/{ig}",
+                           {"fields": f"business_discovery.username({u}){{username,media_count,media.limit(3){{timestamp,media_product_type,permalink}}}}"}))
+    async with httpx.AsyncClient(timeout=20) as client:
+        for name, url, params in checks:
+            try:
+                r = await client.get(url, params=params, headers={"Authorization": f"Bearer {token}"})
+                data = r.json()
+            except (httpx.HTTPError, ValueError) as e:
+                out.append(f"{name}: network error {type(e).__name__}")
+                continue
+            if r.status_code >= 400 or "error" in data:
+                err = data.get("error") or {}
+                msg = str(err.get("message", ""))[:200].replace(token, "***")
+                out.append(f"{name}: HTTP {r.status_code} FAIL code={err.get('code')} sub={err.get('error_subcode')} {msg}")
+                continue
+            if name == "account":
+                out.append(f"account: OK @{data.get('username')} media_count={data.get('media_count')} followers={data.get('followers_count')}")
+            elif name.startswith("business_discovery"):
+                bd = data.get("business_discovery") or {}
+                rows = (bd.get("media") or {}).get("data") or []
+                out.append(f"{name}: OK media_count={bd.get('media_count')} last: " +
+                           "; ".join(f"{m.get('timestamp')} {m.get('media_product_type')}" for m in rows))
+            elif name.startswith("insights"):
+                out.append(f"{name}: OK metrics={[m.get('name') for m in data.get('data') or []]}")
+            else:
+                rows = data.get("data") or []
+                out.append(f"{name}: OK {len(rows)} items: " + "; ".join(
+                    f"{m.get('timestamp')} {m.get('media_product_type') or m.get('media_type')}"
+                    f"{' likes=' + str(m['like_count']) if 'like_count' in m else ''}" for m in rows))
+    return out
