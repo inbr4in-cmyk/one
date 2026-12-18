@@ -222,3 +222,27 @@ class FormResponse(IdMixin, Base):
     done_by: Mapped[int | None] = fk("users.id", nullable=True, index=False)
     done_at: Mapped[DTN]
     note: Mapped[TextN]
+
+
+class Diagnostic(IdMixin, TimestampMixin, Base):
+    """«Диагностика» (owner 18.12.2026): the placement test for a new client (a lead) or a student again after a level.
+    The test is the school's own page (kids or adults), kept in storage, opened by a one-time link."""
+    __tablename__ = "diagnostics"
+
+    kind: Mapped[str] = mapped_column(String(16))  # kids | adults
+    token: Mapped[str] = mapped_column(String(40), unique=True)
+    lead_id: Mapped[int | None] = fk("leads.id", nullable=True)
+    student_id: Mapped[int | None] = fk("students.id", nullable=True)
+    branch_id: Mapped[int | None] = fk("branches.id", nullable=True)
+    name: Mapped[StrN]
+    phone: Mapped[StrN]
+    created_by: Mapped[IntN]
+    status: Mapped[str] = mapped_column(String(16), default="sent", server_default="sent")  # sent | done | cancelled
+    done_at: Mapped[DTN]
+    score: Mapped[IntN]  # the overall percent the page gives
+    level_idx: Mapped[IntN]
+    level_name: Mapped[StrN]
+    level_code: Mapped[StrN]
+    parts: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True, default=None)  # section → percent
+    topics: Mapped[list | None] = mapped_column(JSONB(none_as_null=True), nullable=True, default=None)
+    record: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True, default=None)  # the page's own record

@@ -11,6 +11,7 @@ import LinkStudentModal from './LinkStudentModal.vue'
 import LostReasonModal from './LostReasonModal.vue'
 import TrialPicker from './TrialPicker.vue'
 import LeadTasks from './LeadTasks.vue'
+import DiagPanel from '@/components/diag/DiagPanel.vue'
 import InboxThread from '@/components/inbox/InboxThread.vue'
 import { crmApi, type Lead, type LeadDetails, type LostKind, type Pipeline, type Stage } from '@/api/crm'
 import type { Lesson } from '@/api/academics'
@@ -390,6 +391,9 @@ watch(() => props.leadId, (id) => id && load(id), { immediate: true })
       </Transition>
 
       <LeadTasks :key="`${lead.id}-${lead.stage_id}`" :lead-id="lead.id" :can-edit="canEdit" :closed="!!(stage?.is_won || stage?.is_lost)" :quiet="stage?.code === 'old'" @changed="tasksChanged" />
+
+      <!-- Owner, 18.12.2026: the placement test link right from the lead (methodist, branch admin, office) -->
+      <DiagPanel v-if="auth.can('diag.view')" :key="`dg-${lead.id}`" :lead-id="lead.id" compact />
 
       <h4 class="sec-h">{{ t('crm.stageLabel') }}</h4>
       <div v-if="!stage?.is_lost" class="stepper">

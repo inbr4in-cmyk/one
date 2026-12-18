@@ -23,6 +23,7 @@ import ReferenceModal from '@/components/students/ReferenceModal.vue'
 import ContractModal from '@/components/students/ContractModal.vue'
 import StudentCertificates from '@/components/students/StudentCertificates.vue'
 import StudentLeadTab from '@/components/crm/StudentLeadTab.vue'
+import DiagPanel from '@/components/diag/DiagPanel.vue'
 import StudentBooksTab from '@/components/store/StudentBooksTab.vue'
 import { studentsApi, type Attempt, type AttendanceMark, type Guardian, type HistoryItem, type LedgerEntry, type Student } from '@/api/students'
 import { paymentsApi, type Payment } from '@/api/payments'
@@ -38,7 +39,7 @@ import type { Locale } from '@/i18n'
 import LearningMap from '@/components/school/LearningMap.vue'
 import { schoolApi, type LearningMapData } from '@/api/school'
 
-type Tab = 'overview' | 'map' | 'history' | 'ledger' | 'payments' | 'tests' | 'coins' | 'books' | 'lead' | 'feedback'
+type Tab = 'overview' | 'map' | 'history' | 'ledger' | 'payments' | 'tests' | 'coins' | 'books' | 'lead' | 'feedback' | 'diag'
 
 const { t, locale } = useI18n()
 const srcLabel = useSourceLabel()
@@ -120,6 +121,7 @@ const tabs = computed(() => {
   if (full) items.push({ value: 'ledger', label: t('students.tab.ledger') })
   if (full && auth.can('payments.view')) items.push({ value: 'payments', label: t('students.tab.payments') })
   items.push({ value: 'tests', label: t('students.tab.tests') })
+  if (auth.can('diag.view')) items.push({ value: 'diag', label: t('nv.dg.title') })
   if (auth.can('coins.view')) items.push({ value: 'coins', label: t('students.tab.coins') })
   if (full) items.push({ value: 'books', label: t('students.tab.books') })
   if (full && auth.can('crm.view')) items.push({ value: 'lead', label: t('nv.sl.tab') })
@@ -440,6 +442,7 @@ const canRefund = (p: Payment) => auth.can('payments.refund') && p.refunded < p.
       </UiCard>
 
       <StudentCoinsTab v-else-if="tab === 'coins'" key="c" :student="s" />
+      <DiagPanel v-else-if="tab === 'diag'" key="dg" :student-id="s.id" style="max-width: 720px" />
       <StudentLeadTab v-else-if="tab === 'lead'" key="ld" :student-id="s.id" />
       <StudentFeedbackTab v-else-if="tab === 'feedback'" key="fb" :student-id="s.id" />
       <UiCard v-else-if="tab === 'map'" key="m" style="max-width: 720px">

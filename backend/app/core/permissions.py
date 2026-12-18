@@ -45,6 +45,7 @@ CATALOG: dict[str, tuple[str, dict[str, str]]] = {
     "contracts": ("Договоры", {"view": "Смотреть и печатать договоры", "edit": "Данные заказчика, скан подписанного договора",
                                "manage": "Шаблон договора, расторжение"}),
     "ads": ("Реклама (Meta)", {"view": "Просмотр: расход, клики, лиды, цена лида", "sync": "Обновить из Meta"}),
+    "diag": ("Диагностика уровня", {"view": "Смотреть результаты", "send": "Отправить тест лиду или ученику"}),
     "calls": ("Записи звонков", {"listen": "Слушать записи разговоров"}),  # owner 18.12.2026: only the administrator
     "content": ("Контент-план (SMM)", {"view": "Просмотр", "edit": "Загрузка плана и отметки"}),
     "complaints": ("Жалобы", {"view": "Просмотр", "answer": "Ответ"}),
@@ -113,7 +114,7 @@ DEFAULT_ROLES: dict[str, dict] = {
             "payments.view,create,discount,refund finance.view,edit,export payroll.view,adjust,approve "
             "tasks.view,create books.view,sell,stock coins.view,award,writeoff shop.view,edit,issue "
             "chats.use,message_students,message_parents,message_staff,monitor tests.view,review "
-            "training.view,progress complaints.view,answer staff.view branches.view,create,edit,archive news.edit content.view branchdash.view,edit contracts.view,edit",
+            "training.view,progress complaints.view,answer staff.view branches.view,create,edit,archive news.edit content.view branchdash.view,edit contracts.view,edit diag.view,send",
             BRANCH,
         ),
         "coin_limit": 1000,
@@ -123,7 +124,7 @@ DEFAULT_ROLES: dict[str, dict] = {
         "perms": _p(
             "dashboard.view schedule.view students.view,create,edit,view_contacts attendance.view "
             "crm.view,create,edit inbox.view,reply payments.view,create books.view,sell shop.view,issue coins.view "
-            "chats.use,message_parents,message_students,message_staff training.view branches.view docs.issue contracts.view,edit",
+            "chats.use,message_parents,message_students,message_staff training.view branches.view docs.issue contracts.view,edit diag.view,send",
             BRANCH,
         )
         + _p("tasks.view payroll.view", OWN),

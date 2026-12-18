@@ -6,6 +6,7 @@ import { toDataURL } from 'qrcode'
 import { UiButton, UiCard, UiChip, UiEmptyState, UiField, UiIcon, UiSelect, UiSkeleton } from '@/components/ui'
 import TestDrawer from './TestDrawer.vue'
 import GroupTestsCard from './GroupTestsCard.vue'
+import DiagTemplatesCard from '@/components/diag/DiagTemplatesCard.vue'
 import { testsApi, type Test, type TestKind } from '@/api/assessment'
 import { useAuthStore } from '@/stores/auth'
 import { useRefsStore } from '@/stores/refs'
@@ -83,6 +84,7 @@ function download() {
 <template>
   <div class="grid">
     <GroupTestsCard :tests="tests" :can-edit="canEdit" @open="open($event)" @create="open(null, $event)" />
+    <DiagTemplatesCard v-if="canEdit && auth.can('diag.view')" />
     <UiCard :title="t('tests.qr.title')" icon="qr">
       <div class="qr-card">
         <div class="qr">
