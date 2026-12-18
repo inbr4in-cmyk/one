@@ -13,7 +13,12 @@ NIGHT = datetime(2026, 12, 18, 18, 0, tzinfo=UTC)  # 23:00 in Shymkent, Friday
 MORNING = datetime(2026, 12, 19, 4, 5, tzinfo=UTC)  # 09:05 Saturday
 
 CFG = {"mode": "on", "channels": {"instagram": True, "whatsapp": True}, "start": "09:00", "end": "19:00", "days": [0, 1, 2, 3, 4, 5],
-       "max_replies": 20, "delay": 20, "effort": "low", "prompt": "Школа ONE ENGLISH. 1 месяц — 33 500 тг."}
+       "max_replies": 20, "delay": 20, "effort": "low", "prompt": "Школа ONE ENGLISH. 1 месяц — 33 500 тг.", "engine": "ai"}
+FAQ = {**CFG, "engine": "faq", "prompt": "", "greet_ru": "Здравствуйте!", "greet_kk": "Сәлеметсіз бе!",
+       "fallback_ru": "Менеджер ответит утром.", "fallback_kk": "Менеджер таңертең жауап береді.",
+       "faq": [{"keys": "цен, стои, баға, қанша", "ru": "1 месяц — 33 500 тг.", "kk": "1 ай — 33 500 тг."},
+               {"keys": "адрес, мекенжай", "ru": "Рыскулова 72/8.", "kk": ""},
+               {"keys": "ielts+цен, ielts+стои, айелтс+баға", "ru": "IELTS — 50 000 тг.", "kk": "IELTS — 50 000 тг."}]}
 
 
 def test_hours_and_turns():
@@ -75,7 +80,7 @@ async def test_night_answer_then_morning_task(db, client, owner_h, monkeypatch):
     note = await db.scalar(select(LeadEvent).where(LeadEvent.lead_id == s.lead_id, LeadEvent.kind == "note"))
     assert note.text.startswith("Итог ночного бота")
     rows = (await client.get("/api/bot/sessions", headers=owner_h)).json()
-    assert rows[0]["task_id"] == task.id and rows[0]["data"][0] == {"label": "Имя", "value": "Аня"}
+    assert rows[0]["task_id"] == task.id and {"label": "Имя", "value": "Аня"} in rows[0]["data"]
 
 
 async def test_staff_answer_stops_and_off_mode(db, client, owner_h, monkeypatch):
@@ -112,3 +117,61 @@ async def test_staff_answer_stops_and_off_mode(db, client, owner_h, monkeypatch)
     # off: nothing at all
     await client.put("/api/bot", headers=owner_h, json={**CFG, "mode": "off"})
     assert await bot.tick(db) == {}
+
+
+def test_faq_free_mode():
+    cfg = {**bot.DEFAULT, **FAQ, "flow": False}
+    r = bot.faq_answer(cfg, [("in", "Здравствуйте, какая цена? мой номер 8 701 555 12 34")])
+    assert r["text"] == "Здравствуйте!\n1 месяц — 33 500 тг." and r["data"]["phone"] == "87015551234"
+    r2 = bot.faq_answer(cfg, [("in", "цена"), ("out", "…"), ("in", "Бағасы қанша? мекенжай?")], r["data"], 1)
+    assert r2["text"] == "Рыскулова 72/8."  # the price was already answered, the address has no kk text → ru
+    r3 = bot.faq_answer(cfg, [("in", "сәлем, балама курс керек")], {}, 0)
+    assert r3["text"] == "Сәлеметсіз бе!\nМенеджер таңертең жауап береді." and r3["data"]["_fb"]
+    assert bot.faq_answer(cfg, [("in", "ещё вопрос")], r3["data"], 1)["text"] is None  # the fallback goes once
+    # the more exact answer wins: «IELTS + цена» is the IELTS price, not the general one
+    assert bot.faq_answer(cfg, [("in", "сколько стоит IELTS?")], {}, 1)["text"] == "IELTS — 50 000 тг."
+    assert bot.ready(cfg) and not bot.ready({**cfg, "engine": "ai", "prompt": ""})
+
+
+async def test_faq_settings_and_check_chat(client, owner_h):
+    assert (await client.put("/api/bot", headers=owner_h, json={**FAQ, "faq": [{"keys": "x", "ru": "", "kk": ""}]})).status_code == 400
+    r = await client.put("/api/bot", headers=owner_h, json=FAQ)
+    assert r.status_code == 200 and r.json()["ready"] is True
+    r = await client.post("/api/bot/test", headers=owner_h, json={"messages": [{"role": "in", "text": "Сколько стоит?"}]})
+    assert r.status_code == 200 and "33 500" in r.json()["text"] and "для вас или для ребёнка" in r.json()["text"]
+
+
+def test_questionnaire_remembers_and_follows():
+    cfg = {**bot.DEFAULT, **FAQ, "age_kids_ru": "Дети 7–12 лет: 09:00, 10:30, 16:30.", "age_adult_ru": "Взрослые: 09:00, 15:00."}
+    h: list = []
+    st: dict = {}
+    n = 0
+
+    def say(msg):
+        nonlocal st, n
+        h.append(("in", msg))
+        r = bot.faq_answer(cfg, h, st, n)
+        st = {**st, **r["data"]}
+        n += 1
+        h.append(("out", r["text"] or ""))
+        return r
+
+    r = say("Здравствуйте, сколько стоит?")
+    assert "33 500" in r["text"] and r["text"].endswith("для вас или для ребёнка?")
+    assert say("для сына")["text"] == "Как зовут ребёнка?"
+    r = say("Алихан")
+    assert r["text"] == "Записала: Алихан.\n\nСколько лет ребёнку?" and st["name"] == "Алихан"
+    r = say("9 лет")
+    assert "Дети 7–12 лет" in r["text"] and "Какой филиал" in r["text"]
+    assert "В какие дни" in say("Север")["text"] and st["branch"] == "Север"
+    assert "номер телефона" in say("пн ср пт после 16")["text"]
+    r = say("+7 701 222 33 44")
+    assert r["text"].startswith("Алихан, данные записала") and st["phone"] == "+77012223344" and st["_done"]
+    assert "Возраст: 9" in r["summary"] and "Филиал: Север" in r["summary"]
+    # a Kazakh client, an adult; a WhatsApp number is already known → no phone question
+    st2 = {"phone": "+77011112233"}
+    r = bot.faq_answer(cfg, [("in", "Сәлем, өзіме курс керек")], st2, 0)
+    assert r["text"].endswith("Есіміңіз кім?") and r["data"]["for_whom"] == "себе"
+    r = bot.faq_answer(cfg, [("in", "Хочу записать дочку 8 лет в Янги шахар")], {}, 0)
+    assert r["data"]["for_whom"] == "ребёнку" and r["data"]["age"] == "8" and r["data"]["branch"] == "Янги шахар"
+    assert "Дети 7–12 лет" in r["text"] and r["text"].endswith("Как зовут ребёнка?")

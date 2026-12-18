@@ -7,6 +7,7 @@ tone) are typed by the owner in «Бот» and kept in the settings table, never
 """
 
 import logging
+import re
 from datetime import datetime, time, timedelta
 
 from sqlalchemy import select
@@ -19,6 +20,7 @@ from app.services.clock import SCHOOL_TZ, local, now
 log = logging.getLogger("bot")
 
 MODEL = "claude-opus-5-5"
+MODELS = {"haiku": "claude-haiku-5-5", "opus": MODEL}  # owner 18.12.2026: the cheap one by default
 KEY = "bot"
 NO_REPLY = "[NO_REPLY]"
 FRESH = timedelta(hours=3)  # older unanswered messages are left for the managers
@@ -32,7 +34,15 @@ DEFAULT = {
     "max_replies": 20,
     "delay": 20,  # seconds: wait a little, the client often writes several messages in a row
     "effort": "medium",
+    "model": "haiku",
     "prompt": "",
+    # owner 18.12.2026 «мне нужно бесплатно»: answers by keywords, no AI, no key. «ai» = Claude (paid).
+    "engine": "faq",
+    "faq": [],  # [{"keys": "цена, баға, қанша", "ru": "…", "kk": "…"}]
+    "greet_ru": "", "greet_kk": "",
+    "fallback_ru": "", "fallback_kk": "",
+    "flow": True,  # ask for whom, name, age, branch, time, phone one by one
+    "age_kids_ru": "", "age_kids_kk": "", "age_adult_ru": "", "age_adult_kk": "",  # the schedule shown after the age
 }
 EFFORTS = ("low", "medium", "high")
 
@@ -161,10 +171,12 @@ async def answer(cfg: dict, history: list[tuple[str, str]], known: dict, t: date
     data: dict = {}
     summary = None
     for _ in range(4):
+        model = MODELS.get(cfg.get("model"), MODELS["haiku"])
+        extra = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"} if model == MODEL else {}
         resp = await client.beta.messages.create(
-            model=MODEL, max_tokens=4000, system=_system(cfg, t, {**known, **data}), messages=messages, tools=TOOLS,
+            model=model, max_tokens=4000, system=_system(cfg, t, {**known, **data}), messages=messages, tools=TOOLS,
             thinking={"type": "adaptive"}, output_config={"effort": cfg.get("effort") if cfg.get("effort") in EFFORTS else "medium"},
-            betas=["server-side-fallback-2026-07-01"], fallbacks="default")
+            **extra)
         if resp.stop_reason == "refusal":
             return {"text": None, "data": data, "summary": summary, "error": "refusal"}
         uses = [b for b in resp.content if b.type == "tool_use"]
@@ -187,6 +199,211 @@ async def answer(cfg: dict, history: list[tuple[str, str]], known: dict, t: date
             text = None
         return {"text": text[:2000] if text else None, "data": data, "summary": summary}
     return {"text": None, "data": data, "summary": summary, "error": "loop"}
+
+
+# ---------- free mode: keywords ----------
+KK_LETTERS = set("әғқңөұүһі")
+PHONE = re.compile(r"(?:\+?7|8)[\s(-]*\d{3}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}")
+
+
+def _norm(x: str) -> str:
+    return " " + re.sub(r"\s+", " ", (x or "").lower().replace("ё", "е")) + " "
+
+
+def _keys(item: dict) -> list[str]:
+    return [k.strip().lower().replace("ё", "е") for k in re.split(r"[,;\n]", item.get("keys") or "") if k.strip()]
+
+
+def _score(item: dict, text: str) -> int:
+    """A key «a+b» needs every part in the message (a combination) and weighs more than a single word."""
+    best = 0
+    for k in _keys(item):
+        parts = [p.strip() for p in k.split("+") if p.strip()]
+        if parts and all(p in text for p in parts):
+            best = max(best, sum(len(p) for p in parts) + 10 * (len(parts) - 1))
+    return best
+
+
+# The questionnaire of the free mode (owner 18.12.2026): one question at a time, every answer is remembered,
+# the next question depends on the previous answers (a child or the client himself, the age group's schedule).
+FLOW = ("for_whom", "name", "age", "branch", "preferred_time", "phone")
+ASK = {
+    "for_whom": ("Подскажите, курс нужен для вас или для ребёнка?", "Курс өзіңізге ме, әлде балаңызға ма?"),
+    "name_self": ("Как вас зовут?", "Есіміңіз кім?"),
+    "name_child": ("Как зовут ребёнка?", "Балаңыздың есімі кім?"),
+    "age_self": ("Сколько вам лет?", "Жасыңыз нешеде?"),
+    "age_child": ("Сколько лет ребёнку?", "Балаңыз неше жаста?"),
+    "branch": ("Какой филиал вам удобнее: Янги шахар (Тамерлановское шоссе 3/4) или Север (Рыскулова 72/8)?",
+               "Қай филиал ыңғайлы: Янги шахар (Тамерлан тас жолы 3/4) ме, әлде Север (Рысқұлов 72/8) ме?"),
+    "preferred_time": ("В какие дни и в какое время вам удобно прийти на бесплатный пробный урок?",
+                       "Тегін сынақ сабаққа қай күні, сағат нешеде келу ыңғайлы?"),
+    "phone": ("Оставьте, пожалуйста, номер телефона, чтобы менеджер подтвердил запись.",
+              "Менеджер жазылуды растауы үшін телефон нөміріңізді қалдырыңыз."),
+}
+ACK_NAME = ({"self": "Приятно познакомиться, {name}!", "child": "Записала: {name}."},
+            {"self": "Танысқаныма қуаныштымын, {name}!", "child": "Жазып алдым: {name}."})
+FINAL = ("{name}, данные записала. Менеджер филиала свяжется с вами в рабочее время и подтвердит время бесплатного пробного урока 😊",
+         "{name}, деректеріңізді жазып алдым. Филиал менеджері жұмыс уақытында хабарласып, тегін сынақ сабақтың уақытын растайды 😊")
+CHILD = re.compile(r"(реб[её]н|ребен|дет[еяи]|детск|сын(?!ақ)|доч|внук|внуч|бала(?!нс)|ұлым|ұлыма|ұлға|қызым|қызыма|қызға|немере|школьн|оқушы)")
+SELF = re.compile(r"(себ[ея]|\bмне\b|для меня|я сам|взросл|өзім|маған|өзіме)")
+NAME_JUNK = re.compile(r"(меня зовут|его зовут|её зовут|ее зовут|зовут|менің атым|оның аты|атым|аты|имя|есімі|есімім|я |мен )")
+BRANCHES = (("Янги шахар", re.compile(r"(янги|яңги|янгы|тамерлан|шахар)")), ("Север", re.compile(r"(север|рыскул|рысқұл|солтүстік)")))
+TRIES = 2
+
+
+def _parse(field: str, raw: str, text: str) -> str | None:
+    if field == "for_whom":
+        if CHILD.search(text):
+            return "ребёнку"
+        if SELF.search(text):
+            return "себе"
+        return None
+    if field == "name":
+        if re.search(r"\d", raw):
+            return None
+        words = [w for w in re.split(r"[\s,.!]+", NAME_JUNK.sub(" ", " " + raw.lower() + " ")) if w]
+        if not words or len(words) > 4:
+            return None
+        return " ".join(w[:1].upper() + w[1:] for w in words[:2])[:60]
+    if field == "age":
+        m = re.search(r"(?<!\d)(\d{1,2})(?!\d)", raw)
+        return m.group(1) if m and 3 <= int(m.group(1)) <= 80 else None
+    if field == "branch":
+        for name, rx in BRANCHES:
+            if rx.search(text):
+                return name
+        return None
+    if field == "preferred_time":
+        return raw.strip()[:200] or None
+    if field == "phone":
+        m = PHONE.search(raw)
+        return re.sub(r"[^\d+]", "", m.group(0)) if m else None
+    return None
+
+
+def _next(cfg: dict, have: dict) -> str | None:
+    skip = set(have.get("_skip") or [])
+    for f in FLOW:
+        if f in skip or have.get(f):
+            continue
+        return f
+    return None
+
+
+def _question(f: str, have: dict, li: int) -> str:
+    who = "child" if have.get("for_whom") == "ребёнку" else "self"
+    key = f"{f}_{who}" if f in ("name", "age") else f
+    return ASK[key][li]
+
+
+def faq_answer(cfg: dict, history: list[tuple[str, str]], state: dict | None = None, replies: int = 0) -> dict:
+    """The client's new messages (after our last answer): the answer to the question asked, the owner's keywords,
+    then the next question of the questionnaire."""
+    state = dict(state or {})
+    new = []
+    for d, text in reversed(history):
+        if d != "in":
+            break
+        new.insert(0, text)
+    if not new:
+        return {"text": None, "data": {}, "summary": None}
+    raw = " ".join(new)
+    text = _norm(raw)
+    lang = "kk" if KK_LETTERS & set(text) else "ru"
+    li = 1 if lang == "kk" else 0
+    other = "ru" if lang == "kk" else "kk"
+    data: dict = {}
+    m = PHONE.search(raw)
+    if m and not state.get("phone"):
+        data["phone"] = re.sub(r"[^\d+]", "", m.group(0))
+    # 1. the answer to the question we asked last time
+    ack = None
+    asked = state.get("_ask")
+    if asked and not state.get("_done"):
+        val = _parse(asked, raw, text)
+        if val is not None:
+            data[asked] = val
+            if asked == "name":
+                ack = ACK_NAME[li]["child" if state.get("for_whom") == "ребёнку" else "self"].format(name=val)
+            elif asked == "age":
+                kid = int(val) < 12
+                ack = (cfg.get(f"age_kids_{lang}") or cfg.get(f"age_kids_{other}") if kid
+                       else cfg.get(f"age_adult_{lang}") or cfg.get(f"age_adult_{other}")) or None
+        elif "?" not in raw:
+            tries = int(state.get(f"_try_{asked}") or 0) + 1
+            data[f"_try_{asked}"] = tries
+            if tries >= TRIES:
+                data["_skip"] = sorted(set(state.get("_skip") or []) | {asked})
+    # what the client said by himself, without being asked («для сына 9 лет, Север»)
+    for f in ("for_whom", "branch", "age"):
+        if f == asked or state.get(f) or data.get(f):
+            continue
+        if f == "age" and not re.search(r"(лет|год|жас)", text):
+            continue
+        v = _parse(f, raw, text)
+        if v:
+            data[f] = v
+            if f == "age" and not ack:
+                kid = int(v) < 12
+                ack = (cfg.get(f"age_kids_{lang}") or cfg.get(f"age_kids_{other}") if kid
+                       else cfg.get(f"age_adult_{lang}") or cfg.get(f"age_adult_{other}")) or None
+    # 2. the owner's questions and answers by keywords
+    sent = set(state.get("_sent") or [])
+    scored = []
+    for i, item in enumerate(cfg.get("faq") or []):
+        sc = _score(item, text)
+        if sc:
+            scored.append((sc, i, item))
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    parts, hit = [], []
+    top = scored[0][0] if scored else 0
+    if not (asked and data.get(asked) and asked in ("name", "age")):  # «Аня» or «9» is an answer, not a question
+        for sc, i, item in scored:
+            if sc < top / 2 or len(parts) >= 2:
+                break  # a much weaker match is noise next to an exact one
+            if i in sent:
+                continue
+            ans = (item.get(lang) or item.get(other) or "").strip()
+            if ans and ans not in parts:
+                parts.append(ans)
+                hit.append(i)
+    if hit:
+        data["_sent"] = sorted(sent | set(hit))
+    # 3. the next question, or the end of the questionnaire
+    have = {**state, **data}
+    tail = None
+    if cfg.get("flow", True) and not state.get("_done"):
+        f = _next(cfg, have)
+        if f:
+            tail = _question(f, have, li)
+            data["_ask"] = f
+        elif asked:
+            name = have.get("name") or ""
+            tail = FINAL[li].format(name=name).lstrip(", ").strip()
+            tail = tail[:1].upper() + tail[1:]
+            data["_done"], data["_ask"] = True, None
+    pieces = [p for p in [*parts, ack, tail] if p]
+    if pieces:
+        out = "\n\n".join(pieces)
+    elif not state.get("_fb") and (cfg.get(f"fallback_{lang}") or cfg.get(f"fallback_{other}")):
+        data["_fb"] = True
+        out = (cfg.get(f"fallback_{lang}") or cfg.get(f"fallback_{other}")).strip()
+    else:
+        out = None  # nothing new to say: the manager will read it in the morning
+    greet = (cfg.get(f"greet_{lang}") or "").strip()
+    if out and replies == 0 and greet:
+        out = greet + "\n" + out
+    told = (state.get("_asked") or "") + (" | " if state.get("_asked") else "") + raw.strip()[:300]
+    data["_asked"] = told[-1200:]
+    known = [f"{LABELS[k]}: {have.get(k) or data.get(k)}" for k in FLOW if have.get(k) or data.get(k)]
+    summary = "Клиент писал в нерабочее время. " + ("; ".join(known) + ". " if known else "") + "Сообщения: " + data["_asked"]
+    return {"text": out[:2000] if out else None, "data": data, "summary": summary[:1500]}
+
+
+def ready(cfg: dict) -> bool:
+    if cfg.get("engine") == "ai":
+        return key_ready() and bool((cfg.get("prompt") or "").strip())
+    return bool(cfg.get("faq")) or bool((cfg.get("fallback_ru") or cfg.get("fallback_kk") or "").strip())
 
 
 # ---------- the night ----------
@@ -289,7 +506,11 @@ async def reply_one(db: AsyncSession, cfg: dict, conv: Conversation, last_id: in
             known.setdefault("branch", b.name if b else None)
     known = {k: v for k, v in known.items() if v}
     try:
-        res = await answer(cfg, await _history(db, conv), known, t)
+        if cfg.get("engine") == "ai":
+            res = await answer(cfg, await _history(db, conv), known, t)
+        else:
+            seen = {"phone": known["phone"]} if known.get("phone") else {}  # WhatsApp: the number is known
+            res = faq_answer(cfg, await _history(db, conv), {**seen, **(s.data or {})}, s.replies)
     except Exception as e:  # the API is down or the key is wrong: the managers answer in the morning
         s.error = f"{type(e).__name__}: {str(e)[:300]}"
         s.last_at = t
@@ -298,6 +519,17 @@ async def reply_one(db: AsyncSession, cfg: dict, conv: Conversation, last_id: in
         return "error"
     if res.get("data"):
         s.data = {**(s.data or {}), **res["data"]}
+        if lead:  # what the client told about himself goes to the lead card at once
+            from app.core.security import normalize_phone
+
+            nm, ph = res["data"].get("name"), res["data"].get("phone")
+            if nm and (not lead.full_name or lead.full_name == "Без имени" or lead.full_name.startswith("@")):
+                lead.full_name = nm[:255]
+            if ph and not lead.phone:
+                try:
+                    lead.phone = normalize_phone(ph)
+                except Exception:
+                    pass
     if res.get("summary"):
         s.summary = res["summary"]
     s.last_at = t
@@ -380,7 +612,7 @@ async def tick(db: AsyncSession, limit: int = 3) -> dict:
         if await db.scalar(select(BotSession.id).where(BotSession.status.in_(("open", "stopped"))).limit(1)):
             return {"morning": await morning(db, t)}
         return {}
-    if cfg["mode"] != "on" or not key_ready() or not (cfg.get("prompt") or "").strip():
+    if cfg["mode"] != "on" or not ready(cfg):
         return {}
     out: dict[str, int] = {}
     for conv, last_id in (await _due(db, cfg, t))[:limit]:

@@ -2,12 +2,15 @@ import { http } from './http'
 
 /** «Бот» (owner, 18.12.2026): the night bot for Instagram and WhatsApp. Owner only. */
 export interface Pair { label: string; value: string }
+export interface FaqItem { keys: string; ru: string; kk: string }
 export type BotMode = 'off' | 'test' | 'on'
 export interface BotConfig {
   mode: BotMode; channels: { instagram: boolean; whatsapp: boolean }; start: string; end: string; days: number[]
-  max_replies: number; delay: number; effort: 'low' | 'medium' | 'high'; prompt: string
+  max_replies: number; delay: number; effort: 'low' | 'medium' | 'high'; model: 'haiku' | 'opus'; prompt: string
+  engine: 'faq' | 'ai'; faq: FaqItem[]; greet_ru: string; greet_kk: string; fallback_ru: string; fallback_kk: string
+  flow: boolean; age_kids_ru: string; age_kids_kk: string; age_adult_ru: string; age_adult_kk: string
 }
-export interface BotState { config: BotConfig; key_ready: boolean; working_now: boolean; next_open: string; model: string }
+export interface BotState { config: BotConfig; key_ready: boolean; ready: boolean; working_now: boolean; next_open: string; model: string }
 export interface BotSessionRow {
   id: number; conversation_id: number; channel: string | null; lead_id: number | null; name: string | null; started_at: string
   last_at: string | null; replies: number; status: 'open' | 'done' | 'stopped'; summary: string | null; data: Pair[]

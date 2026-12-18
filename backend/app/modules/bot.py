@@ -25,6 +25,12 @@ class Channels(In):
     whatsapp: bool = True
 
 
+class FaqItem(In):
+    keys: str = Field(min_length=1, max_length=500)
+    ru: str = Field(default="", max_length=2000)
+    kk: str = Field(default="", max_length=2000)
+
+
 class BotIn(In):
     mode: Literal["off", "test", "on"]
     channels: Channels
@@ -34,7 +40,19 @@ class BotIn(In):
     max_replies: int = Field(ge=1, le=60)
     delay: int = Field(ge=5, le=600)
     effort: Literal["low", "medium", "high"] = "medium"
+    model: Literal["haiku", "opus"] = "haiku"
     prompt: str = Field(default="", max_length=40000)
+    engine: Literal["faq", "ai"] = "faq"
+    faq: list[FaqItem] = Field(default_factory=list, max_length=150)
+    greet_ru: str = Field(default="", max_length=500)
+    greet_kk: str = Field(default="", max_length=500)
+    fallback_ru: str = Field(default="", max_length=1000)
+    fallback_kk: str = Field(default="", max_length=1000)
+    flow: bool = True
+    age_kids_ru: str = Field(default="", max_length=1500)
+    age_kids_kk: str = Field(default="", max_length=1500)
+    age_adult_ru: str = Field(default="", max_length=1500)
+    age_adult_kk: str = Field(default="", max_length=1500)
 
 
 def _pairs(data: dict | None) -> list[dict]:
@@ -44,8 +62,8 @@ def _pairs(data: dict | None) -> list[dict]:
 async def _state(db) -> dict:
     cfg = await bot.config(db)
     t = now()
-    return {"config": cfg, "key_ready": bot.key_ready(), "working_now": bot.working(cfg, t),
-            "next_open": bot.next_open(cfg, t).isoformat(), "model": bot.MODEL}
+    return {"config": cfg, "key_ready": bot.key_ready(), "ready": bot.ready(cfg), "working_now": bot.working(cfg, t),
+            "next_open": bot.next_open(cfg, t).isoformat(), "model": bot.MODELS.get(cfg.get("model"), bot.MODELS["haiku"])}
 
 
 @router.get("/bot")
@@ -59,8 +77,12 @@ async def put_bot(body: BotIn, db: DB, actor: Actor = require("bot", "edit")) ->
         raise bad_request("Время работы: ЧЧ:ММ, начало раньше конца")
     if any(d < 0 or d > 6 for d in body.days):
         raise bad_request("Дни недели: 0–6")
-    if body.mode == "on" and not body.prompt.strip():
+    if any(not (f.ru.strip() or f.kk.strip()) for f in body.faq):
+        raise bad_request("У каждого вопроса нужен ответ на русском или казахском")
+    if body.mode == "on" and body.engine == "ai" and not body.prompt.strip():
         raise bad_request("Сначала заполните инструкцию бота")
+    if body.mode == "on" and body.engine == "faq" and not body.faq and not (body.fallback_ru.strip() or body.fallback_kk.strip()):
+        raise bad_request("Добавьте хотя бы один вопрос с ответом")
     v = body.model_dump()
     v["days"] = sorted(set(body.days))
     row = await db.scalar(select(Setting).where(Setting.key == bot.KEY))
@@ -87,10 +109,20 @@ class TestIn(In):
 @router.post("/bot/test")
 async def test_bot(body: TestIn, db: DB, actor: Actor = require("bot", "edit")) -> dict:
     """The check chat: the bot answers with the saved instructions, nothing is sent to anybody."""
+    cfg = await bot.config(db)
+    if cfg.get("engine") != "ai":
+        hist = [(m.role, m.text) for m in body.messages]
+        state: dict = {}
+        replies = 0
+        for i in range(1, len(hist)):  # replay the earlier turns so «already answered» works like at night
+            if hist[i][0] == "out" and hist[i - 1][0] == "in":
+                state.update(bot.faq_answer(cfg, hist[:i], state, replies)["data"])
+                replies += 1
+        res = bot.faq_answer(cfg, hist, state, replies)
+        return {"text": res.get("text"), "data": _pairs(res.get("data")), "summary": res.get("summary"), "error": None}
     if not bot.key_ready():
         raise conflict("Ключ Claude API ещё не введён на сервере")
     await hit(f"bot-test:{actor.id}", 60, 3600)
-    cfg = await bot.config(db)
     if not (cfg.get("prompt") or "").strip():
         raise bad_request("Сначала заполните и сохраните инструкцию бота")
     try:

@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiCard, UiChip, UiEmptyState, UiField, UiInput, UiSegmented, UiSkeleton, UiSwitch, UiTabs, UiTextarea } from '@/components/ui'
-import { botApi, type BotConfig, type BotSessionRow, type BotState, type Pair } from '@/api/bot'
+import { botApi, type FaqItem, type BotConfig, type BotSessionRow, type BotState, type Pair } from '@/api/bot'
 import { useToastStore } from '@/stores/toast'
 import { apiErr } from '@/utils/err'
 import { dmy, hm } from '@/utils/dates'
@@ -14,7 +14,7 @@ const loc = computed(() => locale.value as Locale)
 const toast = useToastStore()
 const state = ref<BotState | null>(null)
 const cfg = ref<BotConfig | null>(null)
-const tab = ref<'set' | 'prompt' | 'test' | 'log'>('set')
+const tab = ref<'set' | 'faq' | 'prompt' | 'test' | 'log'>('set')
 const saving = ref(false)
 const sessions = ref<BotSessionRow[] | null>(null)
 
@@ -45,8 +45,49 @@ function toggleDay(d: number) {
   cfg.value.days = [...s].sort()
 }
 const modes = computed(() => (['off', 'test', 'on'] as const).map((v) => ({ value: v, label: t(`nv.bot.${v}`) })))
+const models = computed(() => (['haiku', 'opus'] as const).map((v) => ({ value: v, label: t(`nv.bot.mdl.${v}`) })))
+const engines = computed(() => (['faq', 'ai'] as const).map((v) => ({ value: v, label: t(`nv.bot.eng.${v}`) })))
+
+// ---- free mode: questions with keywords ----
+const q = ref('')
+const importing = ref(false)
+const importText = ref('')
+function addFaq() { cfg.value?.faq.unshift({ keys: '', ru: '', kk: '' }) }
+function delFaq(i: number) { cfg.value?.faq.splice(i, 1) }
+const shown = computed(() => {
+  const list = (cfg.value?.faq ?? []).map((f, i) => ({ f, i }))
+  const s = q.value.trim().toLowerCase()
+  return s ? list.filter(({ f }) => `${f.keys} ${f.ru} ${f.kk}`.toLowerCase().includes(s)) : list
+})
+/** Blocks «Ключи: … / RU: … / KK: …» separated by a line «---». */
+function parseFaq(text: string): FaqItem[] {
+  const out: FaqItem[] = []
+  for (const block of text.split(/^\s*-{3,}\s*$/m)) {
+    const item: FaqItem = { keys: '', ru: '', kk: '' }
+    let cur: keyof FaqItem | null = null
+    for (const line of block.split(/\r?\n/)) {
+      const m = line.match(/^\s*(Ключи|Keys|RU|KK|KZ)\s*:\s*(.*)$/i)
+      if (m) {
+        const k = (m[1] ?? '').toLowerCase()
+        cur = k === 'ключи' || k === 'keys' ? 'keys' : k === 'ru' ? 'ru' : 'kk'
+        item[cur] = (m[2] ?? '').trim()
+      } else if (cur && line.trim()) item[cur] = `${item[cur]}\n${line.trim()}`.trim()
+    }
+    if (item.keys && (item.ru || item.kk)) out.push(item)
+  }
+  return out
+}
+function doImport(replace: boolean) {
+  if (!cfg.value) return
+  const items = parseFaq(importText.value)
+  if (!items.length) { toast.error(t('nv.bot.importNone')); return }
+  cfg.value.faq = replace ? items : [...cfg.value.faq, ...items]
+  importing.value = false
+  importText.value = ''
+  toast.ok(t('nv.bot.imported', { n: items.length }))
+}
 const efforts = computed(() => (['low', 'medium', 'high'] as const).map((v) => ({ value: v, label: t(`nv.bot.eff.${v}`) })))
-const tabs = computed(() => (['set', 'prompt', 'test', 'log'] as const).map((v) => ({ value: v, label: t(`nv.bot.tabs.${v}`) })))
+const tabs = computed(() => (cfg.value?.engine === 'ai' ? ['set', 'prompt', 'test', 'log'] as const : ['set', 'faq', 'test', 'log'] as const).map((v) => ({ value: v, label: t(`nv.bot.tabs.${v}`) })))
 const nextOpen = computed(() => state.value ? `${dmy(state.value.next_open, loc.value)} ${hm(state.value.next_open, loc.value)}` : '')
 
 // ---- the check chat: nothing is sent to anybody ----
@@ -121,9 +162,54 @@ const stTone = (s: string) => (s === 'done' ? 'ok' : s === 'open' ? 'warn' : und
             <UiInput :model-value="String(cfg.max_replies)" type="number" @update:model-value="cfg.max_replies = Number($event)" :min="1" :max="60" :label="t('nv.bot.maxReplies')" />
             <UiInput :model-value="String(cfg.delay)" type="number" @update:model-value="cfg.delay = Number($event)" :min="5" :max="600" :label="t('nv.bot.delay')" />
           </div>
+          <UiField :label="t('nv.bot.engine')"><UiSegmented v-model="cfg.engine" :options="engines" :label="t('nv.bot.engine')" /></UiField>
+          <template v-if="cfg.engine === 'faq'">
+            <div class="bt-row">
+              <UiInput v-model="cfg.greet_ru" :label="t('nv.bot.greetRu')" :maxlength="500" />
+              <UiInput v-model="cfg.greet_kk" :label="t('nv.bot.greetKk')" :maxlength="500" />
+            </div>
+            <UiTextarea v-model="cfg.fallback_ru" :label="t('nv.bot.fallbackRu')" :rows="2" :maxlength="1000" />
+            <UiTextarea v-model="cfg.fallback_kk" :label="t('nv.bot.fallbackKk')" :rows="2" :maxlength="1000" />
+            <label class="bt-sw"><UiSwitch v-model="cfg.flow" :label="t('nv.bot.flow')" /> {{ t('nv.bot.flow') }}</label>
+            <template v-if="cfg.flow">
+              <div class="bt-two">
+                <UiTextarea v-model="cfg.age_kids_ru" :label="t('nv.bot.ageKids') + ' RU'" :rows="3" :maxlength="1500" />
+                <UiTextarea v-model="cfg.age_kids_kk" :label="t('nv.bot.ageKids') + ' KK'" :rows="3" :maxlength="1500" />
+                <UiTextarea v-model="cfg.age_adult_ru" :label="t('nv.bot.ageAdult') + ' RU'" :rows="3" :maxlength="1500" />
+                <UiTextarea v-model="cfg.age_adult_kk" :label="t('nv.bot.ageAdult') + ' KK'" :rows="3" :maxlength="1500" />
+              </div>
+            </template>
+          </template>
+          <template v-else>
+          <UiField :label="t('nv.bot.model')"><UiSegmented v-model="cfg.model" :options="models" :label="t('nv.bot.model')" size="sm" /></UiField>
           <UiField :label="t('nv.bot.effort')"><UiSegmented v-model="cfg.effort" :options="efforts" :label="t('nv.bot.effort')" size="sm" /></UiField>
+          </template>
           <div><UiButton type="submit" variant="primary" :loading="saving">{{ t('nv.bot.save') }}</UiButton></div>
         </form>
+      </UiCard>
+
+      <UiCard v-else-if="tab === 'faq'">
+        <div class="bt-form bt-wide">
+          <div class="bt-row">
+            <UiInput v-model="q" :placeholder="t('nv.bot.search')" :maxlength="60" />
+            <span class="muted">{{ t('nv.bot.count', { n: cfg.faq.length }) }}</span><span class="sp" />
+            <UiButton size="sm" icon="attach" @click="importing = !importing">{{ t('nv.bot.import') }}</UiButton>
+            <UiButton size="sm" icon="plus" @click="addFaq">{{ t('nv.bot.add') }}</UiButton>
+            <UiButton size="sm" variant="primary" :loading="saving" @click="save">{{ t('nv.bot.save') }}</UiButton>
+          </div>
+          <div v-if="importing" class="bt-import">
+            <UiTextarea v-model="importText" :label="t('nv.bot.importLabel')" :rows="10" placeholder="Ключи: цен, стои, баға, қанша&#10;RU: …&#10;KK: …&#10;---" />
+            <div class="bt-row"><UiButton size="sm" @click="doImport(false)">{{ t('nv.bot.importAdd') }}</UiButton><UiButton size="sm" variant="ghost" @click="doImport(true)">{{ t('nv.bot.importReplace') }}</UiButton></div>
+          </div>
+          <p class="muted bt-note">{{ t('nv.bot.keysHelp') }}</p>
+          <div v-for="{ f, i } in shown" :key="i" class="bt-faq" data-testid="bot-faq">
+            <div class="bt-row"><UiInput v-model="f.keys" :label="t('nv.bot.keys')" :maxlength="500" /><UiButton size="sm" variant="ghost" icon="x" :aria-label="t('nv.bot.del')" @click="delFaq(i)" /></div>
+            <div class="bt-two">
+              <UiTextarea v-model="f.ru" label="RU" :rows="3" :maxlength="2000" />
+              <UiTextarea v-model="f.kk" label="KK" :rows="3" :maxlength="2000" />
+            </div>
+          </div>
+        </div>
       </UiCard>
 
       <UiCard v-else-if="tab === 'prompt'">
@@ -176,6 +262,12 @@ const stTone = (s: string) => (s === 'done' ? 'ok' : s === 'open' ? 'warn' : und
 .bt-form { display: grid; gap: 16px; max-width: 760px }
 .bt-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end }
 .bt-row .sp { flex: 1 }
+.bt-wide { max-width: none }
+.bt-faq { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px }
+.bt-faq .bt-row > :first-child { flex: 1 }
+.bt-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.bt-import { display: grid; gap: 8px }
+@media (max-width: 640px) { .bt-two { grid-template-columns: 1fr } }
 .bt-sw { display: inline-flex; gap: 8px; align-items: center }
 .bt-days { display: flex; flex-wrap: wrap; gap: 6px }
 .bt-day { min-width: 44px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: inherit; cursor: pointer }
