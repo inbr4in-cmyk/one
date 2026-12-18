@@ -204,6 +204,10 @@ async def answer(cfg: dict, history: list[tuple[str, str]], known: dict, t: date
 
 # ---------- free mode: keywords ----------
 KK_LETTERS = set("әғқңөұүһі")
+# Kazakh typed with Russian letters («керек емес», «канша турады»)
+KK_WORDS = re.compile(r"\b(керек|кажет|емес|канша|калай|кайда|нешеде|турады|рахмет|жок|иа|бар ма|бала(м|ма|га|ға|мыз)?|сабак|окы\w*|уйрен\w*|жаста|сәлеметсіз|салеметсиз)\b")
+# the client does not want anything: answer once, no more questions, the bot keeps quiet after that
+STOP = re.compile(r"(не надо|не нужно|не интересно|неинтересно|не пишите|отпишит|передумал|керек емес|кажет емес|қажет емес|жазбаңыз|жазбаныз)")
 PHONE = re.compile(r"(?:\+?7|8)[\s(-]*\d{3}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}")
 
 
@@ -308,9 +312,11 @@ def faq_answer(cfg: dict, history: list[tuple[str, str]], state: dict | None = N
         new.insert(0, text)
     if not new:
         return {"text": None, "data": {}, "summary": None}
+    if state.get("_stop"):
+        return {"text": None, "data": {}, "summary": None}  # the client said «не надо»: the bot does not write again
     raw = " ".join(new)
     text = _norm(raw)
-    lang = "kk" if KK_LETTERS & set(text) else "ru"
+    lang = "kk" if KK_LETTERS & set(text) or KK_WORDS.search(text) else "ru"
     li = 1 if lang == "kk" else 0
     other = "ru" if lang == "kk" else "kk"
     data: dict = {}
@@ -373,7 +379,9 @@ def faq_answer(cfg: dict, history: list[tuple[str, str]], state: dict | None = N
     # 3. the next question, or the end of the questionnaire
     have = {**state, **data}
     tail = None
-    if cfg.get("flow", True) and not state.get("_done"):
+    if STOP.search(text) and "?" not in raw:
+        data["_stop"], data["_done"], data["_ask"] = True, True, None
+    elif cfg.get("flow", True) and not state.get("_done"):
         f = _next(cfg, have)
         if f:
             tail = _question(f, have, li)

@@ -202,3 +202,12 @@ async def test_test_contacts_only(db, client, owner_h, monkeypatch):
     # empty list: back to normal, working hours belong to the managers
     await client.put("/api/bot", headers=owner_h, json={**FAQ, "flow": False, "only": ""})
     assert await bot.tick(db) == {}
+
+
+def test_stop_and_kazakh_in_russian_letters():
+    cfg = {**bot.DEFAULT, **FAQ, "faq": [*FAQ["faq"], {"keys": "не надо, керек емес", "ru": "Хорошо, не беспокоим.", "kk": "Жарайды, мазаламаймыз."}]}
+    r = bot.faq_answer(cfg, [("in", "керек емес")], {}, 1)
+    assert r["text"] == "Жарайды, мазаламаймыз." and r["data"]["_stop"]
+    assert bot.faq_answer(cfg, [("in", "керек емес"), ("out", "x"), ("in", "сколько стоит?")], r["data"], 2)["text"] is None
+    assert "өзіңізге" in bot.faq_answer(cfg, [("in", "канша турады")], {}, 1)["text"]  # Kazakh without Kazakh letters
+    assert "Подскажите" not in (bot.faq_answer(cfg, [("in", "не надо")], {}, 1)["text"] or "")
