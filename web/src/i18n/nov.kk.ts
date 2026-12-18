@@ -176,7 +176,7 @@ export default {
       k: { group: 'Топтық сабақтар', duo: 'Дуэт', individual: 'Жеке сабақтар', support: 'Support сабақтары', club: 'Ашық сабақтар' },
     },
     attr: { reason: 'Себебі: {r}', noReason: 'Себебі көрсетілмеген', checkBirth: 'күнін тексеріңіз' },
-    crmx: {
+    crmx: { openChat: 'Диалогты ашу', noChat: 'Диалог жоқ: клиент WhatsApp не Instagram-ға жазбаған',
       archive: 'Мұрағат', toArchive: 'Мұрағатқа', restore: 'Жұмысқа қайтару', restored: 'Лид жұмысқа қайтты', inArchive: 'Лид мұрағатта',
       staff: 'Бұл қызметкер', staffText: 'Лид мұрағатқа кетеді, бұл нөмірден және чаттан енді лид жасалмайды. Хат алмасу «Кіріс» бөлімінде қалады.',
       staffDone: 'Қызметкер нөмірі сақталды', staffList: 'Қызметкерлер нөмірлері', staffEmpty: 'Әзірге ешкім жоқ', staffRemove: 'Алып тастау',

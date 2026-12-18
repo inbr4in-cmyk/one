@@ -30,6 +30,7 @@ const { t, te, locale } = useI18n()
 const srcLabel = useSourceLabel()
 const router = useRouter()
 const auth = useAuthStore()
+const chatEl = ref<HTMLElement | null>(null)
 const refs = useRefsStore()
 const toast = useToastStore()
 const loc = computed(() => locale.value as Locale)
@@ -370,10 +371,12 @@ watch(() => props.leadId, (id) => id && load(id), { immediate: true })
         <UiButton v-else-if="!lead.student_id && stage?.is_won && auth.can('students.create')" icon="users" block :loading="busy" @click="convert">{{ t('crm.convert') }}</UiButton>
         <UiButton v-if="canEdit && !lead.student_id && !lead.archived_at" icon="user" block @click="linkOpen = true">{{ t('nv.link.btn') }}</UiButton>
         <UiButton v-if="canEdit && !lead.student_id" icon="teachers" block data-testid="lead-staff" @click="staffPrompt = true">{{ t('nv.crmx.staff') }}</UiButton>
+        <UiButton v-if="lead.conversation_id && auth.can('inbox.view')" icon="chat" block data-testid="lead-open-chat" @click="chatEl?.scrollIntoView({ behavior: 'smooth', block: 'start' })">{{ t('nv.crmx.openChat') }}</UiButton>
+        <span v-else-if="auth.can('inbox.view')" class="muted lead-nochat" data-testid="lead-no-chat">{{ t('nv.crmx.noChat') }}</span>
         <UiButton v-if="canEdit && lead.archived_at" variant="navy" icon="history" block :loading="busy" data-testid="lead-restore" @click="restore">{{ t('nv.crmx.restore') }}</UiButton>
       </div>
       <!-- Owner, 17.12.2026: sales work only in CRM, the client's chat opens right inside the lead card. -->
-      <section v-if="lead.conversation_id && auth.can('inbox.view')" class="lead-chat" data-testid="lead-chat">
+      <section v-if="lead.conversation_id && auth.can('inbox.view')" ref="chatEl" class="lead-chat" data-testid="lead-chat">
         <InboxThread :id="lead.conversation_id" in-drawer />
       </section>
       <div v-if="lead.existing_student && !lead.student_id" class="alert info">
@@ -481,7 +484,8 @@ watch(() => props.leadId, (id) => id && load(id), { immediate: true })
 </template>
 
 <style scoped>
-.lead-chat { height: 460px; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: hidden }
+.lead-nochat { font-size: 12.5px; text-align: center; padding: 4px 0 }
+.lead-chat { scroll-margin-top: 8px; height: 460px; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: hidden }
 .lead-chat :deep(.ib-chat) { flex: 1; min-height: 0 }
 .lost-box { display: grid; gap: 6px; margin-bottom: 10px }
 .lost-h { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }

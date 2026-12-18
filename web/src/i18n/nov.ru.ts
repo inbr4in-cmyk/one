@@ -177,7 +177,7 @@ export default {
       k: { group: 'Групповые уроки', duo: 'Дуэт', individual: 'Индивидуальные уроки', support: 'Support-уроки', club: 'Открытые уроки' },
     },
     attr: { reason: 'Причина: {r}', noReason: 'Причина не указана', checkBirth: 'проверьте дату' },
-    crmx: {
+    crmx: { openChat: 'Открыть диалог', noChat: 'Диалога нет: клиент не писал в WhatsApp или Instagram',
       archive: 'Архив', toArchive: 'В архив', restore: 'Вернуть в работу', restored: 'Лид вернулся в работу', inArchive: 'Лид в архиве',
       staff: 'Это сотрудник', staffText: 'Лид уйдёт в архив, а с этого номера и из этого чата лиды больше не будут создаваться. Переписка останется во «Входящих».',
       staffDone: 'Номер сотрудника запомнен', staffList: 'Номера сотрудников', staffEmpty: 'Пока никого нет', staffRemove: 'Убрать',

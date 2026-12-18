@@ -410,6 +410,8 @@ async def new_lead(body: LeadIn, db: DB, actor: Actor = require("crm", "create")
                              level_id=body.level_id, notes=body.notes, next_action_at=body.next_action_at)
     await write_audit(db, actor_id=actor.id, action="lead.create", entity="lead", entity_id=lead.id, branch_id=lead.branch_id,
                       ip=actor.ip, after={"full_name": lead.full_name, "source": lead.source})
+    from app.services import lead_chat
+    await lead_chat.link(db, lead)  # owner 18.12.2026: the client's WhatsApp/Instagram dialog shows in the card
     await db.commit()
     return (await _cards(db, actor, [lead]))[0]
 
@@ -491,6 +493,9 @@ async def patch_lead(lead_id: int, body: LeadPatch, db: DB, actor: Actor = requi
         db.add(LeadEvent(lead_id=lead.id, at=now(), kind="note", text="Изменено: " + ", ".join(changed), actor_id=actor.id, meta={}))
     await write_audit(db, actor_id=actor.id, action="lead.update", entity="lead", entity_id=lead.id, branch_id=lead.branch_id,
                       ip=actor.ip, before=b, after=a)
+    if "phone" in a:
+        from app.services import lead_chat
+        await lead_chat.link(db, lead)
     await db.commit()
     return await _card(db, actor, lead)
 

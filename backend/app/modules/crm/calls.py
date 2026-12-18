@@ -65,7 +65,7 @@ async def calls(db: DB, actor: Actor = require("crm", "view"), date_from: date |
         "items": [{
             "id": c.id, "started_at": c.started_at, "incoming": c.incoming, "answered": c.answered, "status": status(c),
             # a missed call: has anybody reached the client since
-            "has_record": bool(c.answered and c.billsec),
+            "has_record": bool(c.answered and c.billsec) and actor.can("calls", "listen"),  # owner 18.12.2026
             "called_back": None if c.answered or not c.incoming or not c.phone else c.id not in open_ids, "waitsec": c.waitsec, "billsec": c.billsec,
             "phone": (c.phone if full else mask_phone(c.phone)) or None,
             "employee": binotel.who(known, c.employee, c.internal), "internal": c.internal, "line": c.line,
@@ -76,7 +76,7 @@ async def calls(db: DB, actor: Actor = require("crm", "view"), date_from: date |
 
 
 @router.get("/calls/record")
-async def call_record(db: DB, actor: Actor = require("crm", "view"), call_id: int | None = None,
+async def call_record(db: DB, actor: Actor = require("calls", "listen"), call_id: int | None = None,
                       ext: str | None = Query(None, max_length=64)) -> Response:
     """Listen to a call (owner, 17.12.2026): from the list of calls (call_id) or a lead's history (ext = Binotel id)."""
     c = await db.get(PhoneCall, call_id) if call_id else await db.scalar(select(PhoneCall).where(PhoneCall.external_id == ext)) if ext else None

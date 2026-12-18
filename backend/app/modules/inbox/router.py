@@ -205,7 +205,13 @@ def conv_filter(actor: Actor, action: str = "view"):
     if scope == NETWORK:
         return true()
     if scope == OWN:
-        return Conversation.assignee_id == actor.id
+        # owner 18.12.2026: a manager sees the dialog of every lead he may open in the CRM (the chat in the lead card)
+        crm = "view" if action == "view" else "edit"
+        if not actor.can("crm", crm):
+            return Conversation.assignee_id == actor.id
+        from app.modules.crm.service import lead_filter
+        return or_(Conversation.assignee_id == actor.id, Conversation.contact_id.in_(
+            select(ExternalContact.id).join(Lead, Lead.id == ExternalContact.lead_id).where(lead_filter(actor, crm))))
     return or_(Conversation.branch_id.in_(actor.branch_ids or {-1}), Conversation.branch_id.is_(None))
 
 
