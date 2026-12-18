@@ -207,6 +207,7 @@ KK_LETTERS = set("әғқңөұүһі")
 # Kazakh typed with Russian letters («керек емес», «канша турады»)
 KK_WORDS = re.compile(r"\b(керек|кажет|емес|канша|калай|кайда|нешеде|турады|рахмет|жок|иа|бар ма|бала(м|ма|га|ға|мыз)?|сабак|окы\w*|уйрен\w*|жаста|сәлеметсіз|салеметсиз)\b")
 # the client does not want anything: answer once, no more questions, the bot keeps quiet after that
+RU_WORDS = re.compile(r"\b(для|как|что|сколько|где|когда|хочу|хотим|можно|мне|меня|нам|привет|здравств\w*|добр\w+|спасибо|пожалуйста|нужно|нужен|надо|есть|вас|ребен\w*|ребён\w*|сын\w*|доч\w*|лет|года?|какой|какие|будет|стоит|цена|записа\w*)\b")
 THANKS = re.compile(r"(спасибо|спс|благодарю|рахмет|рахмет сізге|рақмет|ок|окей|ok|хорошо|жарайды|понятно|ясно|түсінікті|тусиникти)")
 STOP = re.compile(r"(не надо|не нужно|не интересно|неинтересно|не пишите|отпишит|передумал|керек емес|кажет емес|қажет емес|жазбаңыз|жазбаныз)")
 PHONE = re.compile(r"(?:\+?7|8)[\s(-]*\d{3}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}")
@@ -319,10 +320,15 @@ def faq_answer(cfg: dict, history: list[tuple[str, str]], state: dict | None = N
     text = _norm(raw)
     if THANKS.fullmatch(text.strip(" .!)😊🙏👍")):
         return {"text": None, "data": {}, "summary": None}  # «рахмет», «спасибо», «ок»: nothing to answer
-    lang = "kk" if KK_LETTERS & set(text) or KK_WORDS.search(text) else "ru"
+    if KK_LETTERS & set(text) or KK_WORDS.search(text):
+        lang = "kk"
+    elif RU_WORDS.search(text) or not state.get("_lang"):
+        lang = "ru"
+    else:
+        lang = state["_lang"]  # a name, a number or «ок»: keep the language of the conversation
     li = 1 if lang == "kk" else 0
     other = "ru" if lang == "kk" else "kk"
-    data: dict = {}
+    data: dict = {"_lang": lang}
     m = PHONE.search(raw)
     if m and not state.get("phone"):
         data["phone"] = re.sub(r"[^\d+]", "", m.group(0))

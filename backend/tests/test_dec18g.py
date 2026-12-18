@@ -217,3 +217,21 @@ def test_thanks_alone_gets_no_answer():
     cfg = {**bot.DEFAULT, **FAQ}
     assert bot.faq_answer(cfg, [("in", "Рахмет!")], {}, 0)["text"] is None
     assert bot.faq_answer(cfg, [("in", "спасибо, а сколько стоит?")], {}, 1)["text"]
+
+
+def test_language_is_remembered():
+    cfg = {**bot.DEFAULT, **FAQ, "flow": True}
+    s: dict = {}
+    h = [("in", "сәлем, маған керек")]
+    r = bot.faq_answer(cfg, h, s, 0)
+    s.update(r["data"])
+    assert s["_lang"] == "kk" and s["_ask"] == "name"
+    h += [("out", r["text"]), ("in", "Асилбек")]
+    r = bot.faq_answer(cfg, h, s, 1)
+    s.update(r["data"])
+    assert r["data"]["_lang"] == "kk" and "Асилбек" in r["text"] and "жас" in r["text"].lower()
+    h += [("out", r["text"]), ("in", "25")]
+    r = bot.faq_answer(cfg, h, s, 2)
+    assert r["data"]["_lang"] == "kk"
+    h += [("out", r["text"]), ("in", "а сколько стоит?")]
+    assert bot.faq_answer(cfg, h, {**s, **r["data"]}, 3)["data"]["_lang"] == "ru"
