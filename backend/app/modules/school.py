@@ -382,6 +382,21 @@ async def learning_map(db: DB, s: Student) -> dict:
                 .group_by(OldTestScore.level_id))).all():
             ended[lid] = max(ended.get(lid, d), d)
 
+    # Owner, 18.12.2026: the student's own certificate (date + QR) right on the road, at the level it was given for
+    from app.models import Certificate
+    from app.services.certificates import qr_svg, verify_url
+
+    certs = {c.level_id: c for c in await db.scalars(select(Certificate).where(
+        Certificate.student_id == s.id, Certificate.revoked_at.is_(None)))}
+
+    def cert(lid: int) -> dict | None:
+        c = certs.get(lid)
+        if c is None:
+            return None
+        d = c.data or {}
+        return {"id": c.id, "test_date": d.get("test_date"), "issue_date": d.get("issue_date"), "level_code": d.get("level_code"),
+                "score": d.get("score"), "max_score": d.get("max_score"), "verify_url": verify_url(c.token), "qr": qr_svg(verify_url(c.token))}
+
     out, at, state = [], today(), "done"
     total = sum(size.values())
     passed = 0
@@ -392,7 +407,7 @@ async def learning_map(db: DB, s: Student) -> dict:
             state = "current"
             left = size[x.id] - done
             at = at + timedelta(days=math.ceil(left / per_week * 7))
-            row.update(state="current", lessons_done=done, finish_on=at, group=group_name)
+            row.update(state="current", lessons_done=done, finish_on=at, group=group_name, certificate=cert(x.id))
             passed += done
             out.append(row)
             state = "next"
@@ -403,6 +418,7 @@ async def learning_map(db: DB, s: Student) -> dict:
         else:
             at = at + timedelta(days=math.ceil(size[x.id] / per_week * 7))
             row.update(state="next", lessons_done=0, finish_on=at)
+        row["certificate"] = cert(x.id)
         out.append(row)
     return {"levels": out, "current_level_id": level.id, "finish_on": at, "per_week": per_week,
             "percent": round(passed / total * 100) if total else 0}

@@ -16,7 +16,7 @@ export interface NavItem {
   /** i18n key under `nav.` when it differs from `key` */
   label?: string
   /** Folded under this heading of the menu (owner, 27.11.2026) */
-  section?: 'student' | 'money'
+  section?: Section
   /** Not in the menu: opened from inside the page of this menu item (complaints live inside «Задачи») */
   under?: string
   /** Hidden from the menu of people whose every role is sales: they work in CRM only (owner, 17.12.2026) */
@@ -24,9 +24,11 @@ export interface NavItem {
 }
 
 /** Menu headings that open and fold; a heading is shown when the user may open at least one of its items. */
-export const SECTIONS: Record<'student' | 'money', { icon: string }> = {
+export type Section = 'student' | 'money' | 'marketing'
+export const SECTIONS: Record<Section, { icon: string }> = {
   student: { icon: 'graduation' },
   money: { icon: 'finance' },
+  marketing: { icon: 'zap' }, // owner 18.12.2026: Реклама, План, Контент-план
 }
 
 /** Pages about lessons and students: staff without schedule or students (targetologist, videographer) do not need them. */
@@ -59,9 +61,9 @@ export const NAV: NavItem[] = [
   { key: 'payments', path: '/payments', icon: 'wallet', perm: 'payments.view', group: 'main', section: 'money', page: () => import('@/pages/payments/PaymentsPage.vue') },
   { key: 'debtors', path: '/debtors', icon: 'debt', perm: 'payments.view', group: 'main', section: 'money', page: () => import('@/pages/debtors/DebtorsPage.vue') },
   { key: 'books', path: '/books', route: '/books/:tab(transfers|report)?', icon: 'book', perm: 'books.view', group: 'main', section: 'money', page: () => import('@/pages/books/BooksPage.vue') },
-  { key: 'ads', path: '/ads', icon: 'trend', perm: ['finance.view', 'ads.view'], group: 'main', section: 'money', page: () => import('@/pages/ads/AdsPage.vue') },
-  { key: 'plan', path: '/plan', icon: 'trend', perm: 'crm.view', group: 'main', page: () => import('@/pages/plan/PlanPage.vue') },
-  { key: 'content', path: '/content-plan', icon: 'calendar-add', perm: 'content.view', group: 'main', page: () => import('@/pages/content/ContentPlanPage.vue') },
+  { key: 'ads', path: '/ads', icon: 'trend', perm: ['finance.view', 'ads.view'], group: 'main', section: 'marketing', page: () => import('@/pages/ads/AdsPage.vue') },
+  { key: 'plan', path: '/plan', icon: 'trend', perm: 'crm.view', group: 'main', section: 'marketing', page: () => import('@/pages/plan/PlanPage.vue') },
+  { key: 'content', path: '/content-plan', icon: 'calendar-add', perm: 'content.view', group: 'main', section: 'marketing', page: () => import('@/pages/content/ContentPlanPage.vue') },
   { key: 'reports', path: '/reports', icon: 'kpi', perm: 'students.archive', group: 'main', page: () => import('@/pages/reports/ReportsPage.vue') },
   { key: 'news', path: '/news', icon: 'bell', group: 'main', page: () => import('@/pages/NewsPage.vue') },
   { key: 'about', path: '/about', icon: 'globe', group: 'main', page: () => import('@/pages/AboutPage.vue') },

@@ -45,7 +45,10 @@ export interface MapLevel {
   ended_on?: string | null
   finish_on: string | null
   group?: string | null
+  /** the student's own certificate of this level (owner, 18.12.2026) */
+  certificate?: MapCert | null
 }
+export interface MapCert { id: number; test_date: string | null; issue_date: string | null; level_code: string | null; score: number | null; max_score: number | null; verify_url: string; qr: string }
 export interface LearningMapData { levels: MapLevel[]; current_level_id: number | null; finish_on: string | null; per_week: number; percent: number }
 
 const form = (file: File) => {

@@ -37,7 +37,7 @@ def _out(c: Contract, student: str | None = None, cust: dict | None = None) -> d
             "missing": [{"key": m, "text": svc.MISSING_TEXT.get(m, m)} for m in (c.missing or [])],
             "book_kind": c.book_kind, "photo_ok": c.photo_ok, "has_scan": bool(c.scan_path), "signed_at": c.signed_at,
             "terminated_on": c.terminated_on, "terminate_reason": c.terminate_reason,
-            "customer": None if cust is None else {**{k: cust.get(k) for k in ("name", "phone", "relation", "document", "address", "self")},
+            "customer": None if cust is None else {**{k: cust.get(k) for k in ("name", "phone", "relation", "document", "address", "self", "by_age")},
                                                   "iin_tail": ("•••••••• " + iin[-4:]) if iin else None, "has_iin": bool(iin)}}
 
 

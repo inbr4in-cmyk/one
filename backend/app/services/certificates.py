@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import write_audit
 from app.core.config import get_settings
-from app.models import Attempt, Branch, Certificate, Group, Level, Student, Test, TestSession, User
+from app.models import Attempt, Branch, Certificate, Group, Level, OldTestScore, Student, Test, TestSession, User
 from app.services.clock import local, now, today
 
 PASS_PERCENT = 60  # owner 28.11 / 17.12: from 60 % the Final Test is passed
@@ -45,6 +45,12 @@ def site() -> str:
 
 def verify_url(token: str) -> str:
     return f"{site()}/cert/{token}"
+
+
+def qr_svg(url: str) -> str:
+    """The QR of the check page as an SVG data URI, to show it on the student's road (owner, 18.12.2026)."""
+    import segno
+    return segno.make(url, error="m").svg_data_uri(scale=4, border=1, dark="#0b2a6d")
 
 
 def percent_ok(score: int | None, max_score: int | None) -> bool:
@@ -94,29 +100,55 @@ async def on_final_done(db: AsyncSession, a: Attempt, t: Test, actor_id: int | N
         return mine
     if not good or s is None:
         return None
-    g = await _group(db, a, t)
     level = await db.get(Level, t.level_id) if t.level_id else None  # the test's level: the group may have moved up since
-    if g is None or level is None or not g.teacher_id:
-        await _admins_notice(db, s.branch_id, "Сертификат не создан",
-                             f"{s.full_name}: у группы нет {'уровня' if g and not level else 'учителя' if g else 'группы'}")
+    if level is None:
         return None
+    return await _issue(db, s, level, await _group(db, a, t), await _scores(a, t), actor_id, attempt_id=a.id)
+
+
+async def _issue(db: AsyncSession, s: Student, level: Level, g: Group | None, scores: dict, actor_id: int | None,
+                 attempt_id: int | None = None, old_score_id: int | None = None) -> Certificate | None:
+    """One certificate per student and level (the first stays). Owner 18.12.2026: every good final gets one, also when
+    the group of that day or its teacher is not known (that line is left empty on the certificate)."""
     if await db.scalar(select(Certificate.id).where(Certificate.student_id == s.id, Certificate.level_id == level.id,
                                                     Certificate.revoked_at.is_(None))):
-        return None  # one per level: the first stays
-    teacher = await db.get(User, g.teacher_id)
+        return None
+    teacher = await db.get(User, g.teacher_id) if g is not None and g.teacher_id else None
     nxt = await db.get(Level, level.next_level_id) if level.next_level_id else None
-    branch = await db.get(Branch, g.branch_id)
+    branch = await db.get(Branch, g.branch_id if g is not None else s.branch_id)
     data = {"student_name": await name_en(db, s), "level_name": level.name, "level_code": level.cert_code or "",
-            **(await _scores(a, t)), "next_level": nxt.name if nxt else None,
-            "teacher_name": await name_en(db, teacher), "issue_date": today().strftime("%d.%m.%Y"),
+            **scores, "next_level": nxt.name if nxt else None,
+            "teacher_name": await name_en(db, teacher) if teacher else "", "issue_date": today().strftime("%d.%m.%Y"),
             "branch_name": BRANCH_EN.get((branch.name if branch else "").strip().lower(), latin(branch.name) if branch else "")}
-    c = Certificate(student_id=s.id, level_id=level.id, attempt_id=a.id, group_id=g.id, branch_id=g.branch_id,
+    c = Certificate(student_id=s.id, level_id=level.id, attempt_id=attempt_id, old_score_id=old_score_id,
+                    group_id=g.id if g is not None else None, branch_id=branch.id if branch else None,
                     token=secrets.token_urlsafe(12), data=data, issued_at=now())
     db.add(c)
     await db.flush()
-    await write_audit(db, actor_id=actor_id, action="certificate.issue", entity="student", entity_id=s.id, branch_id=g.branch_id,
+    await write_audit(db, actor_id=actor_id, action="certificate.issue", entity="student", entity_id=s.id, branch_id=c.branch_id,
                       after={"certificate": c.id, "level": level.name, "score": data["score"]})
     return c
+
+
+async def on_old_final(db: AsyncSession, x: OldTestScore, actor_id: int | None = None) -> Certificate | None:
+    """A Final Test result typed in by hand («Добавить старый результат»): the same 60 % rule; removing it revokes."""
+    if x.kind != "final":
+        return None
+    mine = await db.scalar(select(Certificate).where(Certificate.old_score_id == x.id, Certificate.revoked_at.is_(None)))
+    good = x.archived_at is None and percent_ok(x.score, x.max_score)
+    if mine is not None:
+        if not good:
+            await revoke(db, mine, "Результат теста удалён", actor_id)
+        return mine
+    s = await db.get(Student, x.student_id)
+    level = await db.get(Level, x.level_id)
+    if not good or s is None or level is None:
+        return None
+    from app.modules.assessment.router import _group_on
+    g = await _group_on(db, s.id, level.id, x.taken_on)
+    scores = {"auto_score": 0, "manual_score": int(x.score), "score": int(x.score), "max_score": int(x.max_score),
+              "pass_mark": round(PASS_PERCENT * int(x.max_score) / 100), "test_date": x.taken_on.strftime("%d.%m.%Y")}
+    return await _issue(db, s, level, g, scores, actor_id, old_score_id=x.id)
 
 
 async def revoke(db: AsyncSession, c: Certificate, reason: str, actor_id: int | None) -> None:
@@ -132,8 +164,11 @@ def file_name(c: Certificate) -> str:
 
 
 async def backfill(db: AsyncSession, commit: bool) -> None:
-    """Job certificates-preview|fix: the Final Tests passed before certificates existed (once, at launch)."""
-    made, had = [], set(await db.scalars(select(Certificate.attempt_id)))
+    """Job certificates-preview|fix: every good Final Test without a certificate yet, online attempts and the results
+    typed in by hand (owner 18.12.2026: each student who passed well has his own certificate)."""
+    made = []
+    had = set(await db.scalars(select(Certificate.attempt_id).where(Certificate.attempt_id.is_not(None))))
+    had_old = set(await db.scalars(select(Certificate.old_score_id).where(Certificate.old_score_id.is_not(None))))
     for a, t in (await db.execute(select(Attempt, Test).join(Test, Test.id == Attempt.test_id)
                                   .where(Test.kind == "final", Attempt.status == "done", Attempt.student_id.is_not(None),
                                          Attempt.voided_at.is_(None)).order_by(Attempt.finished_at))).all():
@@ -142,7 +177,16 @@ async def backfill(db: AsyncSession, commit: bool) -> None:
         c = await on_final_done(db, a, t)
         if c is not None and c.attempt_id == a.id:
             made.append(c)
+    for x in await db.scalars(select(OldTestScore).where(OldTestScore.kind == "final", OldTestScore.archived_at.is_(None))
+                              .order_by(OldTestScore.taken_on, OldTestScore.id)):
+        if x.id in had_old:
+            continue
+        c = await on_old_final(db, x)
+        if c is not None and c.old_score_id == x.id:
+            made.append(c)
     for c in made:
-        print(f"{c.data['test_date']}  {c.data['student_name']}  {c.data['level_name']}  {c.data['score']}/{c.data['max_score']}  {c.data['teacher_name']}")
+        src = "online" if c.attempt_id else "typed"
+        print(f"{c.data['test_date']}  {c.data['student_name']}  {c.data['level_name']}  {c.data['score']}/{c.data['max_score']}  "
+              f"{c.data['teacher_name'] or '-'}  {src}")
     print(f"{len(made)} certificates", "SAVED" if commit else "(preview, nothing saved)")
     await (db.commit() if commit else db.rollback())

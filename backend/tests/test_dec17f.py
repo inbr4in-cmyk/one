@@ -70,7 +70,7 @@ async def test_contract_card_pdf_and_scan(db, client, owner_h):
     assert r.status_code == 200, r.text
     c = r.json()["contract"]
     keys = {m["key"] for m in c["missing"]}
-    assert c["status"] == "waiting" and {"customer_iin", "template", "payment"} <= keys
+    assert c["status"] == "waiting" and {"template", "payment"} <= keys and "customer_iin" not in keys
     assert c["customer"]["relation"] == "Мать" and c["customer"]["name"] == "Сауле Нурланова"
     # the PDF needs the owner's template first
     assert (await client.get(f"/api/contracts/{c['id']}/pdf", headers=owner_h)).status_code == 400
@@ -83,7 +83,7 @@ async def test_contract_card_pdf_and_scan(db, client, owner_h):
                          json={"iin": "900101300017", "document": "Уд. 012345678", "address": "г. Шымкент", "book_kind": "free", "photo_ok": False})
     assert r.status_code == 200, r.text
     c = r.json()["contract"]
-    assert c["customer"]["iin_tail"].endswith("0017") and "customer_iin" not in {m["key"] for m in c["missing"]}
+    assert c["customer"]["iin_tail"].endswith("0017")
     row = await db.get(Contract, c["id"])
     await db.refresh(row)
     assert "900101300017" not in str(row.customer)  # stored encrypted
@@ -101,3 +101,20 @@ async def test_contract_card_pdf_and_scan(db, client, owner_h):
     assert (await client.put(f"/api/students/{st['id']}/contract", headers=owner_h, json={"address": "другой"})).status_code == 409
     j = (await client.get("/api/contracts?status=signed", headers=owner_h)).json()
     assert any(x["id"] == c["id"] for x in j["items"]) and j["counts"].get("signed", 0) >= 1
+
+
+async def test_contract_customer_by_age(db, client, owner_h):
+    from datetime import date
+    from app.models import Student
+    bid = await branch_id(db, "Янги шахар")
+    st = await _student(db, client, owner_h, bid, "Взрослый Ученик", "+77051110021")
+    row = await db.get(Student, st["id"])
+    row.birth_date = date(1995, 3, 1)
+    await db.commit()
+    c = (await client.get(f"/api/students/{st['id']}/contract", headers=owner_h)).json()["contract"]
+    assert c["customer"]["by_age"] is True and c["customer"]["self"] and c["customer"]["name"] == "Взрослый Ученик"
+    row = await db.get(Student, st["id"])
+    row.birth_date = date(2015, 3, 1)
+    await db.commit()
+    c = (await client.get(f"/api/students/{st['id']}/contract", headers=owner_h)).json()["contract"]
+    assert c["customer"]["by_age"] is True and not c["customer"]["self"] and c["customer"]["name"] == "Сауле Нурланова"

@@ -228,7 +228,13 @@ async def _customer(db: AsyncSession, s: Student, c: Contract) -> dict:
     g = (await db.execute(select(User.full_name, User.phone, StudentGuardian.relation, StudentGuardian.whatsapp)
                           .join(StudentGuardian, StudentGuardian.user_id == User.id)
                           .where(StudentGuardian.student_id == s.id).order_by(StudentGuardian.id).limit(1))).first()
-    if own.get("self") or (adult and not own.get("name")) or (g is None and not own.get("name") and adult):
+    known = s.birth_date is not None and s.birth_date <= today()
+    if known:
+        # Owner 18.12.2026: by the age, not by hand: 18 and older is the customer himself, younger is the parent
+        own = {k: v for k, v in own.items() if k in ("phone", "relation", "name")} if not adult else {}
+        if not adult and own.get("name") == s.full_name:
+            own = {}
+    if (adult and known) or (not known and own.get("self")) or (adult and not own.get("name")):
         base = {"name": s.full_name, "phone": s.phone, "relation": "сам Ученик", "self": True}
     elif g is not None:
         base = {"name": g[0], "phone": g[1] or g[3], "relation": RELATIONS.get((g[2] or "").strip().lower(), (g[2] or "").strip() or None)}
@@ -240,7 +246,7 @@ async def _customer(db: AsyncSession, s: Student, c: Contract) -> dict:
     return {"name": name, "phone": (own.get("phone") or base["phone"] or "").strip(),
             "relation": (own.get("relation") or base["relation"] or "").strip(), "self": bool(base.get("self") or own.get("self")),
             "iin": unseal(own.get("iin")) or "", "document": (own.get("document") or "").strip(),
-            "address": (own.get("address") or "").strip()}
+            "address": (own.get("address") or "").strip(), "by_age": known}
 
 
 async def _course(db: AsyncSession, s: Student) -> tuple[Payment | None, SubscriptionPackage | None, Payment | None]:
@@ -265,12 +271,11 @@ async def values(db: AsyncSession, c: Contract, s: Student) -> tuple[dict[str, s
     if not s.birth_date or s.birth_date > today():
         missing.append("student_birth_date")
         v["student_birth_date"] = ""
+    # owner 18.12.2026: no ИИН, document or address in the contract any more; they stay blank lines if the template has them
     for k in ("name", "phone", "relation", "iin", "document", "address"):
         v[f"customer_{k}"] = cust[k]
-        if not cust[k]:
+        if not cust[k] and k in ("name", "phone", "relation"):
             missing.append(f"customer_{k}")
-    if cust["iin"] and not iin_ok(cust["iin"]):
-        missing.append("customer_iin")
     v["consent_on_behalf"] = "от своего имени," if cust["self"] else f"как законный представитель Ученика: {s.full_name},"
     br = await db.get(Branch, s.branch_id)
     if br is None:

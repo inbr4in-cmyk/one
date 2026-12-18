@@ -18,7 +18,8 @@ class Certificate(IdMixin, TimestampMixin, Base):
 
     student_id: Mapped[int] = fk("students.id")
     level_id: Mapped[int] = fk("levels.id")
-    attempt_id: Mapped[int] = fk("attempts.id")
+    attempt_id: Mapped[int | None] = fk("attempts.id", nullable=True)
+    old_score_id: Mapped[int | None] = fk("old_test_scores.id", nullable=True)  # a Final Test typed in by hand (owner, 18.12.2026)
     group_id: Mapped[int | None] = fk("groups.id", nullable=True)
     branch_id: Mapped[int | None] = fk("branches.id", nullable=True)
     # the QR on the certificate opens /cert/<token>: is it real (name, level, dates; no scores)

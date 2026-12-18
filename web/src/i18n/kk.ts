@@ -55,7 +55,7 @@ const kk: Messages = {
     tooMany: 'Әрекет тым көп, {n} сек күтіңіз',
   },
   nav: {
-    sec: { student: 'Студент', money: 'Қаржы' },
+    sec: { student: 'Студент', money: 'Қаржы', marketing: 'Маркетинг' },
     plan: 'Жоспар',
     content: 'Контент-жоспар',
     methodist: 'Әдіскер',

@@ -1,19 +1,29 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiIcon } from '@/components/ui'
-import type { LearningMapData } from '@/api/school'
+import { UiButton, UiIcon } from '@/components/ui'
+import type { LearningMapData, MapCert } from '@/api/school'
+import { download } from '@/api/http'
 import { dayLabel } from '@/utils/dates'
 import type { Locale } from '@/i18n'
 
 /** The student's way through the courses as a road: passed stops, the one he is at now with how far he is, the stops
  *  ahead with the dates he is expected to reach them (owner, 04.12.2026). */
-const props = defineProps<{ data: LearningMapData }>()
+const props = defineProps<{ data: LearningMapData; portal?: boolean }>()
 const { t, locale } = useI18n()
 const loc = computed(() => locale.value as Locale)
 const when = (d: string | null) => (d ? dayLabel(`${d}T12:00:00`, loc.value, { month: 'long', year: 'numeric' }) : '')
 const current = computed(() => props.data.levels.find((x) => x.state === 'current') ?? null)
 const pct = (done: number, all: number) => (all ? Math.min(100, Math.round((done / all) * 100)) : 0)
+const busy = ref(0)
+async function pdf(c: MapCert) {
+  busy.value = c.id
+  try {
+    await download(props.portal ? `/portal/certificates/${c.id}/pdf` : `/certificates/${c.id}/pdf`, `Certificate_${c.id}.pdf`)
+  } finally {
+    busy.value = 0
+  }
+}
 const stage = computed(() => (current.value ? props.data.levels.indexOf(current.value) + 1 : 0))
 </script>
 
@@ -42,6 +52,14 @@ const stage = computed(() => (current.value ? props.data.levels.indexOf(current.
             <span v-if="x.finish_on" class="lm-sub">{{ t('nv.sch.map.finish', { d: when(x.finish_on) }) }}</span>
           </template>
           <span v-else-if="x.state === 'next'" class="lm-sub">{{ t('nv.sch.map.lessonsAll', { n: x.lessons }) }}<template v-if="x.finish_on"> · {{ t('nv.sch.map.until', { d: when(x.finish_on) }) }}</template></span>
+          <div v-if="x.certificate" class="lm-cert" data-testid="map-cert">
+            <a :href="x.certificate.verify_url" target="_blank" rel="noopener" class="lm-qr" :aria-label="t('nv.sch.map.check')"><img :src="x.certificate.qr" alt="QR" width="76" height="76" /></a>
+            <div class="lm-cert-b">
+              <b><UiIcon name="certificate" :size="16" />{{ x.certificate.issue_date ? t('nv.sch.map.certFrom', { d: x.certificate.issue_date }) : t('nv.sch.map.cert') }}<template v-if="x.certificate.level_code"> · {{ x.certificate.level_code }}</template></b>
+              <span v-if="x.certificate.test_date" class="lm-sub">{{ t('nv.sch.map.certTest', { d: x.certificate.test_date, s: x.certificate.score ?? '—', m: x.certificate.max_score ?? '—' }) }}</span>
+              <div><UiButton size="sm" icon="dl" :loading="busy === x.certificate.id" @click="pdf(x.certificate)">{{ t('nv.sch.map.pdf') }}</UiButton></div>
+            </div>
+          </div>
         </div>
       </li>
       <li class="lm-end" :class="{ next: true }">
@@ -81,6 +99,11 @@ const stage = computed(() => (current.value ? props.data.levels.indexOf(current.
 .lm-tag.ok { background: var(--ok-bg); color: var(--ok) }
 .lm-tag.now { background: var(--red-100); color: var(--red-ink) }
 .lm-sub { font-size: 12.5px; color: var(--muted) }
+.lm-cert { display: flex; gap: 12px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); margin-top: 4px }
+.lm-qr { flex: none; display: block; line-height: 0; background: #fff; border-radius: 8px; padding: 2px }
+.lm-qr img { width: 76px; height: 76px }
+.lm-cert-b { display: grid; gap: 4px; min-width: 0 }
+.lm-cert-b b { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ok) }
 .lm-bar { height: 8px; border-radius: 999px; background: var(--navy-100); overflow: hidden }
 .lm-bar i { display: block; height: 100%; border-radius: 999px; background: var(--c, var(--navy-600)) }
 </style>

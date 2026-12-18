@@ -7,7 +7,7 @@ export interface Contract {
   date_source: string | null; status: ContractStatus; missing: { key: string; text: string }[]
   book_kind: 'paid' | 'free' | 'none' | null; photo_ok: boolean | null; has_scan: boolean; signed_at: string | null
   terminated_on: string | null; terminate_reason: string | null
-  customer: { name: string | null; phone: string | null; relation: string | null; document: string | null; address: string | null; self: boolean; iin_tail: string | null; has_iin: boolean } | null
+  customer: { name: string | null; phone: string | null; relation: string | null; document: string | null; address: string | null; self: boolean; by_age?: boolean; iin_tail: string | null; has_iin: boolean } | null
 }
 export interface ContractCard {
   contract: Contract | null; reason?: string; can_edit?: boolean; can_manage?: boolean

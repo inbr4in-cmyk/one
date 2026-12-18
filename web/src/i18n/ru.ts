@@ -54,7 +54,7 @@ const ru = {
     tooMany: 'Слишком много попыток, подождите {n} сек',
   },
   nav: {
-    sec: { student: 'Студент', money: 'Финансы' },
+    sec: { student: 'Студент', money: 'Финансы', marketing: 'Маркетинг' },
     plan: 'План',
     content: 'Контент-план',
     methodist: 'Методист',

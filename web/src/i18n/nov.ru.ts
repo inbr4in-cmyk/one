@@ -435,7 +435,7 @@ export default {
       map: {
         title: 'Моя карта', tab: 'Карта обучения', empty: 'Курс ещё не выбран', stage: 'Этап {n} из {all}', whole: 'Весь путь пройден на {p}%',
         finishAll: 'Финиш всего пути: {d}', done: 'Пройден', now: 'Сейчас здесь', lessons: 'Уроков: {done} из {all}', lessonsAll: 'Уроков: {n}',
-        finish: 'Закончит курс: {d}', until: 'до: {d}', goal: 'Финиш',
+        finish: 'Закончит курс: {d}', until: 'до: {d}', goal: 'Финиш', cert: 'Сертификат', certFrom: 'Сертификат от {d}', certTest: 'Финал-тест {d}: {s} из {m}', pdf: 'Скачать PDF', check: 'Проверить',
       },
     },
     face: {

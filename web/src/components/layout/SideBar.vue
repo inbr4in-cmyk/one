@@ -9,7 +9,7 @@ import UiIcon from '@/components/ui/UiIcon.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useCountersStore } from '@/stores/counters'
 import { useUiStore } from '@/stores/ui'
-import { NAV, SECTIONS, visibleNav, type NavItem } from '@/router/nav'
+import { NAV, SECTIONS, visibleNav, type NavItem, type Section } from '@/router/nav'
 
 const auth = useAuthStore()
 const counters = useCountersStore()
@@ -18,7 +18,7 @@ const route = useRoute()
 const { t } = useI18n()
 
 const items = computed(() => visibleNav(auth.can, auth.user?.roles ?? []))
-type Entry = { item: NavItem } | { section: 'student' | 'money'; items: NavItem[] }
+type Entry = { item: NavItem } | { section: Section; items: NavItem[] }
 /** The menu from top to bottom: single items, and headings that fold their items («Студент», «Финансы»). */
 const main = computed(() => {
   const out: Entry[] = []

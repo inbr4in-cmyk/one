@@ -638,6 +638,8 @@ async def add_old_score(student_id: int, body: OldScoreIn, db: DB, actor: Curren
     await db.flush()
     await write_audit(db, actor_id=actor.id, action="student.old_test", entity="student", entity_id=s.id, branch_id=s.branch_id,
                       ip=actor.ip, after={"test": f"{level.name} · {x.title}", "score": x.score, "max": x.max_score, "on": day.isoformat()})
+    from app.services.certificates import on_old_final
+    await on_old_final(db, x, actor.id)  # owner 18.12.2026: a good final typed in by hand gets its certificate too
     await db.commit()
     return {"id": x.id}
 
@@ -656,6 +658,8 @@ async def remove_old_score(student_id: int, score_id: int, db: DB, actor: Curren
     x.archived_at = now()
     await write_audit(db, actor_id=actor.id, action="student.old_test_remove", entity="student", entity_id=s.id,
                       branch_id=s.branch_id, ip=actor.ip, before={"test": x.title, "score": x.score})
+    from app.services.certificates import on_old_final
+    await on_old_final(db, x, actor.id)  # its certificate is revoked
     await db.commit()
 
 

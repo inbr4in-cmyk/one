@@ -26,6 +26,6 @@ watch(() => portal.child?.id, async (id) => {
   <UiCard>
     <UiSkeleton v-if="!loaded" :lines="6" />
     <UiEmptyState v-else-if="!data || !data.levels.length" icon="trend" :title="t('nv.sch.map.empty')" />
-    <LearningMap v-else :data="data" />
+    <LearningMap v-else :data="data" portal />
   </UiCard>
 </template>

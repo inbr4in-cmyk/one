@@ -434,7 +434,7 @@ export default {
       map: {
         title: 'Менің картам', tab: 'Оқу картасы', empty: 'Курс әлі таңдалмаған', stage: '{all} кезеңнің {n}-і', whole: 'Жолдың {p}% өтілді',
         finishAll: 'Бүкіл жолдың мәресі: {d}', done: 'Өтілді', now: 'Қазір осында', lessons: 'Сабақ: {all}-ден {done}', lessonsAll: 'Сабақ: {n}',
-        finish: 'Курсты аяқтайды: {d}', until: '{d} дейін', goal: 'Мәре',
+        finish: 'Курсты аяқтайды: {d}', until: '{d} дейін', goal: 'Мәре', cert: 'Сертификат', certFrom: '{d} сертификаты', certTest: 'Финал-тест {d}: {m}-ден {s}', pdf: 'PDF жүктеу', check: 'Тексеру',
       },
     },
     face: {

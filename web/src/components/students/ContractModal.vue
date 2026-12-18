@@ -53,7 +53,7 @@ async function save() {
   try {
     fill(await contractsApi.save(props.studentId, {
       self_customer: f.self_customer, name: f.name.trim() || null, phone: f.phone.trim() || null, relation: f.relation.trim() || null,
-      ...(f.iin.trim() ? { iin: f.iin.trim() } : {}), document: f.document.trim() || null, address: f.address.trim() || null,
+      ...(f.iin.trim() ? { iin: f.iin.trim() } : {}),
       book_kind: f.book_kind, photo_ok: f.photo === 'yes' ? true : f.photo === 'no' ? false : null,
       ...(f.contract_date && f.contract_date !== c.value?.contract_date ? { contract_date: f.contract_date } : {}),
     }))
@@ -102,14 +102,11 @@ async function upload(e: Event) {
       </dl>
       <form v-if="card?.can_edit" class="stack" @submit.prevent="save">
         <b>{{ t('nv.ct.customer') }}</b>
-        <UiCheck v-model="f.self_customer" :label="t('nv.ct.self')" />
+        <UiCheck v-if="!c.customer?.by_age" v-model="f.self_customer" :label="t('nv.ct.self')" />
         <div class="form-2">
-          <UiInput v-model="f.name" :label="t('nv.ct.name')" :maxlength="200" :error="need.has('customer_name') ? t('nv.ct.req') : undefined" />
-          <UiInput v-model="f.phone" :label="t('nv.ct.phone')" :maxlength="32" :error="need.has('customer_phone') ? t('nv.ct.req') : undefined" />
-          <UiInput v-model="f.relation" :label="t('nv.ct.relation')" :maxlength="60" :error="need.has('customer_relation') ? t('nv.ct.req') : undefined" placeholder="Мать, Отец, Опекун" />
-          <UiInput v-model="f.iin" :label="c.customer?.has_iin ? t('nv.ct.iinSaved', { t: c.customer?.iin_tail }) : t('nv.ct.iin')" :maxlength="12" inputmode="numeric" autocomplete="off" :error="need.has('customer_iin') ? t('nv.ct.req') : undefined" />
-          <UiInput v-model="f.document" :label="t('nv.ct.document')" :maxlength="255" :error="need.has('customer_document') ? t('nv.ct.req') : undefined" />
-          <UiInput v-model="f.address" :label="t('nv.ct.address')" :maxlength="255" :error="need.has('customer_address') ? t('nv.ct.req') : undefined" />
+          <UiInput v-model="f.name" :disabled="!!(c.customer?.by_age && c.customer?.self)" :label="t('nv.ct.name')" :maxlength="200" :error="need.has('customer_name') ? t('nv.ct.req') : undefined" />
+          <UiInput v-model="f.phone" :disabled="!!(c.customer?.by_age && c.customer?.self)" :label="t('nv.ct.phone')" :maxlength="32" :error="need.has('customer_phone') ? t('nv.ct.req') : undefined" />
+          <UiInput v-model="f.relation" :disabled="!!(c.customer?.by_age && c.customer?.self)" :label="t('nv.ct.relation')" :maxlength="60" :error="need.has('customer_relation') ? t('nv.ct.req') : undefined" placeholder="Мать, Отец, Опекун" />
           <UiField :label="t('nv.ct.bookKind')"><UiSelect v-model="f.book_kind" :options="bookOptions" :label="t('nv.ct.bookKind')" block /></UiField>
           <UiField :label="t('nv.ct.photo')"><UiSelect v-model="f.photo" :options="photoOptions" :label="t('nv.ct.photo')" block /></UiField>
           <UiInput v-model="f.contract_date" type="date" :label="t('nv.ct.date')" :max="todayIso()" />
