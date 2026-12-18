@@ -75,6 +75,7 @@ async def test_edit_and_remove_guardian(db, client, owner_h):
     other = await _student(db, client, owner_h, bid, "Другой Ученик", "+77051112280")
     taken = other["guardians"][0]["phone"]
     r = await client.patch(f"/api/students/{s['id']}/guardians/{g['id']}", headers=owner_h, json={"phone": taken})
-    assert r.status_code == 409
+    # owner 18.12.2026: the same parent for brothers and sisters, linked instead of an error
+    assert r.status_code == 200 and r.json()["guardians"][0]["phone"] == taken
     r = await client.delete(f"/api/students/{s['id']}/guardians/{g['id']}", headers=owner_h)
     assert r.status_code == 200 and r.json()["guardians"] == []
