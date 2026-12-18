@@ -41,6 +41,7 @@ DEFAULT = {
     "faq": [],  # [{"keys": "цена, баға, қанша", "ru": "…", "kk": "…"}]
     "greet_ru": "", "greet_kk": "",
     "fallback_ru": "", "fallback_kk": "",
+    "only": "",  # test: answer only these numbers / Instagram names, at any time (owner 18.12.2026)
     "flow": True,  # ask for whom, name, age, branch, time, phone one by one
     "age_kids_ru": "", "age_kids_kk": "", "age_adult_ru": "", "age_adult_kk": "",  # the schedule shown after the age
 }
@@ -465,8 +466,36 @@ async def _due(db: AsyncSession, cfg: dict, t: datetime) -> list[tuple[Conversat
     return out
 
 
+def _only(cfg: dict) -> tuple[set[str], set[str]]:
+    phones, names = set(), set()
+    for x in re.split(r"[,;\n]", cfg.get("only") or ""):
+        x = x.strip()
+        d = re.sub(r"\D", "", x)
+        if len(d) >= 10 and not re.search(r"[a-zA-Z_]", x):
+            phones.add(d[-10:])
+        elif x:
+            names.add(x.lstrip("@").lower())
+    return phones, names
+
+
+def _allowed(contact: ExternalContact | None, only: tuple[set[str], set[str]]) -> bool:
+    if contact is None:
+        return False
+    phones, names = only
+    for v in (contact.phone, contact.external_id if contact.channel == "whatsapp" else None):
+        d = re.sub(r"\D", "", v or "")
+        if len(d) >= 10 and d[-10:] in phones:
+            return True
+    return bool(contact.username) and contact.username.lstrip("@").lower() in names
+
+
 async def _skip(db: AsyncSession, cfg: dict, conv: Conversation) -> str | None:
     contact = await db.get(ExternalContact, conv.contact_id)
+    only = _only(cfg)
+    if only[0] or only[1]:
+        if not _allowed(contact, only):
+            return "not_test"  # test mode: other clients are left to the managers
+        return None  # the owner's own test number may be staff or a student: answer anyway
     if contact is None or contact.student_id:
         return "student"  # students and parents are answered by the administrator
     if not contact.lead_id:
@@ -565,7 +594,12 @@ async def _assignees(db: AsyncSession, lead: Lead | None, conv: Conversation) ->
     return (await crm_people(db, lead.branch_id if lead else conv.branch_id, "crm", "edit"))[:5]
 
 
-async def morning(db: AsyncSession, t: datetime) -> int:
+def _window_start(cfg: dict, t: datetime) -> datetime:
+    lt = local(t)
+    return datetime.combine(lt.date(), _hm(cfg["start"]), tzinfo=SCHOOL_TZ)
+
+
+async def morning(db: AsyncSession, t: datetime, before: datetime | None = None) -> int:
     """The working day began: every night chat becomes a note in the lead and a task for its manager."""
     from app.models import Task, TaskAssignee
     from app.models.work import TaskStatus
@@ -574,8 +608,9 @@ async def morning(db: AsyncSession, t: datetime) -> int:
 
     done = 0
     owners = sorted(await owner_ids(db))
+    old = BotSession.started_at < (before or t)  # a chat of today's working hours (test) waits for the next morning
     for s in list(await db.scalars(select(BotSession).where(BotSession.status.in_(("open", "stopped")), BotSession.task_id.is_(None),
-                                                             BotSession.replies > 0).limit(100))):
+                                                             BotSession.replies > 0, old).limit(100))):
         conv = await db.get(Conversation, s.conversation_id)
         lead = await db.get(Lead, s.lead_id) if s.lead_id else None
         lines = [f"{LABELS[k]}: {v}" for k, v in (s.data or {}).items() if k in LABELS and v]
@@ -598,7 +633,7 @@ async def morning(db: AsyncSession, t: datetime) -> int:
         s.status = "done"
         done += 1
     # nights without a single answer are simply closed
-    for s in await db.scalars(select(BotSession).where(BotSession.status.in_(("open", "stopped")), BotSession.replies == 0)):
+    for s in await db.scalars(select(BotSession).where(BotSession.status.in_(("open", "stopped")), BotSession.replies == 0, old)):
         s.status = "done"
     await db.commit()
     return done
@@ -608,14 +643,21 @@ async def tick(db: AsyncSession, limit: int = 3) -> dict:
     """Called every few seconds by the jobs loop."""
     cfg = await config(db)
     t = now()
-    if working(cfg, t):
-        if await db.scalar(select(BotSession.id).where(BotSession.status.in_(("open", "stopped"))).limit(1)):
-            return {"morning": await morning(db, t)}
-        return {}
-    if cfg["mode"] != "on" or not ready(cfg):
-        return {}
+    only = _only(cfg)
+    testing = bool(only[0] or only[1])
     out: dict[str, int] = {}
-    for conv, last_id in (await _due(db, cfg, t))[:limit]:
+    if working(cfg, t):
+        start = _window_start(cfg, t)
+        if await db.scalar(select(BotSession.id).where(BotSession.status.in_(("open", "stopped")), BotSession.started_at < start).limit(1)):
+            out["morning"] = await morning(db, t, start)
+        if not testing:
+            return out  # working hours: the managers answer
+    if cfg["mode"] != "on" or not ready(cfg):
+        return out
+    due = await _due(db, cfg, t)
+    if testing:  # test mode: only the owner's test contacts, other chats are not even looked at
+        due = [(c, i) for c, i in due if _allowed(await db.get(ExternalContact, c.contact_id), only)]
+    for conv, last_id in due[:limit]:
         r = await reply_one(db, cfg, conv, last_id, t)
         out[r] = out.get(r, 0) + 1
     await db.commit()

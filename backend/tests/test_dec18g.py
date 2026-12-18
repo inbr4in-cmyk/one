@@ -175,3 +175,30 @@ def test_questionnaire_remembers_and_follows():
     r = bot.faq_answer(cfg, [("in", "Хочу записать дочку 8 лет в Янги шахар")], {}, 0)
     assert r["data"]["for_whom"] == "ребёнку" and r["data"]["age"] == "8" and r["data"]["branch"] == "Янги шахар"
     assert "Дети 7–12 лет" in r["text"] and r["text"].endswith("Как зовут ребёнка?")
+
+
+async def test_test_contacts_only(db, client, owner_h, monkeypatch):
+    """Owner 18.12 20:56: while testing, the bot answers only the test contacts, at any time."""
+    assert bot._only({"only": "8 708 000 11 22, @Test.User; +7 701 999 00 12"}) == ({"7080001122", "7019990012"}, {"test.user"})
+    await client.put("/api/bot", headers=owner_h, json={**FAQ, "flow": False, "only": "87080001122, test.user"})
+    sent = []
+
+    async def fake_deliver(db_, conv, text):
+        sent.append(conv.id)
+        return meta.SendResult(True, f"bot-only-{len(sent)}")
+
+    monkeypatch.setattr(bot, "_deliver", fake_deliver)
+    day = datetime(2026, 12, 18, 6, 0, tzinfo=UTC)  # 11:00 Friday: working hours
+    monkeypatch.setattr(bot, "now", lambda: day)
+    mine = await receive(db, channel="whatsapp", external_id="77080001122", message_id="m-only-1", text="Цена?",
+                         phone="+77080001122", at=day - timedelta(seconds=60))
+    other = await receive(db, channel="whatsapp", external_id="77019990013", message_id="m-only-2", text="Цена?",
+                          phone="+77019990013", at=day - timedelta(seconds=60))
+    await db.commit()
+    r = await bot.tick(db)
+    assert r.get("sent") == 1 and sent == [mine.conversation_id]
+    assert other.conversation_id not in sent
+    assert await db.scalar(select(BotSession.id).where(BotSession.conversation_id == other.conversation_id)) is None
+    # empty list: back to normal, working hours belong to the managers
+    await client.put("/api/bot", headers=owner_h, json={**FAQ, "flow": False, "only": ""})
+    assert await bot.tick(db) == {}

@@ -141,6 +141,7 @@ const stTone = (s: string) => (s === 'done' ? 'ok' : s === 'open' ? 'warn' : und
       <UiCard v-if="tab === 'set'">
         <form class="bt-form" @submit.prevent="save">
           <UiField :label="t('nv.bot.mode')"><UiSegmented v-model="cfg.mode" :options="modes" :label="t('nv.bot.mode')" /></UiField>
+          <UiTextarea v-model="cfg.only" :label="t('nv.bot.only')" :placeholder="t('nv.bot.onlyPh')" :rows="2" :maxlength="1000" />
           <UiField :label="t('nv.bot.channels')">
             <div class="bt-row">
               <label class="bt-sw"><UiSwitch v-model="cfg.channels.instagram" label="Instagram" /> Instagram</label>

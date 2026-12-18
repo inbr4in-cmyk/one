@@ -49,6 +49,7 @@ class BotIn(In):
     fallback_ru: str = Field(default="", max_length=1000)
     fallback_kk: str = Field(default="", max_length=1000)
     flow: bool = True
+    only: str = Field(default="", max_length=1000)
     age_kids_ru: str = Field(default="", max_length=1500)
     age_kids_kk: str = Field(default="", max_length=1500)
     age_adult_ru: str = Field(default="", max_length=1500)

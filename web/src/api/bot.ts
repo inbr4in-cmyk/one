@@ -9,6 +9,7 @@ export interface BotConfig {
   max_replies: number; delay: number; effort: 'low' | 'medium' | 'high'; model: 'haiku' | 'opus'; prompt: string
   engine: 'faq' | 'ai'; faq: FaqItem[]; greet_ru: string; greet_kk: string; fallback_ru: string; fallback_kk: string
   flow: boolean; age_kids_ru: string; age_kids_kk: string; age_adult_ru: string; age_adult_kk: string
+  only: string
 }
 export interface BotState { config: BotConfig; key_ready: boolean; ready: boolean; working_now: boolean; next_open: string; model: string }
 export interface BotSessionRow {
