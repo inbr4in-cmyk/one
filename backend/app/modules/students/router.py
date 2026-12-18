@@ -147,8 +147,47 @@ async def upsert_portal_user(db: DB, phone: str, full_name: str, kind: str, loca
     return u
 
 
+async def family_account(db: DB, phone: str, full_name: str, locale: str = "ru") -> User:
+    """The parent's number (owner, 18.12.2026: brothers and sisters have one mother): one parent cabinet for every
+    child of the family. A number that is the sign-in of a student (a child's card made with the mother's phone)
+    becomes the family cabinet: that child is linked to it as well, and keeps the birth date / own password sign-in."""
+    phone = normalize_phone(phone)
+    u = await db.scalar(select(User).where(User.phone == phone))
+    if u is None or u.kind != UserKind.STUDENT:
+        return await upsert_portal_user(db, phone, full_name, UserKind.PARENT, locale)
+    from app.modules.auth.service import revoke_all
+
+    kids = list(await db.scalars(select(Student).where(Student.user_id == u.id)))
+    u.kind = UserKind.PARENT
+    u.full_name = full_name or u.full_name
+    for r in list(await db.scalars(select(UserRole).join(Role, Role.id == UserRole.role_id)
+                                   .where(UserRole.user_id == u.id, Role.code == UserKind.STUDENT))):
+        await db.delete(r)
+    await ensure_role(db, u, UserKind.PARENT)
+    for k in kids:
+        k.user_id = None
+        if not await db.scalar(select(StudentGuardian.id).where(StudentGuardian.student_id == k.id, StudentGuardian.user_id == u.id)):
+            db.add(StudentGuardian(student_id=k.id, user_id=u.id, relation=None, notify=True))
+    await revoke_all(db, u.id, "family_account")
+    await write_audit(db, actor_id=None, action="user.family_account", entity="user", entity_id=u.id,
+                      after={"students": [k.id for k in kids]})
+    await db.flush()
+    return u
+
+
+async def _to_family(db: DB, s: Student, phone: str) -> bool:
+    """The student's number is already a parent's cabinet (a brother's or sister's mother): the child is linked to it."""
+    u = await db.scalar(select(User).where(User.phone == normalize_phone(phone)))
+    if u is None or u.kind != UserKind.PARENT:
+        return False
+    if not await db.scalar(select(StudentGuardian.id).where(StudentGuardian.student_id == s.id, StudentGuardian.user_id == u.id)):
+        db.add(StudentGuardian(student_id=s.id, user_id=u.id, relation=None, notify=True))
+        await db.flush()
+    return True
+
+
 async def add_guardian(db: DB, student: Student, g: GuardianIn) -> StudentGuardian:
-    u = await upsert_portal_user(db, g.phone, g.full_name, UserKind.PARENT, g.locale)
+    u = await family_account(db, g.phone, g.full_name, g.locale)
     link = await db.scalar(select(StudentGuardian).where(StudentGuardian.student_id == student.id, StudentGuardian.user_id == u.id))
     if link is None:
         link = StudentGuardian(student_id=student.id, user_id=u.id, relation=g.relation,
@@ -352,9 +391,11 @@ async def create_student(body: StudentIn, db: DB, actor: Actor = require("studen
                 balance_lesson_price=level.lesson_price if level else 0)
     db.add(s)
     await db.flush()
-    if body.create_account and phone:
-        u = await upsert_portal_user(db, phone, body.full_name, UserKind.STUDENT)
-        s.user_id = u.id
+    # A child's card with the mother's number: the family cabinet of that number is the way in, no second account.
+    if body.create_account and phone and phone not in {normalize_phone(g.phone) for g in body.guardians}:
+        if not await _to_family(db, s, phone):
+            u = await upsert_portal_user(db, phone, body.full_name, UserKind.STUDENT)
+            s.user_id = u.id
     for g in body.guardians:
         await add_guardian(db, s, g)
     from app.services import contract as contract_svc
@@ -375,6 +416,11 @@ async def give_account(student_id: int, db: DB, actor: Actor = require("students
     if s.user_id is None:
         if not s.phone:
             raise bad_request("Сначала укажите телефон ученика")
+        if await _to_family(db, s, s.phone):
+            await write_audit(db, actor_id=actor.id, action="student.account", entity="student", entity_id=s.id,
+                              branch_id=s.branch_id, ip=actor.ip, note="family")
+            await db.commit()
+            return await card(db, s, actor)
         u = await upsert_portal_user(db, s.phone, s.full_name, UserKind.STUDENT)
         if await db.scalar(select(Student.id).where(Student.user_id == u.id, Student.id != s.id)):
             raise conflict("Этот телефон уже используется другим аккаунтом")
@@ -620,9 +666,23 @@ async def edit_guardian(student_id: int, guardian_id: int, body: GuardianPatch, 
         if len(phone) != 12 or not phone.startswith("+7"):
             raise bad_request("Неверный телефон")
         if phone != u.phone:
-            if await db.scalar(select(User.id).where(User.phone == phone, User.id != u.id)):
-                raise conflict("Этот телефон уже используется другим аккаунтом")
-            u.phone = phone
+            other = await db.scalar(select(User).where(User.phone == phone, User.id != u.id))
+            if other is not None and other.kind == UserKind.STAFF:
+                raise conflict("Этот телефон принадлежит сотруднику")
+            if other is not None:
+                # the same parent as a brother's or sister's (owner, 18.12.2026): link this child to that cabinet
+                other = await family_account(db, phone, data.get("full_name") or u.full_name)
+                if await db.scalar(select(StudentGuardian.id).where(StudentGuardian.student_id == s.id,
+                                                                    StudentGuardian.user_id == other.id)):
+                    await db.delete(link)
+                    await db.flush()
+                    link = await db.scalar(select(StudentGuardian).where(StudentGuardian.student_id == s.id,
+                                                                         StudentGuardian.user_id == other.id))
+                else:
+                    link.user_id = other.id
+                u = other
+            else:
+                u.phone = phone
             if link.whatsapp:
                 link.whatsapp = phone
     if data.get("full_name"):
