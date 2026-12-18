@@ -45,7 +45,7 @@ const view = computed(() => {
   if (missing.value) return 'missing'
   if (!st.value && !props.outline) return 'loading'
   if (a.value?.status === 'void') return 'void'
-  if (a.value && (a.value.status === 'done' || a.value.status === 'needs_review')) return 'done'
+  if (a.value && (a.value.status === 'done' || a.value.status === 'needs_review' || a.value.status === 'partial')) return 'done'
   if (st.value?.status === 'finished') return 'over'
   if (taking.value) return stage.value ? 'stage' : 'test'
   return 'intro'
@@ -132,7 +132,7 @@ const payload = (): StageAnswers => Object.fromEntries((stage.value?.questions ?
 /** quiet saving while the person works */
 function saveStage() {
   const sg = stage.value
-  if (!sg || busy.value || !dirty) return
+  if (!sg || busy.value || !dirty || away) return
   dirty = false
   props.api.save(sg.id, payload(), {}).catch(() => (dirty = true))
 }
@@ -250,9 +250,11 @@ watch(leftS, (v) => {
   } else if (!uploading.value) finish().then(load)
 })
 
-/* ---------- leaving the page annuls the attempt ---------- */
+/* ---------- leaving the page (owner 18.12.2026): back within a minute the test goes on; longer, it is annulled ---------- */
+let away = false
 function left() {
-  if (!taking.value || asking) return
+  if (!taking.value || asking || away) return
+  away = true
   if (recording.value) {
     rec!.onstop = null
     stopRec()
@@ -260,19 +262,24 @@ function left() {
   }
   const sg = stage.value
   const typed = sg && dirty ? props.api.save(sg.id, payload(), {}).catch(() => undefined) : Promise.resolve(undefined)
-  if (st.value?.attempt) st.value = { ...st.value, attempt: { ...st.value.attempt, status: 'void' }, question: null, stage: null }
   stageId = ''
-  typed.then(() => props.api.leave()).then(take).catch(() => undefined)
+  typed.then(() => props.api.leave()).catch(() => undefined)
 }
-const onHide = () => document.visibilityState === 'hidden' && left()
+/** back on the page: the server says whether the test goes on */
+function cameBack() {
+  if (!away) return
+  away = false
+  void load()
+}
+const onHide = () => (document.visibilityState === 'hidden' ? left() : cameBack())
 const restore = () => run(async () => take(await props.api.restore!()))
 const block = (e: Event) => e.preventDefault()
 
 onMounted(async () => {
   await load()
   document.addEventListener('visibilitychange', onHide)
-  window.addEventListener('blur', left)
   window.addEventListener('pagehide', left)
+  window.addEventListener('focus', cameBack)
   clock = setInterval(() => {
     tick.value = nowMs()
     if (recording.value && --recLeft.value <= 0) stopRec()
@@ -284,8 +291,8 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   left()
   document.removeEventListener('visibilitychange', onHide)
-  window.removeEventListener('blur', left)
   window.removeEventListener('pagehide', left)
+  window.removeEventListener('focus', cameBack)
   for (const x of [clock, poll, autosave]) if (x) clearInterval(x)
   stream.value?.getTracks().forEach((x) => x.stop())
 })
@@ -337,6 +344,7 @@ onBeforeUnmount(() => {
             <b class="num">{{ n.index + 1 }}</b><span>{{ n.section ?? n.title }}</span><small class="num">{{ n.done }}/{{ n.count }}</small>
           </button>
         </nav>
+        <p v-if="a?.leaves && !api.restore" class="tr-left" role="alert">{{ t('nv.gt.leftWarn', { n: a.leaves, max: a.free_leaves ?? 5 }) }}</p>
         <h1 v-if="stage.title" class="tx-stitle">{{ stage.title }}</h1>
         <p v-if="stage.hint" class="muted pt-intro">{{ stage.hint }}</p>
         <div v-if="stage.words" class="tr-words"><span v-for="w in stage.words" :key="w">{{ w }}</span></div>
@@ -344,6 +352,7 @@ onBeforeUnmount(() => {
         <OnceAudio v-if="stage.audio && a" :key="stage.id" :src="stage.audio" :memo="`${a.id}:${stage.id}`" />
 
         <template v-if="isSpeaking">
+          <p class="tr-more" data-testid="speak-more"><UiIcon name="mic" :size="18" />{{ t('nv.gt.speakMore') }}</p>
           <div v-if="vq" class="tr-speak">
             <p class="tr-vno">{{ t('nv.gt.qOf', { n: vNo, total: videoQs.length }) }}</p>
             <h2 class="tr-vq">{{ vq.text }}</h2>
@@ -409,6 +418,7 @@ onBeforeUnmount(() => {
           <div><small>{{ t('nv.gt.yourScore') }}</small><b class="num">{{ a.score }} / {{ a.max_score }}</b></div>
           <div><small>{{ t('nv.gt.yourTime') }}</small><b class="num">{{ dur }}</b></div>
         </div>
+        <p v-else-if="a && a.status === 'partial'" class="muted" data-testid="test-partial">{{ t('nv.gt.partialText') }}</p>
         <p v-else-if="a" class="muted">{{ t('nv.gt.reviewText') }}</p>
         <UiButton v-if="a && resultTo" variant="primary" :to="resultTo(a.id)">{{ t('nv.gt.seeAnswers') }}</UiButton>
         <UiButton v-if="exitTo" :to="exitTo">{{ t('nv.gt.toCabinet') }}</UiButton>
@@ -418,6 +428,8 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.tr-more { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--navy-50); color: var(--accent-ink); font-weight: 600 }
+.tr-left { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: var(--red-100); color: var(--red-ink); font-size: 13px }
 /* «Вариант 1»: light, one question on the screen */
 .tx-top { display: flex; align-items: center; gap: 12px; padding: 14px 28px; background: var(--surface) }
 .tx-logo { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 10px; background: var(--navy); color: #fff; font-family: 'Unbounded'; font-weight: 700; font-size: 15px; letter-spacing: -.04em }

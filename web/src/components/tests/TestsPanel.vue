@@ -130,5 +130,5 @@ function download() {
     </div>
   </div>
 
-  <TestDrawer v-model:open="drawer" :test="editing" :preset="preset" :can-edit="canEdit" @saved="onSaved" />
+  <TestDrawer v-model:open="drawer" :test="editing" :preset="preset" :can-edit="canEdit" @saved="onSaved" @removed="(id) => tests && (tests = tests.filter((x) => x.id !== id))" />
 </template>

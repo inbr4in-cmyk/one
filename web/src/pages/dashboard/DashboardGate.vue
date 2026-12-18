@@ -13,6 +13,7 @@ import { useAuthStore } from '@/stores/auth'
 const DashboardPage = defineAsyncComponent(() => import('./DashboardPage.vue'))
 const BranchDashPage = defineAsyncComponent(() => import('@/pages/branchdash/BranchDashPage.vue'))
 const MethodistPage = defineAsyncComponent(() => import('@/pages/methodist/MethodistPage.vue'))
+const SalesDashPage = defineAsyncComponent(() => import('@/pages/salesdash/SalesDashPage.vue'))
 const AdsBlock = defineAsyncComponent(() => import('@/components/dashboard/AdsBlock.vue'))
 const PlanTiles = defineAsyncComponent(() => import('@/components/dashboard/PlanTiles.vue'))
 const ContentWeekBlock = defineAsyncComponent(() => import('@/components/dashboard/ContentWeekBlock.vue'))
@@ -21,7 +22,7 @@ const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 
-type Tab = 'school' | 'branch' | 'methodist' | 'ads'
+type Tab = 'school' | 'branch' | 'methodist' | 'ads' | 'sales'
 const tabs = computed<Tab[]>(() => {
   const owner = !!auth.user?.roles.includes('owner')
   const out: Tab[] = []
@@ -30,6 +31,7 @@ const tabs = computed<Tab[]>(() => {
   if (auth.can('methodist.view')) out.push('methodist')
   else if (auth.can('branchdash.view')) out.push('branch')
   else if (auth.can('ads.view')) out.push('ads')
+  else if (auth.can('crm.view')) out.push('sales') // owner 18.12.2026: sales see their own tasks
   return out
 })
 const tab = computed<Tab | ''>({
@@ -47,6 +49,7 @@ const opts = computed(() => tabs.value.map((k) => ({ value: k, label: t(`nv.dash
   <DashboardPage v-if="tab === 'school'" />
   <BranchDashPage v-else-if="tab === 'branch'" />
   <MethodistPage v-else-if="tab === 'methodist'" />
+  <SalesDashPage v-else-if="tab === 'sales'" />
   <div v-else-if="tab === 'ads'">
     <div class="ph"><div><h1>{{ t('nv.dash.hello', { name: firstName(auth.user?.full_name) }) }}</h1></div></div>
     <PlanTiles />

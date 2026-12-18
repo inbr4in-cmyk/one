@@ -34,6 +34,8 @@ const tests: typeof ru = {
     titleRequired: 'Атауын жазыңыз, кемінде 2 таңба',
     questions: 'Сұрақтар',
     noQuestions: 'Әзірге сұрақ жоқ',
+    parts: 'Тест тапсырмалары', partTitle: 'тапсырма', partMinutes: 'Минут', partHint: 'Оқушыға түсіндірме', partText: 'Мәтін', partsSave: 'Тапсырмаларды сақтау', partOf: 'Тапсырма',
+    remove: 'Тестті жою', removeAsk: 'Бұл тестті жоясыз ба? Тізімнен жоғалады, оқушылардың нәтижелері қалады.', removed: 'Тест жойылды',
     q: {
       add: 'Сұрақ',
       newTitle: 'Жаңа сұрақ',
@@ -48,6 +50,7 @@ const tests: typeof ru = {
       correct: 'Дұрыс',
       points: 'Балл',
       needOptions: 'Кемінде 2 нұсқа және бір дұрыс жауап керек',
+      needAccept: 'Кемінде бір дұрыс жауап жазыңыз', accept: 'Дұрыс жауаптар (әрқайсысы жаңа жолдан)',
       needText: 'Сұрақ мәтінін жазыңыз',
       removeOption: '{n}-нұсқаны алып тастау',
       archive: 'Сұрақты алып тастау',

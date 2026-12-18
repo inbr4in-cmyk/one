@@ -53,7 +53,7 @@ const left = computed(() => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 })
 const dur = (r: SessionRow) => (r.duration_sec == null ? '—' : t('nv.gt.min', { m: Math.floor(r.duration_sec / 60), s: r.duration_sec % 60 }))
-const tone = (r: SessionRow) => (r.status === 'done' ? 'ok' : r.status === 'void' ? 'red' : r.status === 'in_progress' ? 'info' : r.status === 'needs_review' ? 'warn' : undefined)
+const tone = (r: SessionRow) => (r.status === 'done' ? 'ok' : r.status === 'void' ? 'red' : r.status === 'in_progress' ? 'info' : r.status === 'needs_review' ? 'warn' : r.status === 'partial' ? 'info' : undefined)
 const rows = computed(() => [...(b.value?.rows ?? [])].sort((x, y) => (x.place ?? 999) - (y.place ?? 999) || x.full_name.localeCompare(y.full_name)))
 
 async function act(fn: () => Promise<SessionBoard>, ok?: string) {
@@ -98,6 +98,7 @@ async function copy() {
         <span class="gs-ico"><UiIcon name="tests" :size="24" /></span>
         <div class="grow">
           <h2 class="h-display gs-title">{{ b.title }}</h2>
+          <p v-if="b.day || b.student_names?.length" class="m0"><b v-if="b.day">{{ t(`nv.gt.day.d${b.day}`) }}</b><template v-if="b.day && b.student_names?.length"> · </template>{{ b.student_names?.join(', ') }}</p>
           <p class="m0 muted">{{ b.group_name }}<template v-if="b.lesson_at"> · {{ dayLabel(b.lesson_at, loc, { weekday: 'short', day: 'numeric', month: 'long' }) }}, {{ hm(b.lesson_at, loc) }}</template> · {{ t('tests.questionsN', { n: b.questions }) }}</p>
         </div>
         <UiChip :tone="b.status === 'running' ? 'ok' : b.status === 'planned' ? 'info' : undefined">{{ t(`nv.gt.st.${b.status}`) }}</UiChip>
@@ -133,9 +134,9 @@ async function copy() {
             <tr v-for="r in rows" :key="r.student_id">
               <td class="num"><b v-if="r.place">{{ r.place }}</b><span v-else class="muted">—</span></td>
               <td><RouterLink :to="`/students/${r.student_id}`">{{ r.full_name }}</RouterLink><small v-if="!r.has_login && !b.token" class="gs-nologin">{{ t('nv.gt.noLogin') }}</small></td>
-              <td><UiChip small :tone="tone(r)">{{ t(`nv.gt.rs.${r.status}`) }}</UiChip></td>
+              <td><UiChip small :tone="tone(r)">{{ t(`nv.gt.rs.${r.status}`) }}</UiChip><small v-if="r.leaves" class="gs-nologin" :class="{ redc: r.away }">{{ t('nv.gt.leaves', { n: r.leaves }) }}<template v-if="r.away"> · {{ t('nv.gt.away') }}</template></small></td>
               <td class="num">{{ r.answered }} / {{ b.questions }}</td>
-              <td class="num"><b v-if="r.score != null && r.status === 'done' && b.threshold" class="gs-zone" :class="r.low ? 'low' : 'ok'">{{ r.score }} / {{ b.max_score }}</b><template v-else>{{ r.score == null ? '—' : `${r.score} / ${b.max_score}` }}</template></td>
+              <td class="num"><b v-if="r.score != null && r.status === 'done' && b.threshold" class="gs-zone" :class="r.low ? 'low' : 'ok'">{{ r.score }} / {{ b.max_score }}</b><template v-else-if="r.part_score != null">{{ r.part_score }}</template><template v-else>{{ r.score == null ? '—' : `${r.score} / ${b.max_score}` }}</template></td>
               <td class="num">{{ dur(r) }}</td>
               <td><UiButton v-if="r.attempt_id && b.can_run && (r.status === 'needs_review' || r.status === 'done')" size="sm" :variant="r.status === 'needs_review' ? 'primary' : 'ghost'" :to="`/tests/attempts/${r.attempt_id}`">{{ t('nv.gt.check') }}</UiButton>
                 <UiButton v-if="(r.status === 'void' || (r.status === 'in_progress' && b.token)) && b.status === 'running' && b.can_run" size="sm" :variant="r.status === 'void' ? 'primary' : 'ghost'" :disabled="busy" @click="restore(r)">{{ t(r.status === 'void' ? 'nv.gt.restore' : 'nv.gt.reenter') }}</UiButton>

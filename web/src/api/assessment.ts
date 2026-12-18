@@ -34,9 +34,13 @@ export interface Question {
   options: string[]
   correct: number[]
   points: number
+  /** a staged test: the stage (task) and the accepted typed answers */
+  part?: string | null
+  accept?: string[] | null
 }
 
 export type QuestionIn = Omit<Question, 'id'>
+export interface TestPart { id: string; section?: string | null; title?: string | null; minutes: number; hint?: string | null; text_title?: string | null; text?: string | null; seconds?: number | null; words?: unknown; audio?: unknown }
 
 export const testsApi = {
   list: (kind?: TestKind) => http.get<Test[]>(`/tests${kind ? `?kind=${kind}` : ''}`),
@@ -46,6 +50,9 @@ export const testsApi = {
   addQuestion: (testId: number, body: QuestionIn) => http.post<Question>(`/tests/${testId}/questions`, body, { silent: true }),
   updateQuestion: (id: number, body: QuestionIn) => http.put<Question>(`/questions/${id}`, body, { silent: true }),
   archiveQuestion: (id: number) => http.post<void>(`/questions/${id}/archive`),
+  parts: (id: number) => http.get<TestPart[]>(`/tests/${id}/parts`),
+  remove: (id: number) => http.post<void>(`/tests/${id}/archive`),
+  setParts: (id: number, parts: TestPart[]) => http.put<TestPart[]>(`/tests/${id}/parts`, parts.map((p) => ({ id: p.id, section: p.section ?? null, title: p.title ?? null, minutes: p.minutes, hint: p.hint ?? null, text_title: p.text_title ?? null, text: p.text ?? null, seconds: p.seconds ?? null })), { silent: true }),
   branchQr: (branchId: number) => http.get<{ token: string; path: string }>(`/branches/${branchId}/qr`),
 }
 
@@ -155,13 +162,22 @@ export interface TestSession {
   finished_at: string | null
   /** the open link /test/{token}: no account, the pupil picks his name */
   token: string | null
+  /** owner 18.12.2026: 1 = Grammar + Vocabulary, 2 = the rest, null = the whole test; chosen students for a make-up */
+  day?: number | null
+  part_ids?: string[] | null
+  student_ids?: number[] | null
+  student_names?: string[]
 }
 
 export interface SessionRow {
   student_id: number
   full_name: string
   has_login: boolean
-  status: 'none' | 'in_progress' | 'void' | 'done' | 'needs_review'
+  status: 'none' | 'in_progress' | 'void' | 'done' | 'needs_review' | 'partial'
+  /** times the pupil left the page; away now */
+  leaves?: number
+  away?: boolean
+  part_score?: number | null
   answered: number
   score: number | null
   /** checked and below the threshold of the test's kind */
@@ -190,7 +206,7 @@ export interface SessionBoard extends TestSession {
 
 export const sessionsApi = {
   list: (p: { group_id?: number; active?: boolean } = {}) => http.get<TestSession[]>(`/test-sessions${qs(p)}`),
-  plan: (body: { group_id: number; test_id: number; lesson_id: number | null }) => http.post<TestSession>('/test-sessions', body, { silent: true }),
+  plan: (body: { group_id: number; test_id: number; lesson_id: number | null; day?: number | null; student_ids?: number[] | null }) => http.post<TestSession>('/test-sessions', body, { silent: true }),
   remove: (id: number) => http.delete<void>(`/test-sessions/${id}`),
   get: (id: number) => http.get<SessionBoard>(`/test-sessions/${id}`, { silent: true }),
   start: (id: number, time_limit_min: number) => http.post<SessionBoard>(`/test-sessions/${id}/start`, { time_limit_min }),
@@ -228,7 +244,7 @@ export interface MyTestState {
   ends_at: string | null
   now: string
   time_limit_min: number
-  attempt: { id: number; status: 'in_progress' | 'void' | 'done' | 'needs_review'; position: number; total: number; score: number | null; max_score: number | null; duration_sec: number | null } | null
+  attempt: { id: number; status: 'in_progress' | 'void' | 'done' | 'needs_review' | 'partial'; leaves?: number; free_leaves?: number; position: number; total: number; score: number | null; max_score: number | null; duration_sec: number | null } | null
   question: PublicQuestion | null
   outline?: TestOutline
   stage?: TestStage | null

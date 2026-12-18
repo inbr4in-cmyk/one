@@ -128,6 +128,9 @@ class QuestionIn(In):
     options: list[Annotated[str, Field(max_length=500)]] = Field(default=[], max_length=20)
     correct: list[OptionIndex] = Field(default=[], max_length=20)
     points: int = Field(default=1, ge=0, le=150)
+    # a staged test (owner 18.12.2026: the methodist edits the tests): the stage and the accepted typed answers
+    part: str | None = Field(default=None, max_length=16)
+    accept: list[Annotated[str, Field(max_length=200)]] | None = Field(default=None, max_length=20)
 
 
 class QuestionOut(ORM):
@@ -138,6 +141,17 @@ class QuestionOut(ORM):
     options: list | dict
     correct: list | dict
     points: int
+    part: str | None = None
+    accept: list | None = None
+
+
+def _check_question(t: Test, body: QuestionIn) -> None:
+    if body.kind in ("single", "multi") and (len(body.options) < 2 or not body.correct or max(body.correct) >= len(body.options)):
+        raise bad_request("Нужны минимум 2 варианта и правильный ответ")
+    if body.kind == "input" and not [x for x in (body.accept or []) if x.strip()]:
+        raise bad_request("Напишите хотя бы один правильный ответ")
+    if t.parts and body.part not in {p["id"] for p in t.parts}:
+        raise bad_request("Выберите задание теста")
 
 
 @router.get("/tests", response_model=list[TestOut])
@@ -184,12 +198,17 @@ async def questions(test_id: int, db: DB, actor: Actor = require("tests", "edit"
 
 @router.post("/tests/{test_id}/questions", response_model=QuestionOut, status_code=201)
 async def add_question(test_id: int, body: QuestionIn, db: DB, actor: Actor = require("tests", "edit")) -> QuestionOut:
-    if await db.get(Test, test_id) is None:
+    t = await db.get(Test, test_id)
+    if t is None:
         raise not_found("Тест")
-    if body.kind != "text" and (len(body.options) < 2 or not body.correct or max(body.correct) >= len(body.options)):
-        raise bad_request("Нужны минимум 2 варианта и правильный ответ")
-    q = Question(test_id=test_id, **body.model_dump())
+    _check_question(t, body)
+    data = body.model_dump()
+    if body.kind in ("text", "video", "input"):
+        data["options"], data["correct"] = [], []
+    q = Question(test_id=test_id, **data)
     db.add(q)
+    await db.flush()
+    await write_audit(db, actor_id=actor.id, action="test.question_add", entity="test", entity_id=t.id, ip=actor.ip, after={"question": q.id})
     await db.commit()
     return QuestionOut.model_validate(q)
 
@@ -199,10 +218,79 @@ async def update_question(question_id: int, body: QuestionIn, db: DB, actor: Act
     q = await db.get(Question, question_id)
     if q is None:
         raise not_found("Вопрос")
-    for k, v in body.model_dump().items():
+    t = await db.get(Test, q.test_id)
+    data = body.model_dump(exclude_unset=True)
+    merged = QuestionIn(**{"order": q.order, "kind": q.kind, "text": q.text, "options": q.options or [], "correct": q.correct or [],
+                           "points": q.points, "part": q.part, "accept": q.accept, **data})
+    _check_question(t, merged)
+    before = {"text": q.text, "options": q.options, "correct": q.correct, "accept": q.accept, "points": q.points}
+    for k, v in data.items():
         setattr(q, k, v)
+    await write_audit(db, actor_id=actor.id, action="test.question_edit", entity="test", entity_id=t.id, ip=actor.ip,
+                      before={"question": q.id, **before})
     await db.commit()
     return QuestionOut.model_validate(q)
+
+
+class PartIn(In):
+    id: str = Field(min_length=1, max_length=16)
+    section: str | None = Field(None, max_length=60)
+    title: str | None = Field(None, max_length=300)
+    minutes: int = Field(ge=1, le=180)
+    hint: str | None = Field(None, max_length=1000)
+    text_title: str | None = Field(None, max_length=300)
+    text: str | None = Field(None, max_length=20000)
+    seconds: int | None = Field(None, ge=10, le=600)
+
+
+@router.put("/tests/{test_id}/parts")
+async def update_parts(test_id: int, body: list[PartIn], db: DB, actor: Actor = require("tests", "edit")) -> list[dict]:
+    """The stages of a staged test (owner 18.12.2026: the methodist edits the tests): titles, task text, minutes.
+    Stages are not added or removed here; the audio and the word bank stay as loaded."""
+    t = await db.get(Test, test_id)
+    if t is None or not t.parts:
+        raise not_found("Тест")
+    have = {p["id"]: p for p in t.parts}
+    if sorted(x.id for x in body) != sorted(have):
+        raise bad_request("Список заданий не совпадает с тестом")
+    by = {x.id: x for x in body}
+    out = []
+    for p in t.parts:
+        x = by[p["id"]]
+        out.append({**p, **{k: v for k, v in x.model_dump().items() if k != "id" and (v is not None or k in p)}})
+    await write_audit(db, actor_id=actor.id, action="test.parts_edit", entity="test", entity_id=t.id, ip=actor.ip,
+                      before={"parts": [{k: p.get(k) for k in ("id", "title", "minutes", "hint")} for p in t.parts]})
+    t.parts = out
+    await db.commit()
+    return out
+
+
+@router.post("/tests/{test_id}/archive", status_code=204)
+async def archive_test(test_id: int, db: DB, actor: Actor = require("tests", "edit")) -> None:
+    """«Удалить тест» (owner 18.12.2026): hidden from the lists; attempts, scores and certificates stay. A test planned
+    for a group and not started yet is taken away with it."""
+    from app.models import TestSession
+
+    t = await db.get(Test, test_id)
+    if t is None or t.archived_at is not None:
+        raise not_found("Тест")
+    if await db.scalar(select(TestSession.id).where(TestSession.test_id == t.id, TestSession.status == "running").limit(1)):
+        raise bad_request("Этот тест сейчас идёт в группе: дождитесь конца")
+    planned = list(await db.scalars(select(TestSession).where(TestSession.test_id == t.id, TestSession.status == "planned")))
+    for ts in planned:
+        await db.delete(ts)
+    t.archived_at = now()
+    await write_audit(db, actor_id=actor.id, action="test.archive", entity="test", entity_id=t.id, ip=actor.ip,
+                      after={"title": t.title, "planned_removed": len(planned)})
+    await db.commit()
+
+
+@router.get("/tests/{test_id}/parts")
+async def get_parts(test_id: int, db: DB, actor: Actor = require("tests", "edit")) -> list[dict]:
+    t = await db.get(Test, test_id)
+    if t is None:
+        raise not_found("Тест")
+    return t.parts or []
 
 
 @router.post("/questions/{question_id}/archive", status_code=204)

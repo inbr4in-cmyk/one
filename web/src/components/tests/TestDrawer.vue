@@ -2,7 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiDrawer, UiField, UiIcon, UiInput, UiSelect, UiSkeleton, UiSwitch, UiTextarea } from '@/components/ui'
-import { testsApi, type Question, type QuestionKind, type ScaleRow, type Test, type TestIn, type TestKind } from '@/api/assessment'
+import { testsApi, type Question, type QuestionKind, type ScaleRow, type Test, type TestIn, type TestKind, type TestPart } from '@/api/assessment'
 import { useRefsStore } from '@/stores/refs'
 import { useToastStore } from '@/stores/toast'
 import { apiErr } from '@/utils/err'
@@ -13,7 +13,7 @@ import { apiErr } from '@/utils/err'
  */
 const props = defineProps<{ test: Test | null; canEdit: boolean; preset?: { kind: TestKind; title: string; level_id: number } | null }>()
 const open = defineModel<boolean>('open', { required: true })
-const emit = defineEmits<{ saved: [test: Test] }>()
+const emit = defineEmits<{ saved: [test: Test]; removed: [id: number] }>()
 
 const { t } = useI18n()
 const refs = useRefsStore()
@@ -28,16 +28,24 @@ const busy = ref(false)
 const questions = ref<Question[] | null>(null)
 const qOpen = ref(false)
 const qEditing = ref<Question | null>(null)
-const qForm = reactive({ kind: 'single' as QuestionKind, text: '', options: ['', ''] as string[], correct: [] as number[], points: '1' })
+const qForm = reactive({ kind: 'single' as QuestionKind, text: '', options: ['', ''] as string[], correct: [] as number[], points: '1', part: '', accept: '' })
+/* a staged test (owner 18.12.2026: the methodist edits the tests): its tasks with titles, text and minutes */
+const parts = ref<TestPart[]>([])
+const partsBusy = ref(false)
+const partOpts = computed(() => parts.value.map((p) => ({ value: p.id, label: `${p.section ?? ''} · ${p.title ?? p.id}` })))
+const partName = (id?: string | null) => { const p = parts.value.find((x) => x.id === id); return p ? `${p.section ?? ''} · ${p.title ?? p.id}` : '' }
+const choice = computed(() => qForm.kind === 'single' || qForm.kind === 'multi')
 const qError = ref<string | null>(null)
 const qBusy = ref(false)
+const askRemove = ref(false)
 
 const kinds = computed(() => (['placement', 'progress', 'final', 'training'] as const).map((k) => ({ value: k, label: t(`tests.kind.${k}`) })))
-const qKinds = computed(() => (['single', 'multi', 'text'] as const).map((k) => ({ value: k, label: t(`tests.q.kind.${k}`) })))
+const qKinds = computed(() => (parts.value.length ? (['single', 'multi', 'input', 'text', 'video'] as const) : (['single', 'multi', 'text'] as const)).map((k) => ({ value: k, label: t(`tests.q.kind.${k}`) })))
 const levelOpts = computed(() => [{ value: 0, label: t('tests.noLevel') }, ...refs.levels.map((l) => ({ value: l.id, label: l.name }))])
 
 watch(open, async (v) => {
   if (!v) return
+  askRemove.value = false
   void refs.load()
   current.value = props.test
   error.value = null
@@ -62,6 +70,34 @@ watch(open, async (v) => {
 async function loadQuestions() {
   if (!current.value) return
   questions.value = props.canEdit ? await testsApi.questions(current.value.id).catch(() => []) : []
+  parts.value = props.canEdit && current.value.staged ? await testsApi.parts(current.value.id).catch(() => []) : []
+}
+const removing = ref(false)
+async function removeTest() {
+  if (!current.value) return
+  removing.value = true
+  try {
+    await testsApi.remove(current.value.id)
+    toast.ok(t('tests.removed'))
+    emit('removed', current.value.id)
+    open.value = false
+  } catch (e) {
+    error.value = apiErr(e) ?? t('errors.generic')
+  } finally {
+    removing.value = false
+  }
+}
+async function saveParts() {
+  if (!current.value) return
+  partsBusy.value = true
+  try {
+    parts.value = await testsApi.setParts(current.value.id, parts.value)
+    toast.ok(t('tests.saved'))
+  } catch (e) {
+    toast.error(apiErr(e) ?? t('errors.generic'))
+  } finally {
+    partsBusy.value = false
+  }
 }
 
 const num = (v: string) => (v.trim() === '' ? null : Number(v))
@@ -98,13 +134,13 @@ async function saveTest() {
 /* ---------- questions ---------- */
 function newQuestion() {
   qEditing.value = null
-  Object.assign(qForm, { kind: 'single', text: '', options: ['', '', '', ''], correct: [], points: '1' })
+  Object.assign(qForm, { kind: 'single', text: '', options: ['', '', '', ''], correct: [], points: '1', part: parts.value[0]?.id ?? '', accept: '' })
   qError.value = null
   qOpen.value = true
 }
 function editQuestion(q: Question) {
   qEditing.value = q
-  Object.assign(qForm, { kind: q.kind, text: q.text, options: q.options.length ? [...q.options] : ['', ''], correct: [...q.correct], points: String(q.points) })
+  Object.assign(qForm, { kind: q.kind, text: q.text, options: q.options.length ? [...q.options] : ['', ''], correct: [...q.correct], points: String(q.points), part: q.part ?? '', accept: (q.accept ?? []).join('\n') })
   qError.value = null
   qOpen.value = true
 }
@@ -125,9 +161,11 @@ async function saveQuestion() {
   const text = qForm.text.trim()
   // Empty options are dropped; correct indexes follow the options that stay.
   const keep = qForm.options.map((o, i) => ({ o: o.trim(), i })).filter((x) => x.o)
-  const options = qForm.kind === 'text' ? [] : keep.map((x) => x.o)
-  const correct = qForm.kind === 'text' ? [] : keep.map((x, j) => (qForm.correct.includes(x.i) ? j : -1)).filter((j) => j >= 0)
-  qError.value = !text ? t('tests.q.needText') : qForm.kind !== 'text' && (options.length < 2 || !correct.length) ? t('tests.q.needOptions') : null
+  const options = !choice.value ? [] : keep.map((x) => x.o)
+  const correct = !choice.value ? [] : keep.map((x, j) => (qForm.correct.includes(x.i) ? j : -1)).filter((j) => j >= 0)
+  const accept = qForm.accept.split('\n').map((x) => x.trim()).filter(Boolean)
+  qError.value = !text ? t('tests.q.needText') : choice.value && (options.length < 2 || !correct.length) ? t('tests.q.needOptions')
+    : qForm.kind === 'input' && !accept.length ? t('tests.q.needAccept') : null
   if (qError.value) return
   const body = {
     order: qEditing.value?.order ?? (questions.value?.length ?? 0) + 1,
@@ -136,6 +174,7 @@ async function saveQuestion() {
     options,
     correct,
     points: Math.max(0, Math.min(150, Number(qForm.points) || 0)),
+    ...(parts.value.length ? { part: qForm.part || null, accept: qForm.kind === 'input' ? accept : null } : {}),
   }
   qBusy.value = true
   try {
@@ -195,8 +234,31 @@ async function archiveQuestion(q: Question) {
         <UiSwitch v-model="form.is_published" :label="t('tests.published')" :disabled="!canEdit" />
       </div>
       <p v-if="error" class="form-err" role="alert">{{ error }}</p>
-      <UiButton v-if="canEdit" type="submit" variant="navy" :loading="busy" style="justify-self: start">{{ current ? t('tests.save') : t('tests.newTitle') }}</UiButton>
+      <div class="row-actions">
+        <UiButton v-if="canEdit" type="submit" variant="navy" :loading="busy">{{ current ? t('tests.save') : t('tests.newTitle') }}</UiButton>
+        <UiButton v-if="canEdit && current && !askRemove" variant="ghost" icon="delete" data-testid="test-remove" @click="askRemove = true">{{ t('tests.remove') }}</UiButton>
+      </div>
+      <div v-if="askRemove" class="alert warn" role="alertdialog">
+        <span>{{ t('tests.removeAsk') }}</span>
+        <div class="row-actions"><UiButton size="sm" @click="askRemove = false">{{ t('common.cancel') }}</UiButton><UiButton size="sm" variant="primary" :loading="removing" data-testid="test-remove-yes" @click="removeTest">{{ t('tests.remove') }}</UiButton></div>
+      </div>
     </form>
+
+    <template v-if="current && parts.length">
+      <hr class="sep" style="margin: 18px 0 14px" />
+      <div class="sub-h"><b>{{ t('tests.parts') }}</b><span class="muted">· {{ parts.length }}</span></div>
+      <div class="stack" style="margin-top: 10px">
+        <div v-for="p in parts" :key="p.id" class="g-box tst-part" data-testid="test-part">
+          <div class="form-2">
+            <UiInput :model-value="p.title ?? ''" @update:model-value="p.title = String($event)" :label="`${p.section ?? ''} · ${t('tests.partTitle')}`" :maxlength="300" />
+            <UiInput :model-value="String(p.minutes)" type="number" inputmode="numeric" :min="1" :max="180" :label="t('tests.partMinutes')" @update:model-value="p.minutes = Math.max(1, Number($event) || 1)" />
+          </div>
+          <UiTextarea :model-value="p.hint ?? ''" :label="t('tests.partHint')" :rows="2" :maxlength="1000" @update:model-value="p.hint = String($event) || null" />
+          <UiTextarea v-if="p.text != null" :model-value="p.text ?? ''" :label="t('tests.partText')" :rows="4" :maxlength="20000" @update:model-value="p.text = String($event)" />
+        </div>
+        <UiButton variant="navy" :loading="partsBusy" style="justify-self: start" data-testid="test-parts-save" @click="saveParts">{{ t('tests.partsSave') }}</UiButton>
+      </div>
+    </template>
 
     <template v-if="current">
       <hr class="sep" style="margin: 18px 0 14px" />
@@ -207,8 +269,10 @@ async function archiveQuestion(q: Question) {
       <form v-if="qOpen" class="g-box" style="margin-top: 12px" @submit.prevent="saveQuestion">
         <b>{{ qEditing ? t('tests.q.editTitle') : t('tests.q.newTitle') }}</b>
         <UiField :label="t('tests.q.kindLabel')"><UiSelect v-model="qForm.kind" :options="qKinds" :label="t('tests.q.kindLabel')" block /></UiField>
+        <UiField v-if="parts.length" :label="t('tests.partOf')"><UiSelect v-model="qForm.part" :options="partOpts" :label="t('tests.partOf')" block /></UiField>
         <UiTextarea v-model="qForm.text" :label="t('tests.q.text')" :placeholder="t('tests.q.textPh')" :rows="2" :maxlength="2000" />
-        <UiField v-if="qForm.kind !== 'text'" :label="t('tests.q.options')">
+        <UiTextarea v-if="qForm.kind === 'input'" v-model="qForm.accept" :label="t('tests.q.accept')" :rows="3" :maxlength="2000" />
+        <UiField v-else-if="choice" :label="t('tests.q.options')">
           <div class="stack" style="gap: 8px">
             <div v-for="(_, i) in qForm.options" :key="i" class="tst-opt">
               <button type="button" class="tgl sm" :aria-pressed="qForm.correct.includes(i)" :title="t('tests.q.correct')" :aria-label="`${t('tests.q.correct')}: ${i + 1}`" @click="toggleCorrect(i)"><UiIcon name="ok" :size="16" /></button>
@@ -234,7 +298,7 @@ async function archiveQuestion(q: Question) {
           <span class="n">{{ i + 1 }}</span>
           <div class="grow">
             <b>{{ q.text }}</b>
-            <span class="muted" style="font-size: 12px">{{ t(`tests.q.kind.${q.kind}`) }} · {{ t('tests.q.points') }}: {{ q.points }}</span>
+            <span class="muted" style="font-size: 12px"><template v-if="q.part">{{ partName(q.part) }} · </template>{{ t(`tests.q.kind.${q.kind}`) }} · {{ t('tests.q.points') }}: {{ q.points }}<template v-if="q.accept?.length"> · {{ q.accept.join(' / ') }}</template></span>
             <ol v-if="q.options.length"><li v-for="(o, j) in q.options" :key="j" :class="{ ok: q.correct.includes(j) }">{{ o }}</li></ol>
           </div>
           <template v-if="canEdit">

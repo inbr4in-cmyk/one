@@ -33,6 +33,14 @@ def migrated_db():
 
 
 @pytest.fixture(autouse=True)
+def strict_leave(monkeypatch):
+    """The older tests expect the first leave of the test page to annul; test_dec18c turns the grace back on."""
+    from app.modules.assessment import engine
+
+    monkeypatch.setattr(engine, "LEAVE_FREE", 0)
+
+
+@pytest.fixture(autouse=True)
 def no_daily_norm(monkeypatch):
     """The «3 в день» norm of the bonuses starts on a calendar date: off in the tests unless a test turns it on."""
     from datetime import date

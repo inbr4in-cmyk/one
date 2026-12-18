@@ -4,7 +4,9 @@ back, leaves a question for later and ends the test himself; when the time is ou
 A test without stages is one stage with every question. Correct answers never leave the server."""
 
 import os
+import re
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 from sqlalchemy import select
 
@@ -24,10 +26,46 @@ async def questions(db: DB, test_id: int) -> list[Question]:
                                  .order_by(Question.order, Question.id)))
 
 
+# ---------- a test in two days (owner, 18.12.2026) ----------
+DAY1 = re.compile(r"grammar|vocabular", re.I)  # day 1: Grammar and Vocabulary; day 2: Reading, Writing, Listening, Speaking
+
+
+def day_parts(t: Test, day: int) -> list[str]:
+    """The stage ids of day 1 or day 2 of a staged test."""
+    one = [p["id"] for p in (t.parts or []) if DAY1.search(f"{p.get('section') or ''} {p.get('title') or ''}")]
+    return one if day == 1 else [p["id"] for p in (t.parts or []) if p["id"] not in one]
+
+
+def scoped(t: Test, part_ids: list[str] | None):
+    """The test as one day sees it: only that day's stages. `full` keeps the whole test for the score at the end."""
+    if not part_ids or not t.parts:
+        return t
+    keep = set(part_ids)
+    return SimpleNamespace(id=t.id, kind=t.kind, title=t.title, level_id=t.level_id, max_score=t.max_score, pass_score=t.pass_score,
+                           time_limit_min=t.time_limit_min, parts=[p for p in t.parts if p["id"] in keep], full=t)
+
+
 async def close(db: DB, a: Attempt, t: Test, qs: list[Question], at: datetime) -> None:
-    """The attempt ends: score what was answered, remember how long it took. An annulled attempt stays annulled."""
+    """The attempt ends: score what was answered, remember how long it took. An annulled attempt stays annulled.
+    One day of a two-day test: its stages are closed and the attempt waits for the other day («partial")."""
+    full = getattr(t, "full", None)
+    if full is not None or a.parts_done:
+        seg = max(0, int((at - (a.part_started_at or a.started_at)).total_seconds()))
+        a.duration_sec = (a.duration_sec or 0) + seg
+        whole = full or t
+        done = set(a.parts_done or []) | {p["id"] for p in (t.parts or [])}
+        a.parts_done = sorted(done)
+        if not all(p["id"] in done for p in (whole.parts or [])):
+            a.auto_score, _ = score(qs, a.answers or {})
+            a.score = a.auto_score + (a.manual_score or 0)
+            if a.status != "void":
+                a.status = "partial"
+            a.left_at = None
+            return
+        t = whole
+    else:
+        a.duration_sec = max(0, int((at - a.started_at).total_seconds()))
     a.finished_at = at
-    a.duration_sec = max(0, int((at - a.started_at).total_seconds()))
     a.auto_score, needs = score(qs, a.answers or {})
     a.score = a.auto_score + (a.manual_score or 0)
     if a.status == "void":
@@ -144,7 +182,38 @@ def restore(a: Attempt, at: datetime) -> None:
     """«Восстановить»: the person goes on where he stopped; his clock did not run while he was out."""
     if a.voided_at and a.part_started_at:
         a.part_started_at += at - a.voided_at
-    a.status, a.voided_at, a.restores = "in_progress", None, a.restores + 1
+    a.status, a.voided_at, a.restores, a.left_at = "in_progress", None, a.restores + 1, None
+
+
+# Owner 18.12.2026 («часто вылетает»): a phone call, a lock screen or a notification must not end the test. Leaving the
+# page is remembered; back within LEAVE_GRACE the test goes on and the teacher sees how many times; a longer absence or
+# more than LEAVE_FREE leaves annuls it as before.
+LEAVE_GRACE = timedelta(seconds=60)
+LEAVE_FREE = 5
+
+
+def leave(a: Attempt, at: datetime) -> bool:
+    """The page was left. True when this annuls the attempt."""
+    if a.status != "in_progress" or a.finished_at:
+        return False
+    if a.left_at is None:
+        a.leaves = (a.leaves or 0) + 1
+        a.left_at = at
+    if a.leaves > LEAVE_FREE:
+        a.status, a.voided_at = "void", a.left_at
+        return True
+    return False
+
+
+def back(a: Attempt, at: datetime) -> bool:
+    """The page asks again after a leave. True when the absence was too long and the attempt is annulled now."""
+    if a.left_at is None or a.status != "in_progress":
+        return False
+    if at - a.left_at > LEAVE_GRACE:
+        a.status, a.voided_at = "void", a.left_at
+        return True
+    a.left_at = None
+    return False
 
 
 def stage_state(a: Attempt, t: Test, qs: list[Question], cap: datetime | None = None) -> dict | None:

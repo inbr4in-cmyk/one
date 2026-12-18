@@ -2,9 +2,9 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { UiButton, UiCard, UiChip, UiEmptyState, UiField, UiIcon, UiModal, UiSelect, UiSkeleton } from '@/components/ui'
+import { UiButton, UiCard, UiCheck, UiChip, UiEmptyState, UiField, UiIcon, UiModal, UiSegmented, UiSelect, UiSkeleton } from '@/components/ui'
 import { sessionsApi, trialApi, type Test, type TestKind, type TestSession } from '@/api/assessment'
-import { academicsApi, type Group, type Lesson } from '@/api/academics'
+import { academicsApi, type Group, type GroupMember, type Lesson } from '@/api/academics'
 import { useAuthStore } from '@/stores/auth'
 import { useRefsStore } from '@/stores/refs'
 import { useToastStore } from '@/stores/toast'
@@ -60,11 +60,18 @@ const canPlan = computed(() => auth.can('tests.review'))
 const planOpen = ref(false)
 const groups = ref<Group[]>([])
 const lessons = ref<Lesson[]>([])
-const pf = reactive({ group_id: 0, test_id: 0, lesson_id: 0 })
+const pf = reactive({ group_id: 0, test_id: 0, lesson_id: 0, day: 0, who: 'all' as 'all' | 'some' })
+const members = ref<GroupMember[]>([])
+const picked = ref<number[]>([])
+const staged = computed(() => !!props.tests?.find((x) => x.id === pf.test_id)?.staged)
+const dayOpts = computed(() => [0, 1, 2].map((d) => ({ value: d, label: t(`nv.gt.day.d${d}`) })))
+const whoOpts = computed(() => [{ value: 'all', label: t('nv.gt.who.all') }, { value: 'some', label: t('nv.gt.who.some') }])
+const togglePick = (id: number) => (picked.value = picked.value.includes(id) ? picked.value.filter((x) => x !== id) : [...picked.value, id])
 const busy = ref(false)
 const error = ref<string | null>(null)
 async function openPlan() {
-  Object.assign(pf, { group_id: 0, test_id: 0, lesson_id: 0 })
+  Object.assign(pf, { group_id: 0, test_id: 0, lesson_id: 0, day: 0, who: 'all' })
+  picked.value = []
   error.value = null
   planOpen.value = true
   groups.value = (await academicsApi.groups().catch(() => [])).filter((g) => g.status !== 'finished' && g.level_id)
@@ -78,17 +85,22 @@ const lessonOpts = computed(() => [{ value: 0, label: t('nv.gt.byLink') }, ...le
 watch(() => pf.group_id, async (gid) => {
   pf.test_id = pf.lesson_id = 0
   lessons.value = []
+  members.value = []
+  picked.value = []
   if (!gid) return
+  void academicsApi.members(gid).then((m) => (members.value = m)).catch(() => undefined)
   const from = schoolNow()
   const all = await academicsApi.lessons({ from: isoDate(from), to: isoDate(addDays(from, 45)), group_id: gid }).catch(() => [])
   lessons.value = all.filter((l) => l.status !== 'cancelled' && !l.attendance_marked_at && !l.test_session_id)
 })
 async function plan() {
   if (!pf.group_id || !pf.test_id) return (error.value = t('nv.gt.fillAll'))
+  if (pf.who === 'some' && !picked.value.length) return (error.value = t('nv.gt.who.none'))
   busy.value = true
   error.value = null
   try {
-    const made = await sessionsApi.plan({ ...pf, lesson_id: pf.lesson_id || null })
+    const made = await sessionsApi.plan({ group_id: pf.group_id, test_id: pf.test_id, lesson_id: pf.lesson_id || null,
+      day: staged.value && pf.day ? pf.day : null, student_ids: pf.who === 'some' ? picked.value : null })
     toast.ok(t('nv.gt.planned'))
     planOpen.value = false
     /* an open test: straight to its page, where the link is */
@@ -130,7 +142,8 @@ async function plan() {
     <div v-else class="gt-list">
       <button v-for="s in sessions" :key="s.id" type="button" class="list-row pick" @click="router.push(`/tests/sessions/${s.id}`)">
         <div class="grow">
-          <b>{{ s.group_name }} · {{ s.title }}</b>
+          <b>{{ s.group_name }} · {{ s.title }}<template v-if="s.day"> · {{ t(`nv.gt.day.d${s.day}`) }}</template></b>
+          <span v-if="s.student_names?.length">{{ s.student_names.join(', ') }}</span>
           <span v-if="s.lesson_at">{{ dayLabel(s.lesson_at, loc, { weekday: 'short', day: 'numeric', month: 'long' }) }}, {{ hm(s.lesson_at, loc) }}</span>
         </div>
         <UiChip small :tone="tone(s)">{{ t(`nv.gt.st.${s.status}`) }}</UiChip>
@@ -154,6 +167,11 @@ async function plan() {
       <UiField :label="t('nv.gt.group')"><UiSelect v-model="pf.group_id" :options="groupOpts" :label="t('nv.gt.group')" block /></UiField>
       <UiField :label="t('nv.gt.test')"><UiSelect v-model="pf.test_id" :options="testOpts" :label="t('nv.gt.test')" block :disabled="!pf.group_id" /></UiField>
       <p v-if="pf.group_id && testOpts.length < 2" class="m0 redc">{{ t('nv.gt.noTests') }}</p>
+      <UiField v-if="staged" :label="t('nv.gt.day.label')"><UiSegmented v-model="pf.day" :options="dayOpts" data-testid="plan-day" /></UiField>
+      <UiField v-if="pf.group_id" :label="t('nv.gt.who.label')"><UiSegmented v-model="pf.who" :options="whoOpts" data-testid="plan-who" /></UiField>
+      <div v-if="pf.who === 'some'" class="gt-pick" data-testid="plan-students">
+        <UiCheck v-for="m in members" :key="m.student_id" :label="m.full_name" :model-value="picked.includes(m.student_id)" @update:model-value="togglePick(m.student_id)" />
+      </div>
       <UiField :label="t('nv.gt.lesson')"><UiSelect v-model="pf.lesson_id" :options="lessonOpts" :label="t('nv.gt.lesson')" block :disabled="!pf.group_id" /></UiField>
       <p v-if="error" class="form-err m0" role="alert">{{ error }}</p>
     </div>
@@ -176,6 +194,7 @@ async function plan() {
 .gt-slot .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--navy-50); color: var(--accent-ink) }
 .gt-slot.fin .ic { background: var(--red-100); color: var(--red-ink) }
 .gt-slot small { color: var(--muted); font-size: 12.5px }
+.gt-pick { display: grid; gap: 6px; max-height: 240px; overflow: auto; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px }
 .gt-h { margin: 20px 0 8px; font-size: 15px }
 .gt-list { border: 1px solid var(--line); border-radius: 12px; overflow: hidden }
 .gt-list .list-row { width: 100%; padding-left: 14px; padding-right: 14px }

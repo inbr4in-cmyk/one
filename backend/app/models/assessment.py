@@ -70,6 +70,10 @@ class Attempt(IdMixin, TimestampMixin, Base):
     access_key: Mapped[str | None] = mapped_column(String(64), nullable=True, default=None)
     voided_at: Mapped[DTN]  # left the test page: annulled until the teacher restores it
     restores: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    session_ids: Mapped[list | None] = mapped_column(JSONB(none_as_null=True), nullable=True, default=None)  # every day it was taken in (owner, 18.12.2026)
+    parts_done: Mapped[list | None] = mapped_column(JSONB(none_as_null=True), nullable=True, default=None)  # stages closed on an earlier day
+    left_at: Mapped[DTN]  # left the page; back within LEAVE_GRACE the test goes on (owner, 18.12.2026: «вылетает»)
+    leaves: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     part_started_at: Mapped[DTN]  # a staged test: when the current stage began for this person
     marks: Mapped[dict | None] = mapped_column(JSONB, nullable=True, default=None)  # manual points: {question id: points}
     trial: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # staff trying the test themselves
@@ -112,6 +116,9 @@ class TestSession(IdMixin, TimestampMixin, Base):
     summary_at: Mapped[DTN]  # the summary of the results went to the methodist
     # the open link /test/{token}: no account, the pupil picks his name from the group's list
     token: Mapped[str | None] = mapped_column(String(40), unique=True, nullable=True, default=None)
+    # owner 18.12.2026: a test in two days (the stages of this day) and a make-up for chosen students
+    part_ids: Mapped[list | None] = mapped_column(JSONB(none_as_null=True), nullable=True, default=None)
+    student_ids: Mapped[list | None] = mapped_column(JSONB(none_as_null=True), nullable=True, default=None)
 
 
 class Course(IdMixin, TimestampMixin, ArchiveMixin, Base):
