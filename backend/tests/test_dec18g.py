@@ -211,3 +211,9 @@ def test_stop_and_kazakh_in_russian_letters():
     assert bot.faq_answer(cfg, [("in", "керек емес"), ("out", "x"), ("in", "сколько стоит?")], r["data"], 2)["text"] is None
     assert "өзіңізге" in bot.faq_answer(cfg, [("in", "канша турады")], {}, 1)["text"]  # Kazakh without Kazakh letters
     assert "Подскажите" not in (bot.faq_answer(cfg, [("in", "не надо")], {}, 1)["text"] or "")
+
+
+def test_thanks_alone_gets_no_answer():
+    cfg = {**bot.DEFAULT, **FAQ}
+    assert bot.faq_answer(cfg, [("in", "Рахмет!")], {}, 0)["text"] is None
+    assert bot.faq_answer(cfg, [("in", "спасибо, а сколько стоит?")], {}, 1)["text"]
