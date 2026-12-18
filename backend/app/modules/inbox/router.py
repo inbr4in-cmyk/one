@@ -198,6 +198,7 @@ class MessageOut(ORM):
     status: str
     sender_id: int | None
     sender_name: str | None = None  # the manager who wrote this answer
+    bot: bool = False  # written by the night bot
 
 
 def conv_filter(actor: Actor, action: str = "view"):
@@ -282,7 +283,7 @@ async def messages(conv_id: int, db: DB, actor: Actor = require("inbox", "view")
     out = []
     for m in reversed(rows):
         o = MessageOut.model_validate(m)
-        o.sender_name = names.get(m.sender_id)
+        o.sender_name = "Бот" if m.bot else names.get(m.sender_id)
         if o.media_url and o.media_url.startswith("f:"):  # a file the school keeps (WhatsApp by QR): a short-lived link
             o.media_url = files.signed_url(o.media_url[2:], ttl=3600)
         out.append(o)

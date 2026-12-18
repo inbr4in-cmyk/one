@@ -58,6 +58,7 @@ const kk: Messages = {
     sec: { student: 'Студент', money: 'Қаржы', marketing: 'Маркетинг' },
     plan: 'Жоспар',
     content: 'Контент-жоспар',
+    bot: 'Бот',
     methodist: 'Әдіскер',
     branchdash: 'Филиал дашборды',
     debtors: 'Борышкерлер',

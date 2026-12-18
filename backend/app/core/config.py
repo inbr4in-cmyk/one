@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     wa_bridge_url: str = ""
     wa_bridge_secret: str = ""
     ig_access_token: str = ""
+    # Claude API key of the night bot (owner, 18.12.2026); typed by the owner into deploy/bot-setup.sh, never in chat or code.
+    anthropic_api_key: str = ""
     # «Instagram API with Instagram login»: its webhooks are signed with the Instagram app secret, not the Meta one.
     ig_app_secret: str = ""
     # Who sends: the Facebook Page linked to the school's Instagram, or with a «Unified login» token the Instagram

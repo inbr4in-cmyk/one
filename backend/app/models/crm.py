@@ -173,6 +173,26 @@ class ExternalMessage(IdMixin, Base):
     status: Mapped[str] = mapped_column(String(16), default="received")
     error: Mapped[TextN]
     sender_id: Mapped[IntN]
+    bot: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))  # written by the night bot
+
+
+class BotSession(IdMixin, TimestampMixin, Base):
+    """One night of the bot in one chat (owner, 18.12.2026): what it learned about the client and the summary that the
+    manager gets as a task at the start of the working day."""
+
+    __tablename__ = "bot_sessions"
+
+    conversation_id: Mapped[int] = fk("conversations.id")
+    lead_id: Mapped[int | None] = fk("leads.id", nullable=True)
+    started_at: Mapped[DT]
+    last_at: Mapped[DTN]
+    replies: Mapped[Int]
+    status: Mapped[str] = mapped_column(String(16), default="open")  # open | done | stopped
+    data: Mapped[Json]
+    summary: Mapped[TextN]
+    error: Mapped[TextN]
+    task_id: Mapped[IntN]
+    last_in_id: Mapped[IntN]  # the client's message the bot looked at last
 
 
 class FxRate(IdMixin, Base):

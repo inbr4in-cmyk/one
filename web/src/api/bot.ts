@@ -1,0 +1,23 @@
+import { http } from './http'
+
+/** «Бот» (owner, 18.12.2026): the night bot for Instagram and WhatsApp. Owner only. */
+export interface Pair { label: string; value: string }
+export type BotMode = 'off' | 'test' | 'on'
+export interface BotConfig {
+  mode: BotMode; channels: { instagram: boolean; whatsapp: boolean }; start: string; end: string; days: number[]
+  max_replies: number; delay: number; effort: 'low' | 'medium' | 'high'; prompt: string
+}
+export interface BotState { config: BotConfig; key_ready: boolean; working_now: boolean; next_open: string; model: string }
+export interface BotSessionRow {
+  id: number; conversation_id: number; channel: string | null; lead_id: number | null; name: string | null; started_at: string
+  last_at: string | null; replies: number; status: 'open' | 'done' | 'stopped'; summary: string | null; data: Pair[]
+  task_id: number | null; error: boolean
+}
+export interface BotTestOut { text: string | null; data: Pair[]; summary: string | null; error: string | null }
+
+export const botApi = {
+  get: () => http.get<BotState>('/bot'),
+  save: (c: BotConfig) => http.put<BotState>('/bot', c),
+  test: (messages: { role: 'in' | 'out'; text: string }[]) => http.post<BotTestOut>('/bot/test', { messages }),
+  sessions: () => http.get<BotSessionRow[]>('/bot/sessions', { silent: true }),
+}

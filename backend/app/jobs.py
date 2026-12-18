@@ -840,10 +840,16 @@ async def loop() -> None:
     """Pushes every 5 s (ТЗ: push ≤ 1 min), minutely jobs every 60 s, nightly at 03:00 school time."""
     from app.services.push import push_pending
 
-    last_night, last_minute = None, 0.0
+    last_night, last_minute, last_bot = None, 0.0, 0.0
     while True:
         try:
             await _run(push_pending)
+            if time.monotonic() - last_bot >= 15:  # owner 18.12.2026: the night bot answers within a minute
+                last_bot = time.monotonic()
+                from app.services import bot as _bot
+                r = await _run(_bot.tick)
+                if r:
+                    log.info("bot %s", r)
             if time.monotonic() - last_minute >= 60:
                 last_minute = time.monotonic()
                 log.info("minutely %s", await _run(minutely))
@@ -864,7 +870,7 @@ if __name__ == "__main__":
     else:
         print(asyncio.run(_run({"minutely": minutely, "nightly": nightly, "leave-followups": leave_followups,
                                  "close-left-members": close_left_members, "staff-chat": staff_chat, "review-account": review_account,
-                                 "instagram-names": instagram_names, "ig-check": ig_check, "test-words-preview": lambda db: __import__("app.services.test_words", fromlist=["x"]).run(db, False), "test-words-fix": lambda db: __import__("app.services.test_words", fromlist=["x"]).run(db, True), "lead-chat-preview": lambda db: __import__("app.services.lead_chat", fromlist=["x"]).backfill(db, False), "lead-chat-fix": lambda db: __import__("app.services.lead_chat", fromlist=["x"]).backfill(db, True), "contracts-preview": lambda db: __import__("app.services.contract", fromlist=["x"]).backfill(db, False), "contracts-fix": lambda db: __import__("app.services.contract", fromlist=["x"]).backfill(db, True), "ig-content-preview": lambda db: __import__("app.services.content_ig", fromlist=["x"]).sync(db, None, commit=False), "ig-content-fix": lambda db: __import__("app.services.content_ig", fromlist=["x"]).sync(db, None), "ads-sync": lambda db: ads_sync_cli(db, int(sys.argv[2]) if len(sys.argv) > 2 else 7), "fx-sync": lambda db: fx_sync(db, int(sys.argv[2]) if len(sys.argv) > 2 else 40), "binotel-sync": binotel_sync, "birthdays": birthdays,
+                                 "instagram-names": instagram_names, "ig-check": ig_check, "test-words-preview": lambda db: __import__("app.services.test_words", fromlist=["x"]).run(db, False), "test-words-fix": lambda db: __import__("app.services.test_words", fromlist=["x"]).run(db, True), "lead-chat-preview": lambda db: __import__("app.services.lead_chat", fromlist=["x"]).backfill(db, False), "lead-chat-fix": lambda db: __import__("app.services.lead_chat", fromlist=["x"]).backfill(db, True), "contracts-preview": lambda db: __import__("app.services.contract", fromlist=["x"]).backfill(db, False), "contracts-fix": lambda db: __import__("app.services.contract", fromlist=["x"]).backfill(db, True), "ig-content-preview": lambda db: __import__("app.services.content_ig", fromlist=["x"]).sync(db, None, commit=False), "ig-content-fix": lambda db: __import__("app.services.content_ig", fromlist=["x"]).sync(db, None), "ads-sync": lambda db: ads_sync_cli(db, int(sys.argv[2]) if len(sys.argv) > 2 else 7), "fx-sync": lambda db: fx_sync(db, int(sys.argv[2]) if len(sys.argv) > 2 else 40), "binotel-sync": binotel_sync, "bot-check": lambda db: __import__("app.services.bot", fromlist=["x"]).check(db), "birthdays": birthdays,
                                  "test-bpt2": lambda db: __import__("app.services.test_data", fromlist=["seed_bpt2"]).seed_bpt2(db),
                                  "about-add": lambda db: about_add(db, sys.argv[2]),
                                  "final-bonus-preview": lambda db: __import__("app.modules.assessment.router", fromlist=["x"]).final_bonus_backfill(db, False, *[__import__("datetime").date.fromisoformat(x) for x in sys.argv[2:4]]),
