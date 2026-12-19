@@ -54,6 +54,15 @@ server {
     }
     # PWA manifest: the right type so phones offer «Install app».
     location = /manifest.webmanifest { default_type application/manifest+json; try_files $uri =404; }
+    # «Диагностика»: the school's test page (inline scripts) runs in this empty frame. CSP sandbox gives it no origin
+    # (no access to the site's storage or API, even if opened directly); it may only be framed by our own pages.
+    location = /diag-frame.html {
+        add_header Content-Security-Policy "sandbox allow-scripts allow-popups; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src data: blob: https:; media-src data: blob: https:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy no-referrer always;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri =404;
+    }
     location / { try_files $uri $uri/ /index.html; }
 
     # QA H-6. Scripts only from this site (no inline scripts); fonts from Google Fonts; images may be https
