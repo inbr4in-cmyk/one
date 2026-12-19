@@ -1,0 +1,1 @@
+import{o as e,s as t}from"./http-B65FlgkU.js";var n={report:n=>e.get(`/ads/report${t(n)}`),sync:()=>e.post(`/ads/sync`)},r={get:n=>e.get(`/ads/dashboard${t(n)}`)};export{r as n,n as t};
