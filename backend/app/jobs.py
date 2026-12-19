@@ -442,6 +442,22 @@ async def minutely(db: AsyncSession) -> dict:
         except Exception as e:  # never stop the other jobs of the minute
             await db.rollback()
             out["ig_content"] = {"error": type(e).__name__}
+        from app.services import smm as _smm  # ТЗ SMM v5 п. 6.3: subscribers, likes and comments of the week
+        try:
+            out["smm_stats"] = await _smm.refresh(db)
+        except Exception as e:
+            await db.rollback()
+            out["smm_stats"] = {"error": type(e).__name__}
+    if await once("ig-live", 300):  # ТЗ п. 9: a stream of the plan, found live or missing 30 minutes after its time
+        from app.models.plan import ContentPlanItem
+        from app.services import smm as _smm
+        if await db.scalar(select(ContentPlanItem.id).where(ContentPlanItem.day == today(), ContentPlanItem.status.in_(("planned", "ready")),
+                                                            ContentPlanItem.format.ilike("%эфир%") | ContentPlanItem.format.ilike("%live%")).limit(1)):
+            try:
+                out["ig_live"] = await _smm.live_check(db, get_kv())
+            except Exception as e:
+                await db.rollback()
+                out["ig_live"] = {"error": type(e).__name__}
     if await once("contracts-new", 600):  # owner 17.12.2026: every student who starts studying gets a contract number
         from app.models.contract import Contract as _C
         from app.services import contract as _ct
@@ -870,7 +886,7 @@ if __name__ == "__main__":
     else:
         print(asyncio.run(_run({"minutely": minutely, "nightly": nightly, "leave-followups": leave_followups,
                                  "close-left-members": close_left_members, "staff-chat": staff_chat, "review-account": review_account,
-                                 "instagram-names": instagram_names, "ig-check": ig_check, "test-words-preview": lambda db: __import__("app.services.test_words", fromlist=["x"]).run(db, False), "test-words-fix": lambda db: __import__("app.services.test_words", fromlist=["x"]).run(db, True), "lead-chat-preview": lambda db: __import__("app.services.lead_chat", fromlist=["x"]).backfill(db, False), "lead-chat-fix": lambda db: __import__("app.services.lead_chat", fromlist=["x"]).backfill(db, True), "contracts-preview": lambda db: __import__("app.services.contract", fromlist=["x"]).backfill(db, False), "contracts-fix": lambda db: __import__("app.services.contract", fromlist=["x"]).backfill(db, True), "ig-content-preview": lambda db: __import__("app.services.content_ig", fromlist=["x"]).sync(db, None, commit=False), "ig-content-fix": lambda db: __import__("app.services.content_ig", fromlist=["x"]).sync(db, None), "ads-sync": lambda db: ads_sync_cli(db, int(sys.argv[2]) if len(sys.argv) > 2 else 7), "fx-sync": lambda db: fx_sync(db, int(sys.argv[2]) if len(sys.argv) > 2 else 40), "binotel-sync": binotel_sync, "bot-check": lambda db: __import__("app.services.bot", fromlist=["x"]).check(db), "birthdays": birthdays,
+                                 "instagram-names": instagram_names, "ig-check": ig_check, "test-words-preview": lambda db: __import__("app.services.test_words", fromlist=["x"]).run(db, False), "test-words-fix": lambda db: __import__("app.services.test_words", fromlist=["x"]).run(db, True), "lead-chat-preview": lambda db: __import__("app.services.lead_chat", fromlist=["x"]).backfill(db, False), "lead-chat-fix": lambda db: __import__("app.services.lead_chat", fromlist=["x"]).backfill(db, True), "contracts-preview": lambda db: __import__("app.services.contract", fromlist=["x"]).backfill(db, False), "contracts-fix": lambda db: __import__("app.services.contract", fromlist=["x"]).backfill(db, True), "ig-content-preview": lambda db: __import__("app.services.content_ig", fromlist=["x"]).sync(db, None, commit=False), "ig-content-fix": lambda db: __import__("app.services.content_ig", fromlist=["x"]).sync(db, None), "ads-sync": lambda db: ads_sync_cli(db, int(sys.argv[2]) if len(sys.argv) > 2 else 7), "fx-sync": lambda db: fx_sync(db, int(sys.argv[2]) if len(sys.argv) > 2 else 40), "binotel-sync": binotel_sync, "smm-import-preview": lambda db: __import__("app.services.smm", fromlist=["x"]).import_file(db, sys.argv[2], False), "smm-import-fix": lambda db: __import__("app.services.smm", fromlist=["x"]).import_file(db, sys.argv[2], True), "smm-refresh": lambda db: __import__("app.services.smm", fromlist=["x"]).refresh(db), "bot-check": lambda db: __import__("app.services.bot", fromlist=["x"]).check(db), "birthdays": birthdays,
                                  "test-bpt2": lambda db: __import__("app.services.test_data", fromlist=["seed_bpt2"]).seed_bpt2(db),
                                  "about-add": lambda db: about_add(db, sys.argv[2]),
                                  "final-bonus-preview": lambda db: __import__("app.modules.assessment.router", fromlist=["x"]).final_bonus_backfill(db, False, *[__import__("datetime").date.fromisoformat(x) for x in sys.argv[2:4]]),

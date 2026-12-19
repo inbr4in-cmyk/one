@@ -17,7 +17,7 @@ from app.models.compliance import (
 from app.models.crm import (
     AdAdInsight, BotSession, AdAgeInsight, AdInsight, Conversation, FxRate, ExternalContact, ExternalMessage, Lead, LeadEvent, LeadStage, LeadStageAccess, NotLead, PhoneCall, Pipeline,
 )
-from app.models.plan import ContentPlanItem, PlanStudents, SalesPlan, SalesPlanNorm  # noqa: F401
+from app.models.plan import ContentPlanItem, PlanStudents, SalesPlan, SalesPlanNorm, SmmCompetitor, SmmMedia, SmmStat  # noqa: F401
 from app.models.methodist import MethodistMark, ParentFeedback  # noqa: F401
 from app.models.certificate import Certificate  # noqa: F401
 from app.models.vocab import HomeworkVocab, VocabAttempt, VocabTopic  # noqa: F401

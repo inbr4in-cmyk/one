@@ -1,7 +1,10 @@
 """Sales plan by week and branch (owner's ТЗ, 08.12.2026): the director sets it, the programme counts the fact."""
 from datetime import date
 
-from sqlalchemy import Date, Integer, String, Text, UniqueConstraint
+from datetime import datetime
+
+from sqlalchemy import Boolean, Date, DateTime, Integer, String, Text, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, IdMixin, TimestampMixin
@@ -82,3 +85,53 @@ class ContentPlanItem(IdMixin, TimestampMixin, Base):
     marked_by: Mapped[IntN]
     marked_at: Mapped[DTN]
     uploaded_by: Mapped[IntN]
+
+
+class SmmStat(IdMixin, TimestampMixin, Base):
+    """One week of one platform (ТЗ SMM v5 п. 6.3, data from 07.12.2026). Instagram fills what it can by itself
+    (subscribers, posts, likes, comments: names in `auto`); the rest and TikTok are typed by the SMM or the director."""
+    __tablename__ = "smm_stats"
+    __table_args__ = (UniqueConstraint("week_start", "platform"),)
+
+    week_start: Mapped[date] = mapped_column(Date, index=True)  # Monday
+    platform: Mapped[str] = mapped_column(String(32))  # Instagram | TikTok
+    followers: Mapped[IntN]
+    posts: Mapped[IntN]
+    reach: Mapped[IntN]
+    views: Mapped[IntN]
+    likes: Mapped[IntN]
+    comments: Mapped[IntN]
+    saves: Mapped[IntN]
+    shares: Mapped[IntN]
+    auto: Mapped[list] = mapped_column(JSONB, default=list)
+    check: Mapped[StrN] = mapped_column(String(255), nullable=True)  # «проверить: …», shown to the director
+    updated_by: Mapped[IntN]
+
+
+class SmmCompetitor(IdMixin, TimestampMixin, Base):
+    """«Конкуренты» (ТЗ SMM v5 п. 15.2): what competitors did and what it means for One English's content."""
+    __tablename__ = "smm_competitors"
+
+    report_date: Mapped[date] = mapped_column(Date, index=True)
+    competitor: Mapped[str] = mapped_column(String(255))
+    news: Mapped[str] = mapped_column(Text)
+    takeaway: Mapped[TextN] = mapped_column(Text, nullable=True)
+    source: Mapped[TextN] = mapped_column(Text, nullable=True)
+    trend: Mapped[StrN] = mapped_column(String(255), nullable=True)
+    unconfirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_by: Mapped[IntN]
+    archived_at: Mapped[DTN]
+
+
+class SmmMedia(IdMixin, TimestampMixin, Base):
+    """A post or Reels of the school's Instagram as the platform last read it (likes and comments for the statistics)."""
+    __tablename__ = "smm_media"
+
+    media_id: Mapped[str] = mapped_column(String(64), unique=True)
+    username: Mapped[str] = mapped_column(String(120))
+    kind: Mapped[str] = mapped_column(String(16))  # FEED | REELS
+    posted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    permalink: Mapped[StrN] = mapped_column(String(500), nullable=True)
+    caption: Mapped[StrN] = mapped_column(String(300), nullable=True)
+    likes: Mapped[IntN]
+    comments: Mapped[IntN]

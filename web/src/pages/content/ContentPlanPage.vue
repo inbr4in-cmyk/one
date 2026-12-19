@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton, UiCard, UiChip, UiDrawer, UiEmptyState, UiIcon, UiInput, UiModal, UiSegmented, UiSkeleton } from '@/components/ui'
+import { UiButton, UiCard, UiChip, UiDrawer, UiEmptyState, UiIcon, UiInput, UiModal, UiSegmented, UiSkeleton, UiTabs } from '@/components/ui'
+import SmmCompetitors from '@/components/content/SmmCompetitors.vue'
+import SmmStats from '@/components/content/SmmStats.vue'
 import { contentApi, type ContentImport, type ContentItem, type ContentStatus, type ContentWeek } from '@/api/content'
 import { useToastStore } from '@/stores/toast'
 import type { Locale } from '@/i18n'
@@ -17,6 +19,9 @@ const data = ref<ContentWeek | null>(null)
 const loading = ref(true)
 const week = ref(isoDate(schoolNow()))
 const todayIso = isoDate(schoolNow())
+// ТЗ SMM v5 п. 6.3, 15 (owner 19.12.2026): statistics and competitors next to the plan
+const view = ref<'plan' | 'stats' | 'comp'>('plan')
+const views = computed(() => (['plan', 'stats', 'comp'] as const).map((v) => ({ value: v, label: t(`nv.smm.tabs.${v}`) })))
 
 async function load() {
   loading.value = true
@@ -128,9 +133,15 @@ function openImport() {
   <div class="ph">
     <div><h1>{{ t('nav.content') }}</h1></div>
     <span class="sp" />
-    <UiButton icon="dl" data-testid="content-template" @click="contentApi.template()">{{ t('nv.content.template') }}</UiButton>
-    <UiButton v-if="data?.can_edit" variant="primary" icon="file" data-testid="content-import" @click="openImport">{{ t('nv.content.load') }}</UiButton>
+    <template v-if="view === 'plan'">
+      <UiButton icon="dl" data-testid="content-template" @click="contentApi.template()">{{ t('nv.content.template') }}</UiButton>
+      <UiButton v-if="data?.can_edit" variant="primary" icon="file" data-testid="content-import" @click="openImport">{{ t('nv.content.load') }}</UiButton>
+    </template>
   </div>
+  <UiTabs v-model="view" :items="views" class="vtabs" />
+  <SmmStats v-if="view === 'stats'" />
+  <SmmCompetitors v-else-if="view === 'comp'" />
+  <template v-else>
   <div class="toolbar wk">
     <UiButton size="sm" variant="ghost" icon="arrow" class="flip" :aria-label="t('nv.content.prev')" @click="shift(-7)" />
     <b class="wk-t">{{ span }}</b>
@@ -175,6 +186,7 @@ function openImport() {
         </span>
       </button>
     </UiCard>
+  </template>
   </template>
 
   <UiDrawer :open="cur !== null" :title="cur ? `${cur.code} · ${cur.format}` : ''" @update:open="(v) => !v && (cur = null)">
@@ -226,6 +238,7 @@ function openImport() {
 
 <style scoped>
 .wk { align-items: center; gap: 8px }
+.vtabs { margin-bottom: 12px }
 .wk-t { font-size: 15px; min-width: 150px; text-align: center }
 .wk-s { width: auto; margin-left: auto }
 .flip :deep(svg) { transform: scaleX(-1) }

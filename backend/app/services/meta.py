@@ -308,11 +308,12 @@ async def ig_accounts(client: httpx.AsyncClient) -> tuple[list[dict], list[str]]
     return [{"id": data.get("id") or who, "username": data.get("username"), "token": token}], []
 
 
-async def ig_recent(client: httpx.AsyncClient, acc: dict, since: datetime, pages: int = 6) -> tuple[list[dict], list[str]]:
+async def ig_recent(client: httpx.AsyncClient, acc: dict, since: datetime, pages: int = 6,
+                    fields: str = MEDIA_FIELDS, stories: bool = True) -> tuple[list[dict], list[str]]:
     """Posts and Reels since a moment plus the stories live now (Instagram keeps stories 24 hours)."""
     token, out, problems = acc["token"], [], []
     base = _ig_graph(token)
-    url, params = f"{base}/{acc['id']}/media", {"fields": MEDIA_FIELDS, "limit": 50}
+    url, params = f"{base}/{acc['id']}/media", {"fields": fields, "limit": 50}
     for _ in range(pages):  # 50 posts a page
         code, data = await _get(client, url, token, params)
         if err := _err(code, data, token):
@@ -325,12 +326,30 @@ async def ig_recent(client: httpx.AsyncClient, acc: dict, since: datetime, pages
             break
         url, params = nxt, {}
     out = [m for m in out if _ts(m.get("timestamp")) >= since]
+    if not stories:
+        return out, problems
     code, data = await _get(client, f"{base}/{acc['id']}/stories", token, {"fields": MEDIA_FIELDS})
     if err := _err(code, data, token):
         problems.append(f"@{acc.get('username')} stories: {err}")
     else:
         out += [{**m, "media_product_type": "STORY"} for m in data.get("data") or []]
     return out, problems
+
+
+async def ig_followers(client: httpx.AsyncClient, acc: dict) -> int | None:
+    token = acc["token"]
+    code, data = await _get(client, f"{_ig_graph(token)}/{acc['id']}", token, {"fields": "followers_count"})
+    return data.get("followers_count") if _err(code, data, token) is None else None
+
+
+async def ig_live(client: httpx.AsyncClient, acc: dict) -> tuple[list[dict], str | None]:
+    """The account's broadcast that is live right now (empty when none), or a problem."""
+    token = acc["token"]
+    code, data = await _get(client, f"{_ig_graph(token)}/{acc['id']}/live_media", token,
+                            {"fields": "id,media_type,media_product_type,timestamp"})
+    if err := _err(code, data, token):
+        return [], err
+    return list(data.get("data") or []), None
 
 
 def _ts(v) -> datetime:
