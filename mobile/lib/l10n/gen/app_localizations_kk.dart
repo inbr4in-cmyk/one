@@ -1825,4 +1825,10 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String get signInByPhone => 'Телефонмен кіру';
+
+  @override
+  String get teacherNotes => 'Мұғалімнің кері байланысы';
+
+  @override
+  String get teacherNotesEmpty => 'Мұғалім әлі жазбаған';
 }

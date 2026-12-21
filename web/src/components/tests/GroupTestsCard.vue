@@ -33,10 +33,13 @@ const bank = computed(() => {
   const sorted = [...mine].sort((x, y) => Number(x.kind === 'final') - Number(y.kind === 'final') || x.title.localeCompare(y.title, undefined, { numeric: true }))
   const out: { kind: TestKind; title: string; test: Test | null }[] = sorted.map((x) => ({ kind: x.kind, title: x.title, test: x }))
   const titles = new Set(mine.map((x) => x.title.trim().toLowerCase()))
+  // named by the level: «Beginner Progress Test 1», «Beginner Final Test» (owner, 21.12.2026)
+  const lvl = refs.levels.find((l) => l.id === levelId.value)?.name ?? ''
+  const named = (x: string) => (lvl ? `${lvl} ${x}` : x)
   let n = mine.filter((x) => x.kind === 'progress').length + 1
-  while (titles.has(`progress test ${n}`)) n++
-  out.push({ kind: 'progress', title: `Progress Test ${n}`, test: null })
-  if (!mine.some((x) => x.kind === 'final')) out.push({ kind: 'final', title: 'Final Test', test: null })
+  while (titles.has(named(`Progress Test ${n}`).toLowerCase()) || titles.has(`progress test ${n}`)) n++
+  out.push({ kind: 'progress', title: named(`Progress Test ${n}`), test: null })
+  if (!mine.some((x) => x.kind === 'final')) out.push({ kind: 'final', title: named('Final Test'), test: null })
   return out
 })
 

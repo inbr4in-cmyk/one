@@ -160,9 +160,10 @@ async def seed_bpt2(db: AsyncSession) -> dict:
     level = await db.scalar(select(Level).where(func.lower(Level.name) == "beginner", Level.archived_at.is_(None)))
     if level is None:
         return {"created": False, "reason": "no level named Beginner"}
-    if await db.scalar(select(Test.id).where(Test.level_id == level.id, Test.title == TITLE, Test.archived_at.is_(None))):
+    if await db.scalar(select(Test.id).where(Test.level_id == level.id, Test.title.in_((TITLE, f"{level.name} Progress Test 2")),
+                                             Test.archived_at.is_(None))):
         return {"created": False, "reason": "already there"}
-    t = Test(kind="progress", title=TITLE, level_id=level.id, max_score=100, time_limit_min=sum(p["minutes"] for p, _ in PARTS),
+    t = Test(kind="progress", title=f"{level.name} Progress Test 2", level_id=level.id, max_score=100, time_limit_min=sum(p["minutes"] for p, _ in PARTS),
              is_published=True, scale=[], parts=[p for p, _ in PARTS])
     db.add(t)
     await db.flush()

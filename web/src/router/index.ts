@@ -59,6 +59,7 @@ const portalRoutes: RouteRecordRaw[] = [
   portal('rules', 'portal-rules', 'nav.rules', () => import('@/pages/RulesPage.vue')),
   portal('teachers/:id(\\d+)', 'portal-teacher', 'nv.profile.title', () => import('@/pages/staff/ProfilePage.vue')),
   portal('freeze', 'portal-freeze', 'nv.fz.title', () => import('@/pages/portal/PortalFreeze.vue')),
+  portal('feedback-teacher', 'portal-teacher-notes', 'nv.tn.title', () => import('@/pages/portal/PortalTeacherNotes.vue')),
   portal('profile', 'portal-profile', 'portal.nav.profile', () => import('@/pages/portal/PortalProfile.vue')),
 ]
 

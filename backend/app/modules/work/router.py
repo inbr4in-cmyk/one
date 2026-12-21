@@ -44,7 +44,7 @@ class TaskPatch(In):
 
 
 # Owner, 28.11.2026: the three kinds the task list is filtered by.
-KINDS = {"leave": ("leave",), "absence": ("absence1", "absence2"), "support": ("support",), "trial": ("trial_level",), "debt": ("debt",), "freeze": ("freeze_request",), "kaspi": ("kaspi_payment",)}
+KINDS = {"leave": ("leave",), "absence": ("absence1", "absence2"), "support": ("support",), "trial": ("trial_level",), "debt": ("debt",), "freeze": ("freeze_request",), "kaspi": ("kaspi_payment",), "feedback": ("parent_feedback",)}
 
 
 def kind_of(auto_kind: str | None) -> str:
@@ -279,6 +279,10 @@ async def update_task(task_id: int, body: TaskPatch, db: DB, actor: Actor = requ
                 from app.modules.work.trial_level import closed
 
                 await closed(db, t, actor.id, result)
+            if t.auto_kind == "parent_feedback":
+                from app.modules.work.feedback_task import closed as feedback_closed
+
+                await feedback_closed(db, t, actor.id, result)
         # the methodist's dashboard shows «Возвращена на доработку» (ТЗ 15.12.2026)
         if t.status == TaskStatus.REVIEW and body.status == TaskStatus.IN_PROGRESS and is_creator:
             t.extra = {**(t.extra or {}), "returned": True}

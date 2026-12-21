@@ -108,6 +108,7 @@ GoRouter buildRouter(Session session, LockController lock) => GoRouter(
         GoRoute(path: '/help', parentNavigatorKey: rootKey, builder: (_, _) => const HelpScreen()),
         GoRoute(path: '/school', parentNavigatorKey: rootKey, builder: (_, _) => const SchoolScreen()),
         GoRoute(path: '/freeze', parentNavigatorKey: rootKey, builder: (_, _) => const FreezeScreen()),
+        GoRoute(path: '/teacher-notes', parentNavigatorKey: rootKey, builder: (_, _) => const TeacherNotesScreen()),
         GoRoute(path: '/password', parentNavigatorKey: rootKey, builder: (_, _) => const PasswordScreen()),
         GoRoute(
             path: '/homework/:id/words/:tid',

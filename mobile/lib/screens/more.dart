@@ -387,3 +387,46 @@ class _PasswordScreenState extends State<PasswordScreen> {
     );
   }
 }
+
+
+/// «Обратная связь от учителя»: what the teachers wrote about the child each month (owner, 21.12.2026).
+class TeacherNotesScreen extends StatelessWidget {
+  const TeacherNotesScreen({super.key});
+
+  String _date(Object? iso) {
+    final d = iso is String ? DateTime.tryParse(iso) : null;
+    return d == null ? '' : '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.t;
+    final oe = context.oe;
+    final s = context.watch<Session>();
+    final c = s.child;
+    return Scaffold(
+      appBar: NavBar(backLabel: t.navProfile, title: t.teacherNotes, subtitle: s.isParent ? c?.firstName : null),
+      body: c == null
+          ? const Center(child: SizedBox())
+          : Loader<List<Json>>(
+              key: ValueKey('notes-${c.id}'),
+              load: () => context.read<OeApi>().teacherNotes(c.id),
+              builder: (context, rows, reload) => PageList(onRefresh: reload, children: [
+                const ChildPicker(),
+                if (rows.isEmpty) Banner2(title: t.teacherNotesEmpty, tone: Tone.info),
+                for (final r in rows)
+                  OeCard(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(children: [
+                        Expanded(child: Text('${r['teacher'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16))),
+                        Text(_date(r['given_on']), style: TextStyle(color: oe.muted, fontSize: 13)),
+                      ]),
+                      const SizedBox(height: 8),
+                      Text('${r['text'] ?? ''}', style: const TextStyle(fontSize: 15, height: 1.4)),
+                    ]),
+                  ),
+              ]),
+            ),
+    );
+  }
+}

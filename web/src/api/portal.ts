@@ -92,6 +92,11 @@ export const portalApi = {
     http.post<{ status: string }>(`/portal/homework/${hwId}/submit`, body, { silent: true }),
   payments: (id: number) => http.get<PortalPayments>(`/portal/students/${id}/payments`),
   tests: (id: number) => http.get<PortalTest[]>(`/portal/students/${id}/tests`, { silent: true }),
+  /** «Обратная связь» from the teachers */
+  teacherNotes: (id: number) => http.get<PortalTeacherNote[]>(`/portal/students/${id}/parent-feedback`, { silent: true }),
   rate: (lessonId: number, body: { student_id: number; stars: number; comment?: string | null }) =>
     http.post<{ stars: number }>(`/portal/lessons/${lessonId}/rate`, body, { silent: true }),
 }
+
+/** A teacher's monthly feedback about the child (owner, 21.12.2026) */
+export interface PortalTeacherNote { id: number; given_on: string; teacher: string; text: string }

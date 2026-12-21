@@ -68,6 +68,9 @@ class OeApi {
       ];
 
   /// A freeze asked from the app: the last request, the longest freeze, whether one can be asked now.
+  /// «Обратная связь от учителя» (owner, 21.12.2026)
+  Future<List<Json>> teacherNotes(int studentId) async =>
+      ((await client.get('/portal/students/$studentId/parent-feedback')) as List).cast<Json>();
   Future<Json> freezeState(int studentId) async => (await client.get('/portal/students/$studentId/freeze-request')) as Json;
   Future<Json> freezeAsk(int studentId, DateTime from, DateTime to, String reason) async =>
       (await client.post('/portal/students/$studentId/freeze-request', {'starts_on': _iso(from), 'ends_on': _iso(to), 'reason': reason})) as Json;

@@ -41,6 +41,8 @@ String mapServerLink(String? link) {
     case 'attendance':
     case 'tests':
       return '/progress';
+    case 'feedback-teacher':
+      return '/teacher-notes';
     case 'complaints':
     case 'feedback':
       return '/feedback';

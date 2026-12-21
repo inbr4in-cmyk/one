@@ -170,6 +170,18 @@ async def tests(student_id: int, db: DB, actor: CurrentActor) -> list[dict]:
     return out
 
 
+@router.get("/students/{student_id}/parent-feedback")
+async def parent_feedback(student_id: int, db: DB, actor: CurrentActor) -> list[dict]:
+    """«Обратная связь»: what the teachers wrote about the child (owner, 21.12.2026)."""
+    from app.models import ParentFeedback, User
+
+    s = await portal_student(db, actor, student_id)
+    rows = (await db.execute(select(ParentFeedback, User.full_name).join(User, User.id == ParentFeedback.teacher_id)
+                             .where(ParentFeedback.student_id == s.id)
+                             .order_by(ParentFeedback.given_on.desc(), ParentFeedback.id.desc()).limit(60))).all()
+    return [{"id": f.id, "given_on": f.given_on, "teacher": name, "text": f.text} for f, name in rows]
+
+
 class RateIn(In):
     student_id: int
     stars: int = Field(ge=1, le=5)

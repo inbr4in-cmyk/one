@@ -1908,4 +1908,10 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get signInByPhone => 'Войти по телефону';
+
+  @override
+  String get teacherNotes => 'Обратная связь от учителя';
+
+  @override
+  String get teacherNotesEmpty => 'Учитель ещё не писал';
 }

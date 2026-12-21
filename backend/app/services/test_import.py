@@ -109,7 +109,9 @@ async def run(db: AsyncSession, folder: str, commit: bool) -> dict:
         if bad:
             out["errors"].append({"file": name, "problems": bad[:30]})
             continue
-        title = doc["title"].strip()
+        from app.services.test_names import name as test_name
+
+        title = test_name((await db.get(Level, level_id)).name, doc["kind"], doc["title"].strip())  # «Beginner Progress Test 1» (owner, 21.12.2026)
         old = await db.scalar(select(Test).where(Test.level_id == level_id, func.lower(Test.title) == title.lower(), Test.archived_at.is_(None)))
         if old is not None:
             used = await db.scalar(select(func.count()).select_from(Attempt).where(Attempt.test_id == old.id, Attempt.trial.is_(False)))

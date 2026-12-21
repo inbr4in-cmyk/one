@@ -184,9 +184,9 @@ async def test_tests_are_loaded_from_files_with_a_preview(client, db, owner_h, t
     out = await test_import.run(db, str(folder), False)
     assert out["applied"] is False and out["loaded"][0]["questions"] == 4 and out["loaded"][0]["points"] == 8 and out["loaded"][0]["by_hand"] == 1
     assert "correct" in out["errors"][0]["problems"][0]
-    assert await db.scalar(select(Test.id).where(Test.title == "Final Test Import")) is None  # a preview saves nothing
+    assert await db.scalar(select(Test.id).where(Test.title == f"{level_name} Final Test")) is None  # a preview saves nothing
     out = await test_import.run(db, str(folder), True)
-    t = await db.scalar(select(Test).where(Test.title == "Final Test Import", Test.archived_at.is_(None)))
+    t = await db.scalar(select(Test).where(Test.title == f"{level_name} Final Test", Test.archived_at.is_(None)))
     assert t.level_id == level_id and t.max_score == 8 and t.time_limit_min == 16 and t.parts[1]["audio"] == "/api/test-media/imp-l1.mp3"
     assert len(list(await db.scalars(select(Question).where(Question.test_id == t.id)))) == 4
     r = await client.get("/api/test-media/imp-l1.mp3")
@@ -195,7 +195,7 @@ async def test_tests_are_loaded_from_files_with_a_preview(client, db, owner_h, t
     # loading again replaces a test nobody has taken, and leaves one a group already uses
     out = await test_import.run(db, str(folder), True)
     assert out["loaded"][0]["replaced"] is True
-    assert len(list(await db.scalars(select(Test).where(Test.title == "Final Test Import", Test.archived_at.is_(None))))) == 1
+    assert len(list(await db.scalars(select(Test).where(Test.title == f"{level_name} Final Test", Test.archived_at.is_(None))))) == 1
 
 
 async def test_materials_folders_upload_in_pieces_view_and_delete(client, db, owner_h, tmp_path, monkeypatch):

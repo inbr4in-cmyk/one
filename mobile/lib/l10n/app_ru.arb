@@ -1074,5 +1074,7 @@
   "loginLabel": "Логин",
   "loginRequired": "Введите логин",
   "signInByLogin": "Войти по логину",
-  "signInByPhone": "Войти по телефону"
+  "signInByPhone": "Войти по телефону",
+  "teacherNotes": "Обратная связь от учителя",
+  "teacherNotesEmpty": "Учитель ещё не писал"
 }

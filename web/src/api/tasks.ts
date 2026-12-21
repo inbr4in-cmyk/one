@@ -56,7 +56,7 @@ export interface TrialInfo {
 }
 
 /** What a task is about: the list is filtered by it */
-export type TaskKind = 'leave' | 'absence' | 'support' | 'trial' | 'debt' | 'freeze' | 'kaspi' | 'other'
+export type TaskKind = 'leave' | 'absence' | 'support' | 'trial' | 'debt' | 'freeze' | 'kaspi' | 'feedback' | 'other'
 /** A freeze asked from the cabinet: the admin of the branch agrees or declines */
 export interface FreezeAsk { id: number; status: 'pending' | 'approved' | 'declined'; starts_on: string; ends_on: string; reason: string | null; answer: string | null; asked_at: string; decided_at: string | null; student_id?: number | null; student?: string | null; max_days?: number }
 /** A Kaspi payment opened from the app (owner, 15.12.2026): who opened Kaspi, for whom, how much, and what they answered after */

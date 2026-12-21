@@ -537,5 +537,7 @@
   "loginLabel": "Логин",
   "loginRequired": "Логинді енгізіңіз",
   "signInByLogin": "Логинмен кіру",
-  "signInByPhone": "Телефонмен кіру"
+  "signInByPhone": "Телефонмен кіру",
+  "teacherNotes": "Мұғалімнің кері байланысы",
+  "teacherNotesEmpty": "Мұғалім әлі жазбаған"
 }

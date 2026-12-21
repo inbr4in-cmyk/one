@@ -49,7 +49,7 @@ THRESHOLDS = {"progress": 67, "final": 60}
 DECISIONS = {"retake": "Пересдача", "support": "Доп. занятие с support teacher", "repeat": "Повтор уровня",
              "transfer": "Перевод в другую группу"}
 MARK_STATUSES = {"new": "Новый", "work": "В работе", "closed": "Закрыт"}
-METHODS = {"call": "Звонок", "whatsapp": "WhatsApp", "meeting": "Встреча"}
+METHODS = {"call": "Звонок", "whatsapp": "WhatsApp", "meeting": "Встреча", "chat": "Чат"}
 TASK_LABELS = {TaskStatus.NEW: "Новая", TaskStatus.IN_PROGRESS: "В работе", TaskStatus.REVIEW: "Выполнена учителем",
                TaskStatus.DONE: "Закрыта"}
 TEACHING = ("group", "duo", "individual")
@@ -888,6 +888,9 @@ async def add_feedback(student_id: int, body: FeedbackIn, db: DB, actor: Actor =
     f = ParentFeedback(student_id=s.id, teacher_id=teacher, given_on=body.given_on, method=body.method, text=body.text.strip())
     db.add(f)
     await db.flush()
+    from app.modules.work.feedback_task import close_from_card
+
+    await close_from_card(db, teacher, s.id, body.given_on, actor.id)
     await write_audit(db, actor_id=actor.id, action="student.parent_feedback", entity="student", entity_id=s.id,
                       branch_id=s.branch_id, ip=actor.ip, after={"given_on": body.given_on.isoformat(), "method": body.method})
     await db.commit()
@@ -940,20 +943,8 @@ async def teacher_reminders(db) -> int:
             sent += 1
     d = today()
     if d.day == 20 and local(t_now).hour >= 10 and await once(f"feedback-20:{d}", 3 * 86400):
-        th = await thresholds(db)
-        first, last = _month(d)
-        given = set((await db.execute(select(ParentFeedback.teacher_id, ParentFeedback.student_id).where(
-            ParentFeedback.given_on >= first, ParentFeedback.given_on <= last))).all())
-        todo: dict[int, list[str]] = {}
-        for tid, s in (await db.execute(select(Group.teacher_id, Student).join(GroupMember, GroupMember.group_id == Group.id)
-                                        .join(Student, Student.id == GroupMember.student_id).where(
-                Group.archived_at.is_(None), Group.status != "finished", Group.kind.in_(TEACHING), GroupMember.left_on.is_(None),
-                Student.archived_at.is_(None), Student.status == StudentStatus.ACTIVE))).all():
-            a = _age(s.birth_date, d)
-            if a is not None and th["feedback_age_min"] <= a <= th["feedback_age_max"] and (tid, s.id) not in given:
-                todo.setdefault(tid, []).append(s.full_name)
-        for tid, names in todo.items():
-            await notify_user(db, tid, "task", f"Обратная связь родителям: осталось {len(names)}",
-                              body=", ".join(sorted(set(names)))[:500], link="/students")
-            sent += 1
+        # owner, 21.12.2026: a task per student instead of a reminder; its text goes to the parent
+        from app.modules.work.feedback_task import make
+
+        sent += await make(db, d)
     return sent

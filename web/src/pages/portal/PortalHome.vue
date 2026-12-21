@@ -43,6 +43,7 @@ const tiles = computed(() => [
   { to: '/portal/news', icon: 'bell', label: t('nav.news') },
   { to: '/portal/payments', icon: 'wallet', label: t('portal.nav.payments') },
   { to: '/portal/coins', icon: 'coin', label: t('portal.nav.coins') },
+  { to: '/portal/feedback-teacher', icon: 'chat', label: t('nv.tn.title') },
   { to: '/portal/feedback', icon: 'flag', label: t('nav.feedback') },
 ])
 </script>

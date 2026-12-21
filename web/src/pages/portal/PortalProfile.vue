@@ -34,6 +34,7 @@ const links = computed(() => [
   { to: '/portal/about', icon: 'globe', label: t('nav.about') },
   ...myForms.value.map((f) => ({ to: f.path, icon: 'star', label: f.title })),
   { to: '/portal/freeze', icon: 'clock', label: t('nv.fz.title') },
+  { to: '/portal/feedback-teacher', icon: 'chat', label: t('nv.tn.title') },
   { to: '/portal/feedback', icon: 'flag', label: t('nav.feedback') },
   { to: '/portal/rules', icon: 'file', label: t('nav.rules') },
 ])

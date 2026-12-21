@@ -3328,6 +3328,18 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Войти по телефону'**
   String get signInByPhone;
+
+  /// No description provided for @teacherNotes.
+  ///
+  /// In ru, this message translates to:
+  /// **'Обратная связь от учителя'**
+  String get teacherNotes;
+
+  /// No description provided for @teacherNotesEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'Учитель ещё не писал'**
+  String get teacherNotesEmpty;
 }
 
 class _AppLocalizationsDelegate

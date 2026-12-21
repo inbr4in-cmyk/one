@@ -80,6 +80,7 @@ class ProfileScreen extends StatelessWidget {
             if (!s.isParent) link('wallet', t.navPayments, '/payments'),
             if (!s.isParent) link('bell', t.navNotifications, '/notifications'),
             link('globe', t.schoolTitle, '/school', subtitle: t.newsRow),
+            link('chat', t.teacherNotes, '/teacher-notes'),
             link('clock', t.freezeTitle, '/freeze'),
             link('headset', t.helpTitle, '/help'),
             link('flag', t.feedback, '/feedback', bg: oe.warn100, fg: oe.warn),
