@@ -68,7 +68,7 @@ async def _contact(db: AsyncSession, channel: str, external_id: str, name: str |
     return c, True
 
 
-async def _link_lead(db: AsyncSession, contact: ExternalContact, branch_id: int) -> Lead | None:
+async def _link_lead(db: AsyncSession, contact: ExternalContact, branch_id: int, text: str | None = None) -> Lead | None:
     """Existing student/parent → no new lead. Open lead with the same phone → reuse. Otherwise create one."""
     if contact.lead_id or contact.student_id:
         return await db.get(Lead, contact.lead_id) if contact.lead_id else None
@@ -94,6 +94,9 @@ async def _link_lead(db: AsyncSession, contact: ExternalContact, branch_id: int)
                              actor_id=None, meta={}))
             await db.flush()
     source = LeadSource.WHATSAPP if contact.channel == "whatsapp" else LeadSource.INSTAGRAM
+    from app.services.target import source_for
+
+    source = await source_for(db, source, text)  # an ad's ready text → «Таргет» (owner, 21.12.2026)
     name = contact.display_name or (f"@{contact.username}" if contact.username else NO_NAME)
     lead = await create_lead(db, full_name=name, phone=contact.phone, branch_id=branch_id, source=source, owner_id=None,
                              notify=False)
@@ -117,7 +120,7 @@ async def receive(db: AsyncSession, *, channel: str, external_id: str, message_i
     own = await line_branch(db, wa_line)
     branch_id = conv.branch_id if conv else own
     if make_lead:
-        lead = await _link_lead(db, contact, branch_id)
+        lead = await _link_lead(db, contact, branch_id, text)
     else:  # a comment without a request: it is shown in «Входящие», a lead is not made for it
         lead = await db.get(Lead, contact.lead_id) if contact.lead_id else None
     if lead:

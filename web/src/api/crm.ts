@@ -256,7 +256,11 @@ export const sourcesApi = {
   add: (name: string) => http.post<SourceItem>('/crm/sources', { name }),
   rename: (code: string, name: string) => http.patch<SourceItem>(`/crm/sources/${code}`, { name }),
   archive: (code: string) => http.post<void>(`/crm/sources/${code}/archive`, {}),
+  target: () => http.get<TargetCfg>('/crm/target', { silent: true }),
+  saveTarget: (v: TargetCfg) => http.put<TargetCfg>('/crm/target', v),
 }
+/** «Шаблоны таргета»: an ad's ready first message → this source */
+export interface TargetCfg { source: string | null; phrases: string[] }
 
 export interface PhoneCallRow {
   id: number

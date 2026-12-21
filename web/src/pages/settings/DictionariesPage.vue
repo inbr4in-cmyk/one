@@ -85,6 +85,24 @@ async function addSrc() {
     busy.value = false
   }
 }
+const target = reactive<{ source: string; text: string }>({ source: '', text: '' })
+const targetOptions = computed(() => [{ value: '', label: '—' }, ...srcShown.value.map((x) => ({ value: x.code, label: x.name }))])
+async function loadTarget() {
+  const v = await sourcesApi.target()
+  target.source = v.source ?? ''
+  target.text = v.phrases.join('\n')
+}
+async function saveTarget() {
+  busy.value = true
+  try {
+    const v = await sourcesApi.saveTarget({ source: target.source || null, phrases: target.text.split('\n').map((x) => x.trim()).filter(Boolean) })
+    target.source = v.source ?? ''
+    target.text = v.phrases.join('\n')
+    toast.ok(t('dict.saved'))
+  } finally {
+    busy.value = false
+  }
+}
 async function saveSrc() {
   if (!srcEdit.code || srcEdit.name.trim().length < 2) return
   busy.value = true
@@ -312,7 +330,10 @@ function loadTab() {
   if (tab.value === 'expenses' && !cats.value) loadCats()
   if (tab.value === 'stages' && !pipelines.value) loadPipelines()
   if (tab.value === 'packages' && !packages.value) loadPackages()
-  if (tab.value === 'sources') void sources.load(true)
+  if (tab.value === 'sources') {
+    void sources.load(true)
+    void loadTarget()
+  }
   if (tab.value === 'rooms' && !roomsBy.value) loadRooms()
 }
 onMounted(() => {
@@ -361,7 +382,8 @@ watch(tab, loadTab)
   </UiCard>
 
   <!-- «Откуда узнал» -->
-  <UiCard v-else-if="tab === 'sources'">
+  <template v-else-if="tab === 'sources'">
+  <UiCard>
     <form class="add-row" @submit.prevent="addSrc">
       <UiInput v-model="srcNew" :label="t('dict.newSource')" :placeholder="t('dict.sourcePh')" :maxlength="60" />
       <UiButton type="submit" variant="navy" icon="plus" :loading="busy">{{ t('common.add') }}</UiButton>
@@ -381,6 +403,14 @@ watch(tab, loadTab)
       </template>
     </div>
   </UiCard>
+  <UiCard :title="t('dict.target')">
+    <form class="target-form" @submit.prevent="saveTarget">
+      <UiField :label="t('dict.targetSource')"><UiSelect v-model="target.source" :options="targetOptions" :label="t('dict.targetSource')" block /></UiField>
+      <UiTextarea v-model="target.text" :label="t('dict.targetPhrases')" :rows="5" :maxlength="5000" />
+      <div><UiButton type="submit" variant="navy" :loading="busy">{{ t('common.save') }}</UiButton></div>
+    </form>
+  </UiCard>
+  </template>
 
   <!-- levels and prices -->
   <UiCard v-else-if="tab === 'levels'" flush>
@@ -591,4 +621,5 @@ watch(tab, loadTab)
 .br-card { margin-bottom: 12px }
 .br-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 14px 16px; border-bottom: 1px solid var(--line) }
 .br-head .grow { display: grid; gap: 2px }
+.target-form { display: grid; gap: 12px; }
 </style>

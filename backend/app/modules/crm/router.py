@@ -1181,3 +1181,49 @@ async def archive_source(code: str, db: DB, actor: Actor = require("settings", "
     if code in SYSTEM_SOURCES:
         raise bad_request("Этот источник система ставит сама, его можно только переименовать")
     await _update_source(db, actor, code, hidden=True)
+
+
+# ---- «Шаблоны таргета»: an ad's ready first message makes the lead's source «Таргет» (owner, 21.12.2026) ----
+class TargetIn(In):
+    source: str | None = Field(default=None, max_length=16)
+    phrases: list[str] = Field(default_factory=list, max_length=50)
+
+
+@router.get("/target")
+async def get_target(db: DB, actor: Actor = require_staff()) -> dict:
+    from app.services import target
+
+    cfg = await target.stored(db)
+    code, _ = await target.config(db)
+    return {"source": code, "phrases": cfg["phrases"]}
+
+
+@router.put("/target")
+async def put_target(body: TargetIn, db: DB, actor: Actor = require("settings", "edit")) -> dict:
+    from app.models import Setting
+    from app.services import target
+
+    sources = await list_sources(db)
+    if body.source and not any(s.code == body.source and not s.hidden for s in sources):
+        raise bad_request("Нет такого источника")
+    phrases: list[str] = []
+    for p in body.phrases:
+        p = " ".join(p.split())[:200]
+        if len(target.norm(p)) < 5:
+            if p:
+                raise bad_request(f"Слишком короткая фраза: {p}")
+            continue
+        if target.norm(p) not in {target.norm(x) for x in phrases}:
+            phrases.append(p)
+    value = {"source": body.source, "phrases": phrases}
+    row = await db.scalar(select(Setting).where(Setting.key == target.KEY))
+    if row is None:
+        row = Setting(key=target.KEY, value={"v": value}, updated_by=actor.id)
+        db.add(row)
+    else:
+        row.value, row.updated_by = {"v": value}, actor.id
+    await db.flush()
+    await write_audit(db, actor_id=actor.id, action="lead_target.update", entity="setting", entity_id=row.id, ip=actor.ip,
+                      after={"v": value})
+    await db.commit()
+    return await get_target(db, actor)
