@@ -106,6 +106,7 @@ class BalanceOut(BaseModel):
 
 class StudentOut(StudentListOut):
     birth_date: date | None
+    portal_login: str | None = None  # the login of a student without his own phone
     photo_url: str | None
     source: str | None
     notes: str | None

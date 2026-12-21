@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime, time, timedelta
 
 from fastapi import APIRouter, Query
@@ -186,6 +187,25 @@ async def _to_family(db: DB, s: Student, phone: str) -> bool:
     return True
 
 
+async def _family_phone(db: DB, s: Student, phone: str) -> bool:
+    """Owner, 21.12.2026: brothers and sisters without their own phones get the mother's number typed into the child's
+    «Телефон». A number that is already another child's or a parent's: the child joins that family cabinet as the
+    parent's number (no «Ученик с таким телефоном уже есть»); the card's own phone stays empty."""
+    sibling = await db.scalar(select(Student).where(Student.phone == phone, Student.id != s.id, Student.archived_at.is_(None))
+                              .order_by(Student.id).limit(1))
+    u = await db.scalar(select(User).where(User.phone == phone))
+    if sibling is None and (u is None or u.kind != UserKind.PARENT):
+        return False
+    if u is not None and u.kind == UserKind.STAFF:
+        raise conflict("Этот телефон принадлежит сотруднику")
+    surname = (sibling or s).full_name.split()[0]
+    await add_guardian(db, s, GuardianIn(full_name=u.full_name if u and u.kind == UserKind.PARENT else f"Родитель {surname}", phone=phone))
+    if sibling is not None and sibling.user_id is None:
+        await add_guardian(db, sibling, GuardianIn(full_name=f"Родитель {surname}", phone=phone))
+    await db.flush()
+    return True
+
+
 async def add_guardian(db: DB, student: Student, g: GuardianIn) -> StudentGuardian:
     u = await family_account(db, g.phone, g.full_name, g.locale)
     link = await db.scalar(select(StudentGuardian).where(StudentGuardian.student_id == student.id, StudentGuardian.user_id == u.id))
@@ -231,6 +251,7 @@ async def card(db: DB, s: Student, actor: Actor) -> StudentOut:
         birth_date=s.birth_date, photo_url=s.photo_url, source=s.source, notes=s.notes, contract_no=s.contract_no, contract_date=s.contract_date,
         name_en=s.name_en, gender=s.gender, study_start=s.study_start, sales_user_id=s.sales_user_id, office_user_id=s.office_user_id, user_id=s.user_id, stars=s.stars,
         coins=await coin_balance(db, s.id),
+        portal_login=await db.scalar(select(User.login).where(User.id == s.user_id)) if s.user_id else None,
         balance=BalanceOut(lessons_paid=s.lessons_paid, lessons_done=s.lessons_done, lessons_left=s.lessons_left,
                            money_balance=s.money_balance, lesson_price=s.balance_lesson_price),
         guardians=[GuardianOut(id=g.id, user_id=u.id, full_name=u.full_name, phone=_phone(actor, g.whatsapp or u.phone),
@@ -380,8 +401,6 @@ async def create_student(body: StudentIn, db: DB, actor: Actor = require("studen
         raise bad_request("Неизвестный статус")
     _birth_ok(body.birth_date)
     phone = normalize_phone(body.phone) if body.phone else None
-    if phone and await db.scalar(select(Student).where(Student.phone == phone, Student.archived_at.is_(None))):
-        raise conflict("Ученик с таким телефоном уже есть")
     contract_no = (body.contract_no or "").strip() or None
     await _contract_free(db, contract_no)
     level = await db.get(Level, body.level_id) if body.level_id else None
@@ -391,6 +410,8 @@ async def create_student(body: StudentIn, db: DB, actor: Actor = require("studen
                 balance_lesson_price=level.lesson_price if level else 0)
     db.add(s)
     await db.flush()
+    if phone and await _family_phone(db, s, phone):
+        s.phone = phone = None
     # A child's card with the mother's number: the family cabinet of that number is the way in, no second account.
     if body.create_account and phone and phone not in {normalize_phone(g.phone) for g in body.guardians}:
         if not await _to_family(db, s, phone):
@@ -431,6 +452,95 @@ async def give_account(student_id: int, db: DB, actor: Actor = require("students
     return await card(db, s, actor)
 
 
+LOGIN_RE = re.compile(r"^[a-z0-9][a-z0-9._]{2,31}$")
+TRANSLIT = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъыьэюяәғқңөұүһі",
+                    ["a", "b", "v", "g", "d", "e", "e", "zh", "z", "i", "y", "k", "l", "m", "n", "o", "p", "r", "s", "t", "u",
+                     "f", "kh", "ts", "ch", "sh", "sh", "", "y", "", "e", "yu", "ya", "a", "g", "k", "n", "o", "u", "u", "h", "i"]))
+
+
+def _latin(word: str) -> str:
+    return "".join(TRANSLIT.get(c, c) for c in word.lower() if c.isalnum() and (c in TRANSLIT or c.isascii()))
+
+
+async def suggest_login(db: DB, s: Student) -> str:
+    """«Фамилия Имя» → «familiya.i»; the English name of the card first, when it is filled."""
+    words = (s.name_en or s.full_name).split()
+    base = _latin(words[0]) if words else ""
+    if len(words) > 1 and (first := _latin(words[1])):
+        base = f"{base}.{first[0]}"
+    base = (base or "student")[:24]
+    if len(base) < 3:
+        base = f"{base}{s.id}"
+    login, n = base, 1
+    while await db.scalar(select(User.id).where(User.login == login)):
+        n += 1
+        login = f"{base}{n}"
+    return login
+
+
+class LoginAccessIn(BaseModel):
+    login: str | None = Field(default=None, max_length=32)
+
+
+@router.post("/{student_id}/login")
+async def login_access(student_id: int, body: LoginAccessIn, db: DB, actor: Actor = require("students", "edit")) -> dict:
+    """Owner, 21.12.2026: a student without his own phone signs in with a login and a password the school gives him.
+    The password is shown once; pressing again makes a new one (the old one and every open session stop working)."""
+    import secrets
+
+    from app.core.security import hash_password
+    from app.modules.auth import service as auth_service
+
+    s = await get_student_scoped(db, actor, student_id, "students", "edit")
+    if s.archived_at is not None:
+        raise bad_request("Ученик в архиве")
+    u = await db.get(User, s.user_id) if s.user_id else None
+    if u is not None and u.kind != UserKind.STUDENT:
+        raise bad_request("Ученик входит через кабинет родителя")
+    login = (body.login or "").strip().lower() or (u.login if u and u.login else await suggest_login(db, s))
+    if not LOGIN_RE.match(login) or login.replace(".", "").replace("_", "").isdigit():
+        raise bad_request("Логин: от 3 до 32 латинских букв и цифр, можно точку")
+    if await db.scalar(select(User.id).where(User.login == login, User.id != (u.id if u else 0))):
+        raise conflict("Такой логин уже занят")
+    password = "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(8))
+    created = u is None
+    if u is None:
+        u = User(kind=UserKind.STUDENT, full_name=s.full_name, phone=None, locale="ru")
+        db.add(u)
+        await db.flush()
+        await ensure_role(db, u, UserKind.STUDENT)
+        s.user_id = u.id
+    else:
+        await auth_service.revoke_all(db, u.id, "login_password")
+    u.login, u.password_hash = login, hash_password(password)
+    await write_audit(db, actor_id=actor.id, action="student.login_access", entity="student", entity_id=s.id,
+                      branch_id=s.branch_id, ip=actor.ip, after={"login": login, "created": created})
+    await db.commit()
+    return {"login": login, "password": password}
+
+
+class ParentPhoneIn(BaseModel):
+    relation: str | None = Field(default=None, max_length=32)
+
+
+@router.post("/{student_id}/phone-to-parent", response_model=StudentOut)
+async def phone_to_parent(student_id: int, body: ParentPhoneIn, db: DB, actor: Actor = require("students", "edit")) -> StudentOut:
+    """«Это номер родителя» (owner, 21.12.2026): the number in the child's «Телефон» is the mother's or father's. It moves
+    to «Родители», the child's field is emptied; brothers and sisters with the same number share one family cabinet."""
+    s = await get_student_scoped(db, actor, student_id, "students", "edit")
+    if not s.phone:
+        raise bad_request("У ученика нет телефона")
+    phone, relation = s.phone, (body.relation or "").strip() or None
+    surname = s.full_name.split()[0]
+    await add_guardian(db, s, GuardianIn(full_name=f"{relation or 'Родитель'} {surname}", phone=phone, relation=relation))
+    s.phone = None
+    await write_audit(db, actor_id=actor.id, action="student.parent_phone", entity="student", entity_id=s.id,
+                      branch_id=s.branch_id, ip=actor.ip, note="Телефон ученика перенесён в «Родители»")
+    await db.commit()
+    await db.refresh(s)
+    return await card(db, s, actor)
+
+
 @router.post("/{student_id}/password-reset", status_code=204)
 async def reset_password(student_id: int, db: DB, actor: Actor = require("students", "edit")) -> None:
     """The student's own password is forgotten: he signs in with the birth date again and every open session ends."""
@@ -440,6 +550,8 @@ async def reset_password(student_id: int, db: DB, actor: Actor = require("studen
     u = await db.get(User, s.user_id) if s.user_id else None
     if u is None or u.kind != UserKind.STUDENT:
         raise bad_request("У ученика нет доступа в кабинет")
+    if u.login and not u.phone:
+        raise bad_request("Ученик входит по логину: выдайте новый пароль")
     u.password_hash = None
     await auth_service.revoke_all(db, u.id, "password_reset")
     await write_audit(db, actor_id=actor.id, action="student.password_reset", entity="student", entity_id=s.id,
@@ -584,10 +696,12 @@ async def update_student(student_id: int, body: StudentPatch, db: DB, actor: Act
     if "phone" in data and data["phone"]:
         data["phone"] = normalize_phone(data["phone"])
     if data.get("phone") and data["phone"] != s.phone:
-        if await db.scalar(select(Student.id).where(Student.phone == data["phone"], Student.id != s.id,
-                                                    Student.archived_at.is_(None))):
+        if s.user_id is None and await _family_phone(db, s, data["phone"]):
+            data.pop("phone")  # a child without his own sign-in gets the family's number
+        elif await db.scalar(select(Student.id).where(Student.phone == data["phone"], Student.id != s.id,
+                                                      Student.archived_at.is_(None))):
             raise conflict("Ученик с таким телефоном уже есть")
-        if s.user_id and await db.scalar(select(User.id).where(User.phone == data["phone"], User.id != s.user_id)):
+        elif s.user_id and await db.scalar(select(User.id).where(User.phone == data["phone"], User.id != s.user_id)):
             raise conflict("Этот телефон уже используется другим аккаунтом")
     for k, v in data.items():
         setattr(s, k, v)

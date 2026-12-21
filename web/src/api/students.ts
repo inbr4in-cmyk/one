@@ -55,6 +55,8 @@ export interface Student extends StudentListItem {
   sales_user_id: number | null
   office_user_id: number | null
   user_id: number | null
+  /** the login of a student without his own phone */
+  portal_login?: string | null
   stars: number
   coins: number
   /** current subscription (абонемент), if any */
@@ -197,6 +199,10 @@ export const studentsApi = {
   archive: (id: number) => http.post<null>(`/students/${id}/archive`),
   account: (id: number) => http.post<Student>(`/students/${id}/account`),
   passwordReset: (id: number) => http.post<null>(`/students/${id}/password-reset`),
+  /** login + password for a student without his own phone; the password comes back once */
+  /** «Это номер родителя»: the child's phone moves to «Родители» */
+  phoneToParent: (id: number) => http.post<Student>(`/students/${id}/phone-to-parent`, {}),
+  loginAccess: (id: number, login: string | null) => http.post<{ login: string; password: string }>(`/students/${id}/login`, { login }),
   restore: (id: number) => http.post<null>(`/students/${id}/restore`, {}, { silent: true }),
   tests: (id: number) => http.get<Attempt[]>(`/students/${id}/tests`, { silent: true }),
   addOldTest: (id: number, body: { level_id: number; kind: 'progress' | 'final'; number: number; score: number; max_score: number; taken_on: string | null }) =>

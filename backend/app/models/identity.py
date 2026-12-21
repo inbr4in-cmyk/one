@@ -21,6 +21,8 @@ class User(IdMixin, TimestampMixin, ArchiveMixin, Base):
     name_en: Mapped[StrN]  # «ФИО на английском» for certificates
     # NULL only for staff imported from the old CRM without a phone: they cannot sign in until the owner sets one.
     phone: Mapped[str | None] = mapped_column(String(32), unique=True, index=True, nullable=True)
+    # A student without his own phone (owner, 21.12.2026): the school gives a login like «ivanov.a» and a password.
+    login: Mapped[str | None] = mapped_column(String(64), unique=True, index=True, nullable=True)
     email: Mapped[StrN]
     password_hash: Mapped[StrN]
     totp_secret: Mapped[StrN]

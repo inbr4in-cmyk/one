@@ -1896,4 +1896,16 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get kaspiLater => 'Хорошо, оплатить можно позже.';
+
+  @override
+  String get loginLabel => 'Логин';
+
+  @override
+  String get loginRequired => 'Введите логин';
+
+  @override
+  String get signInByLogin => 'Войти по логину';
+
+  @override
+  String get signInByPhone => 'Войти по телефону';
 }

@@ -21,6 +21,7 @@ import StudentCoinsTab from '@/components/store/StudentCoinsTab.vue'
 import StudentFeedbackTab from '@/components/methodist/StudentFeedbackTab.vue'
 import ReferenceModal from '@/components/students/ReferenceModal.vue'
 import ContractModal from '@/components/students/ContractModal.vue'
+import LoginAccessModal from '@/components/students/LoginAccessModal.vue'
 import StudentCertificates from '@/components/students/StudentCertificates.vue'
 import StudentLeadTab from '@/components/crm/StudentLeadTab.vue'
 import DiagPanel from '@/components/diag/DiagPanel.vue'
@@ -197,6 +198,21 @@ async function giveAccount() {
   }
 }
 
+async function phoneToParent() {
+  if (!s.value || !window.confirm(t('nv.la.toParentAsk', { phone: s.value.phone ?? '' }))) return
+  try {
+    updated(await studentsApi.phoneToParent(s.value.id))
+    toast.ok(t('nv.la.toParentDone'))
+  } catch {
+    /* the reason is shown as a toast */
+  }
+}
+
+const loginOpen = ref(false)
+async function loginDone() {
+  if (s.value) s.value = await studentsApi.get(s.value.id)
+}
+
 async function resetPassword() {
   if (!s.value || !window.confirm(t('nv.pp.resetAsk'))) return
   await studentsApi.passwordReset(s.value.id).then(() => toast.ok(t('nv.pp.resetDone'))).catch(() => undefined)
@@ -287,7 +303,9 @@ const canRefund = (p: Payment) => auth.can('payments.refund') && p.refunded < p.
           <UiButton v-if="auth.can('docs.issue') && s.status === 'active' && !s.archived_at" icon="file" data-testid="ref-open" @click="refOpen = true">{{ t('nv.ref.action') }}</UiButton>
           <UiButton v-if="auth.can('chats.use') && s.user_id" icon="chat" @click="message">{{ t('students.message') }}</UiButton>
           <UiButton v-if="auth.can('students.edit') && !s.user_id && s.phone && !s.archived_at" icon="key" @click="giveAccount">{{ t('students.account') }}</UiButton>
-          <UiButton v-if="auth.can('students.edit') && s.user_id && !s.archived_at" icon="key" @click="resetPassword">{{ t('nv.pp.reset') }}</UiButton>
+          <UiButton v-if="auth.can('students.edit') && s.user_id && !s.portal_login && !s.archived_at" icon="key" @click="resetPassword">{{ t('nv.pp.reset') }}</UiButton>
+          <UiButton v-if="auth.can('students.edit') && s.phone && !s.archived_at" icon="users" @click="phoneToParent">{{ t('nv.la.toParent') }}</UiButton>
+          <UiButton v-if="auth.can('students.edit') && !s.phone && !s.archived_at && (!s.user_id || s.portal_login)" icon="key" @click="loginOpen = true">{{ s.portal_login ? t('nv.la.newPassword') : t('nv.la.title') }}</UiButton>
           <UiButton v-if="auth.can('students.transfer') && s.status !== 'frozen'" icon="arrow" @click="modal = 'transfer'">{{ t('students.transfer.action') }}</UiButton>
           <UiButton v-if="auth.can('students.transfer') && ['active', 'waiting', 'lead', 'trial'].includes(s.status)" icon="clock" @click="modal = 'freeze'">{{ t('students.freeze.action') }}</UiButton>
           <UiButton v-if="auth.can('students.transfer') && s.status === 'frozen'" icon="play" @click="modal = 'unfreeze'">{{ t('students.unfreeze') }}</UiButton>
@@ -480,6 +498,7 @@ const canRefund = (p: Payment) => auth.can('payments.refund') && p.refunded < p.
     <FreezeModal :open="modal === 'freeze'" :student="s" @update:open="(v) => !v && (modal = null)" @done="updated" />
     <ReferenceModal v-if="s" v-model:open="refOpen" :student-id="s.id" />
     <ContractModal v-if="s" v-model:open="ctOpen" :student-id="s.id" />
+    <LoginAccessModal v-if="s" v-model:open="loginOpen" :student-id="s.id" :login="s.portal_login ?? null" @done="loginDone" />
     <StudentEditModal :open="modal === 'edit'" :student="s" @update:open="(v) => !v && (modal = null)" @done="updated" />
     <LeaveDecisionModal :open="modal === 'leave'" :student="s" @update:open="(v) => !v && (modal = null)" @done="updated" />
     <GuardianModal :open="modal === 'guardian'" :student="s" @update:open="(v) => !v && (modal = null)" @done="updated" />

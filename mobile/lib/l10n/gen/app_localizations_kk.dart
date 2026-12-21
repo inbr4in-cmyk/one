@@ -1813,4 +1813,16 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String get kaspiLater => 'Жақсы, кейін төлеуге болады.';
+
+  @override
+  String get loginLabel => 'Логин';
+
+  @override
+  String get loginRequired => 'Логинді енгізіңіз';
+
+  @override
+  String get signInByLogin => 'Логинмен кіру';
+
+  @override
+  String get signInByPhone => 'Телефонмен кіру';
 }

@@ -1070,5 +1070,9 @@
   "kaspiPaidYes": "Да, оплатил",
   "kaspiPaidNo": "Нет",
   "kaspiThanks": "Спасибо! Филиал проверит поступление и отметит оплату.",
-  "kaspiLater": "Хорошо, оплатить можно позже."
+  "kaspiLater": "Хорошо, оплатить можно позже.",
+  "loginLabel": "Логин",
+  "loginRequired": "Введите логин",
+  "signInByLogin": "Войти по логину",
+  "signInByPhone": "Войти по телефону"
 }

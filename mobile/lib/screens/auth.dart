@@ -98,10 +98,13 @@ class LoginPhoneScreen extends StatefulWidget {
 
 class _LoginPhoneScreenState extends State<LoginPhoneScreen> {
   final _ctl = TextEditingController();
+  final _login = TextEditingController();
   final _pwd = TextEditingController();
   final _pwdFocus = FocusNode();
   bool _busy = false;
   bool _hide = true;
+  /// A student without his own phone signs in with the login the school gave him (owner, 21.12.2026).
+  bool _byLogin = false;
   String? _error;
 
   String get _digits => _ctl.text.replaceAll(RegExp(r'\D'), '');
@@ -109,6 +112,7 @@ class _LoginPhoneScreenState extends State<LoginPhoneScreen> {
   @override
   void dispose() {
     _ctl.dispose();
+    _login.dispose();
     _pwd.dispose();
     _pwdFocus.dispose();
     super.dispose();
@@ -117,8 +121,8 @@ class _LoginPhoneScreenState extends State<LoginPhoneScreen> {
   Future<void> _submit() async {
     final t = context.t;
     if (_busy) return;
-    if (_digits.length != 10) {
-      setState(() => _error = t.phoneInvalid);
+    if (_byLogin ? _login.text.trim().length < 3 : _digits.length != 10) {
+      setState(() => _error = _byLogin ? t.loginRequired : t.phoneInvalid);
       return;
     }
     if (_pwd.text.trim().isEmpty) {
@@ -130,7 +134,7 @@ class _LoginPhoneScreenState extends State<LoginPhoneScreen> {
       _error = null;
     });
     try {
-      await context.read<Session>().signIn('+7$_digits', _pwd.text.trim());
+      await context.read<Session>().signIn(_byLogin ? _login.text.trim() : '+7$_digits', _pwd.text.trim());
     } catch (e) {
       if (mounted) {
         setState(() => _error = e is ApiException && e.status == 401 && e.detail.isEmpty ? t.loginWrong : errorText(context, e));
@@ -156,6 +160,20 @@ class _LoginPhoneScreenState extends State<LoginPhoneScreen> {
           Text(t.loginText, style: TextStyle(color: oe.muted, fontSize: 15)),
           if (note != null) ...[const SizedBox(height: 16), Banner2(title: note, tone: Tone.warn)],
           const SizedBox(height: 20),
+          if (_byLogin)
+            TextField(
+              key: const Key('login'),
+              controller: _login,
+              autofocus: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              keyboardType: TextInputType.visiblePassword,
+              autofillHints: const [AutofillHints.username],
+              textInputAction: TextInputAction.next,
+              onSubmitted: (_) => _pwdFocus.requestFocus(),
+              decoration: InputDecoration(labelText: t.loginLabel),
+            )
+          else ...[
           Text(t.phoneLabel, style: TextStyle(fontSize: 13, color: oe.muted, fontWeight: FontWeight.w500)),
           const SizedBox(height: 6),
           Container(
@@ -188,6 +206,7 @@ class _LoginPhoneScreenState extends State<LoginPhoneScreen> {
               ),
             ]),
           ),
+          ],
           const SizedBox(height: 16),
           TextField(
             key: const Key('password'),
@@ -201,7 +220,7 @@ class _LoginPhoneScreenState extends State<LoginPhoneScreen> {
             onSubmitted: (_) => _submit(),
             decoration: InputDecoration(
               labelText: t.passwordLabel,
-              helperText: t.passwordHint,
+              helperText: _byLogin ? null : t.passwordHint,
               helperMaxLines: 3,
               suffixIcon: IconButton(
                   tooltip: t.passwordLabel,
@@ -216,6 +235,15 @@ class _LoginPhoneScreenState extends State<LoginPhoneScreen> {
             ),
           const SizedBox(height: 20),
           OeButton(t.signIn, key: const Key('sign-in'), loading: _busy, onPressed: _submit),
+          const SizedBox(height: 8),
+          TextButton(
+            key: const Key('by-login'),
+            onPressed: () => setState(() {
+              _byLogin = !_byLogin;
+              _error = null;
+            }),
+            child: Text(_byLogin ? t.signInByPhone : t.signInByLogin),
+          ),
           const SizedBox(height: 20),
           Text(t.noNumber(AppConfig.schoolWhatsApp),
               textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: oe.muted)),

@@ -40,7 +40,7 @@ REFRESH_COOKIE = "oe_refresh"
 
 
 class LoginIn(In):
-    phone: str = Field(min_length=6, max_length=32)
+    phone: str = Field(min_length=3, max_length=32)  # the portal also takes a student's login here
     password: str = Field(min_length=1, max_length=256)
 
 
@@ -257,7 +257,9 @@ async def portal_login(body: LoginIn, request: Request, response: Response, db: 
     ip = client_ip(request)
     s = get_settings()
     await hit(f"login:ip-hard:{ip}", s.login_rate_per_minute * 6, 60)
-    phone = normalize_phone(body.phone)
+    # Letters in the field: the login of a student without his own phone (owner, 21.12.2026).
+    login = body.phone.strip().lower() if any(c.isalpha() for c in body.phone) else None
+    phone = f"login:{login}" if login else normalize_phone(body.phone)
     fail = HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверный номер или пароль")
     try:
         await hit(f"login:ip:{ip}", s.login_rate_per_minute, 60)
@@ -270,10 +272,15 @@ async def portal_login(body: LoginIn, request: Request, response: Response, db: 
     # Birth dates are few: five wrong tries close this phone for 15 minutes, from any address.
     if int(await get_kv().get(f"portal:fails:{phone}") or 0) >= 5:
         raise service.too_many(900)
-    user = await db.scalar(select(User).where(User.phone == phone))
+    user = await db.scalar(select(User).where(User.login == login) if login else select(User).where(User.phone == phone))
     digits = "".join(c for c in body.password if c.isdigit())
     ok = False
-    if user is None:
+    if login:
+        ok = (user is not None and user.kind == UserKind.STUDENT and user.is_active and user.archived_at is None
+              and bool(user.password_hash) and verify_password(body.password, user.password_hash))
+        if not ok:
+            verify_password(body.password, None)  # the same time for an unknown login
+    elif user is None:
         user = await _first_account(db, phone, digits) if len(digits) == 8 else None
         ok = user is not None
     elif user.kind != UserKind.STAFF and user.is_active and user.archived_at is None:

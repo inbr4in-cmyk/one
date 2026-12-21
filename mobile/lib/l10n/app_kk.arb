@@ -533,5 +533,9 @@
   "kaspiPaidYes": "Иә, төледім",
   "kaspiPaidNo": "Жоқ",
   "kaspiThanks": "Рақмет! Филиал түсімді тексеріп, төлемді белгілейді.",
-  "kaspiLater": "Жақсы, кейін төлеуге болады."
+  "kaspiLater": "Жақсы, кейін төлеуге болады.",
+  "loginLabel": "Логин",
+  "loginRequired": "Логинді енгізіңіз",
+  "signInByLogin": "Логинмен кіру",
+  "signInByPhone": "Телефонмен кіру"
 }
