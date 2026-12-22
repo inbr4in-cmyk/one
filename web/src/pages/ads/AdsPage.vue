@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton, UiCard, UiEmptyState, UiInput, UiSkeleton } from '@/components/ui'
+import { UiButton, UiCard, UiEmptyState, UiInput, UiSkeleton, UiTabs } from '@/components/ui'
+import TargetReport from '@/components/ads/TargetReport.vue'
 import { adsApi, type AdsReport } from '@/api/ads'
 import { useToastStore } from '@/stores/toast'
 import type { Locale } from '@/i18n'
@@ -15,6 +16,8 @@ const f = reactive({ from: isoDate(new Date(now.getFullYear(), now.getMonth(), 1
 const data = ref<AdsReport | null>(null)
 const loading = ref(true)
 const syncing = ref(false)
+const tab = ref<'report' | 'target'>('report')
+const tabs = computed(() => [{ value: 'report' as const, label: t('nv.adr.tabReport') }, { value: 'target' as const, label: t('nv.adr.tabTarget') }])
 
 async function load() {
   loading.value = true
@@ -51,6 +54,9 @@ const maxSpend = computed(() => Math.max(1, ...(data.value?.days ?? []).map((d) 
     <div><h1>{{ t('nav.ads') }}</h1><p class="muted m0">{{ t('nv.ads.sub') }}</p></div>
     <UiButton v-if="data?.configured" icon="clock" :loading="syncing" data-testid="ads-sync" @click="sync">{{ t('nv.ads.sync') }}</UiButton>
   </div>
+  <div class="toolbar"><UiTabs v-model="tab" :items="tabs" :label="t('nav.ads')" /></div>
+  <TargetReport v-if="tab === 'target'" />
+  <template v-else>
   <div class="toolbar">
     <UiInput v-model="f.from" type="date" :max="f.to" class="tb-date" :aria-label="t('payments.from')" />
     <span class="muted">—</span>
@@ -89,6 +95,7 @@ const maxSpend = computed(() => Math.max(1, ...(data.value?.days ?? []).map((d) 
     </UiCard>
   </template>
 </template>
+  </template>
 
 <style scoped>
 .ad-cur { font-size: 14px; font-weight: 600; color: var(--muted) }

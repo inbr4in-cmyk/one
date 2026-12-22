@@ -13,7 +13,7 @@ import TrialPicker from './TrialPicker.vue'
 import LeadTasks from './LeadTasks.vue'
 import DiagPanel from '@/components/diag/DiagPanel.vue'
 import InboxThread from '@/components/inbox/InboxThread.vue'
-import { crmApi, type Lead, type LeadDetails, type LostKind, type Pipeline, type Stage } from '@/api/crm'
+import { adCampaignsApi, crmApi, type AdCampaignPick, type Lead, type LeadDetails, type LostKind, type Pipeline, type Stage } from '@/api/crm'
 import type { Lesson } from '@/api/academics'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
@@ -180,6 +180,23 @@ async function setBranch(id: number) {
   const l = lead.value
   if (!l || !id || id === l.branch_id) return
   updated(await crmApi.patch(l.id, { branch_id: id }))
+  await load(l.id)
+}
+
+const campaigns = ref<AdCampaignPick[]>([])
+const showCampaign = computed(() => !!lead.value && (!!lead.value.needs_campaign || !!lead.value.ad_campaign_id))
+watch(showCampaign, async (v) => {
+  if (v && !campaigns.value.length) campaigns.value = await adCampaignsApi.list().catch(() => [])
+}, { immediate: true })
+const campaignOptions = computed(() => [
+  ...(lead.value?.ad_campaign_id ? [] : [{ value: '', label: t('nv.adr.pick') }]),
+  ...campaigns.value.map((c) => ({ value: c.id, label: c.code ? `${c.name} (${c.code})` : c.name })),
+])
+const campaignName = computed(() => campaigns.value.find((c) => c.id === lead.value?.ad_campaign_id)?.name ?? lead.value?.ad_campaign_id ?? '')
+async function setCampaign(id: string) {
+  const l = lead.value
+  if (!l || !id || id === l.ad_campaign_id) return
+  updated(await crmApi.patch(l.id, { ad_campaign_id: id }))
   await load(l.id)
 }
 
@@ -429,6 +446,13 @@ watch(() => props.leadId, (id) => id && load(id), { immediate: true })
           <UiSelect v-if="canEdit && !lead.student_id" :model-value="lead.branch_id ?? 0" :options="branchOptions" :label="t('branch.label')" size="sm" @update:model-value="setBranch" />
           <template v-else>{{ lead.branch_id ? refs.branchName(lead.branch_id) : t('nv.noBranch') }}</template>
         </dd>
+        <template v-if="showCampaign">
+          <dt>{{ t('nv.adr.campaign') }}</dt>
+          <dd :class="{ 'adr-need': lead.needs_campaign }">
+            <UiSelect v-if="canEdit && !lead.student_id" :model-value="lead.ad_campaign_id ?? ''" :options="campaignOptions" :label="t('nv.adr.campaign')" size="sm" @update:model-value="setCampaign" />
+            <template v-else>{{ campaignName || '—' }}</template>
+          </dd>
+        </template>
         <template v-if="lead.trial_at"><dt>{{ t('crm.trial') }}</dt><dd class="num">{{ dayLabel(lead.trial_at, loc) }} · {{ hm(lead.trial_at, loc) }}
           <UiButton v-if="isAdmin" size="sm" variant="ghost" danger icon="delete" :aria-label="t('nv.leadDel.trial')" :title="t('nv.leadDel.trial')" @click="delTrial = true" /></dd></template>
         <template v-if="lead.trial_at && lead.trial_teacher"><dt>{{ t('nv.profile.teacher') }}</dt><dd>{{ lead.trial_teacher }}</dd></template>
@@ -488,6 +512,7 @@ watch(() => props.leadId, (id) => id && load(id), { immediate: true })
 </template>
 
 <style scoped>
+.adr-need :deep(select) { border-color: var(--red, #c8102e) }
 .lead-nochat { font-size: 12.5px; text-align: center; padding: 4px 0 }
 .lead-chat { scroll-margin-top: 8px; height: 460px; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: hidden }
 .lead-chat :deep(.ib-chat) { flex: 1; min-height: 0 }

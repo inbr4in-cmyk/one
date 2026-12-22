@@ -64,6 +64,11 @@ export interface Lead {
   lost_kind?: LostKind | null
   next_action_at: string | null
   buy_on?: string | null
+  /** the Meta campaign the lead came from: by the code in the first message, auto or picked by hand */
+  ad_campaign_id?: string | null
+  ad_campaign_how?: 'code' | 'auto' | 'manual' | null
+  /** a «таргет» lead without a campaign: it stays on «Новая заявка» */
+  needs_campaign?: boolean
   last_activity_at: string | null
   notes: string | null
   is_hot: boolean
@@ -221,7 +226,7 @@ export const crmApi = {
     http.get<Board>(`/crm/board${qs(p)}`),
   create: (body: LeadIn) => http.post<Lead>('/crm/leads', body),
   get: (id: number) => http.get<LeadDetails>(`/crm/leads/${id}`),
-  patch: (id: number, body: Partial<LeadIn> & { is_hot?: boolean; next_action_at?: string | null; buy_on?: string | null; branch_id?: number; assignee_id?: number }) =>
+  patch: (id: number, body: Partial<LeadIn> & { is_hot?: boolean; next_action_at?: string | null; buy_on?: string | null; branch_id?: number; assignee_id?: number; ad_campaign_id?: string | null }) =>
     http.patch<Lead>(`/crm/leads/${id}`, body),
   stage: (id: number, stage_id: number, lost?: { kind: LostKind; note: string } | null, silent = false) =>
     http.post<Lead>(`/crm/leads/${id}/stage`, { stage_id, lost_kind: lost?.kind, lost_reason: lost?.note }, { silent }),
@@ -286,4 +291,9 @@ export const callsApi = {
     http.get<CallsPage>(`/crm/calls${qs(p)}`),
   /** the recording of a talk: by the call's id (list of calls) or its Binotel id (a lead's history) */
   record: (p: { call_id?: number; ext?: string }) => blob(`/crm/calls/record${qs(p)}`),
+}
+
+export interface AdCampaignPick { id: string; name: string; branch_id: number | null; code: string | null; idle: boolean }
+export const adCampaignsApi = {
+  list: () => http.get<AdCampaignPick[]>('/crm/ad-campaigns', { silent: true }),
 }

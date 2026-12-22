@@ -94,13 +94,16 @@ async def _link_lead(db: AsyncSession, contact: ExternalContact, branch_id: int,
                              actor_id=None, meta={}))
             await db.flush()
     source = LeadSource.WHATSAPP if contact.channel == "whatsapp" else LeadSource.INSTAGRAM
-    from app.services.target import source_for
+    from app.services.ad_campaigns import attach
+    from app.services.target import config, source_for
 
     source = await source_for(db, source, text)  # an ad's ready text → «Таргет» (owner, 21.12.2026)
     name = contact.display_name or (f"@{contact.username}" if contact.username else NO_NAME)
     lead = await create_lead(db, full_name=name, phone=contact.phone, branch_id=branch_id, source=source, owner_id=None,
                              notify=False)
     contact.lead_id = lead.id
+    await db.flush()
+    await attach(db, lead, text, (await config(db))[0])  # the ad campaign by its code (ТЗ таргетолога, 20.12.2026)
     return lead
 
 

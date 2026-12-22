@@ -100,6 +100,10 @@ class Lead(IdMixin, TimestampMixin, ArchiveMixin, Base):
     free_since: Mapped[DTN]  # he did not: the lead is open to every manager until somebody works it
     # the day the client promised to pay after the trial (branch admin's dashboard «Должны купить сегодня», 17.12.2026)
     buy_on: Mapped[DateN]
+    # The ad campaign the lead came from (owner's ТЗ 20.12.2026): Meta's campaign id, and how it was set:
+    # code (the campaign's code in the first message) | auto (the only campaign running) | manual (the manager picked it)
+    ad_campaign_id: Mapped[str | None] = mapped_column(String(64), nullable=True, default=None)
+    ad_campaign_how: Mapped[str | None] = mapped_column(String(8), nullable=True, default=None)
 
 
 class LeadEvent(IdMixin, Base):
@@ -225,6 +229,35 @@ class AdInsight(IdMixin, Base):
     link_clicks: Mapped[Int]
     results: Mapped[Int]  # leads and conversations started, as Meta counts them
     synced_at: Mapped[DT]
+
+
+class AdCampaign(IdMixin, TimestampMixin, Base):
+    """What the school adds to a Meta campaign for the targetologist's report (ТЗ 20.12.2026): its branch, the code in
+    the ad's ready greeting, and the targetologist's own notes. The campaign's numbers stay in ad_insights."""
+
+    __tablename__ = "ad_campaigns"
+
+    campaign_id: Mapped[str] = mapped_column(String(64), unique=True)
+    branch_id: Mapped[int | None] = fk("branches.id", nullable=True)
+    code: Mapped[str | None] = mapped_column(String(32), unique=True, nullable=True, default=None)
+    goal: Mapped[TextN]
+    creative: Mapped[TextN]
+    budget: Mapped[IntN]
+    decision: Mapped[TextN]
+    updated_by: Mapped[IntN]
+
+
+class AdDayNote(IdMixin, TimestampMixin, Base):
+    """The targetologist's comment to one row of «По дням»: day × branch (0 = none) × campaign ('' = without one)."""
+
+    __tablename__ = "ad_day_notes"
+    __table_args__ = (UniqueConstraint("day", "branch_id", "campaign_id"),)
+
+    day: Mapped[D]
+    branch_id: Mapped[int] = mapped_column(Integer, default=0)
+    campaign_id: Mapped[str] = mapped_column(String(64), default="")
+    text: Mapped[str] = mapped_column(String(2000))
+    updated_by: Mapped[IntN]
 
 
 class AdAdInsight(IdMixin, Base):

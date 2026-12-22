@@ -27,6 +27,7 @@ from app.modules.students.scope import get_student_scoped
 from app.modules.students.router import add_guardian, upsert_portal_user
 from app.modules.students.schemas import GuardianIn
 from app.services import crm as crm_svc
+from app.services.ad_campaigns import gate_code, needs_campaign
 from app.services.clock import at_local, local, local_range, now, today
 from app.services.values import setting
 
@@ -84,11 +85,15 @@ class LeadPatch(In):
     is_hot: bool | None = None
     branch_id: int | None = None
     buy_on: date | None = None
+    ad_campaign_id: str | None = Field(default=None, max_length=64)  # the ad campaign, picked by hand
 
 
 PATCH_TITLES = {"full_name": "имя", "phone": "телефон", "age": "возраст", "parent_name": "родитель",
                 "parent_phone": "телефон родителя", "level_id": "уровень", "notes": "заметка", "next_action_at": "следующий шаг",
                 "buy_on": "обещал оплатить"}
+
+
+NO_CAMPAIGN = "Выберите рекламную кампанию в карточке лида"
 
 
 class LeadCard(BaseModel):
@@ -136,6 +141,9 @@ class LeadCard(BaseModel):
     task: dict | None = None  # the nearest open task on the lead; an open lead without one is shown as «Нет задачи»
     needs_task: bool = False
     archived_at: datetime | None = None  # in the «Архив» column (owner, 15.12.2026)
+    ad_campaign_id: str | None = None  # the Meta campaign the lead came from: by code, auto or by hand (ТЗ 20.12.2026)
+    ad_campaign_how: str | None = None
+    needs_campaign: bool = False  # a «таргет» lead without a campaign stays on «Новая заявка»
 
 
 class EventOut(ORM):
@@ -191,6 +199,7 @@ async def _cards(db: DB, actor: Actor, leads: list[Lead]) -> list[LeadCard]:
                                                   Task.status.not_in((TaskStatus.DONE, TaskStatus.CANCELLED))).order_by(Task.due_at.desc())):
         tasks[tk.link_id] = tk
     warn_min = int(await setting(db, "lead_first_reply_warn_min") or 30)
+    target = await gate_code(db)
     out = []
     t = now()
     for x in leads:
@@ -200,6 +209,7 @@ async def _cards(db: DB, actor: Actor, leads: list[Lead]) -> list[LeadCard]:
         c.owner_name = owners.get(x.owner_id)
         c.assignee_name = owners.get(x.assignee_id)
         c.can_edit = stage_editable(actor, x.stage_id)
+        c.needs_campaign = bool(target and x.source == target and not x.ad_campaign_id)
         if tr := trials.get(x.trial_lesson_id):
             c.trial_at, c.trial_teacher = tr[1], tr[2]
         conv = by_lead.get(x.id)
@@ -469,6 +479,20 @@ async def patch_lead(lead_id: int, body: LeadPatch, db: DB, actor: Actor = requi
     if branch := data.pop("branch_id", None):
         actor.ensure_branch("crm", "edit", branch)
         await set_branch(db, lead, branch, actor.id)
+    if "ad_campaign_id" in data:
+        from app.models import AdCampaign, AdInsight
+
+        cid = (data["ad_campaign_id"] or "").strip() or None
+        if cid and not (await db.scalar(select(AdInsight.id).where(AdInsight.campaign_id == cid).limit(1))
+                        or await db.scalar(select(AdCampaign.id).where(AdCampaign.campaign_id == cid))):
+            raise not_found("Кампания")
+        data["ad_campaign_id"] = cid
+        if cid != lead.ad_campaign_id:
+            lead.ad_campaign_how = "manual" if cid else None
+            name = await db.scalar(select(AdInsight.campaign_name).where(AdInsight.campaign_id == cid)
+                                   .order_by(AdInsight.day.desc()).limit(1)) if cid else None
+            db.add(LeadEvent(lead_id=lead.id, at=now(), kind="note", text=f"Кампания: {name or cid or 'не выбрана'}",
+                             actor_id=actor.id, meta={"ad_campaign_id": cid}))
     if "assignee_id" in data and not data["assignee_id"]:
         raise bad_request("Лид не остаётся без ответственного: выберите другого сотрудника")
     if data.get("assignee_id"):
@@ -522,6 +546,8 @@ async def change_stage(lead_id: int, body: StageIn, db: DB, actor: Actor = requi
     kind, note = _lost(body.lost_kind, body.lost_reason) if st.is_lost else (None, None)
     if st.code == "trial_done":
         raise bad_request("«Пришёл на пробный» ставит учитель отметкой посещаемости")
+    if not st.is_lost and st.code != "new" and not crm_svc.quiet(st) and await needs_campaign(db, lead):
+        raise bad_request(NO_CAMPAIGN)
     if not crm_svc.quiet(st):  # a refusal that goes to «Старый лид» keeps its reason
         lead.lost_kind, lead.lost_reason = kind, note
     if st.id != lead.stage_id:
@@ -630,6 +656,8 @@ class TrialIn(In):
 
 async def _book_trial(db: DB, actor: Actor, lead: Lead, lesson: Lesson, notify: bool) -> None:
     """Put the lead on this lesson as a trial visitor: stage, history, the WhatsApp note."""
+    if await needs_campaign(db, lead):
+        raise bad_request(NO_CAMPAIGN)
     old_id = lead.trial_lesson_id
     lead.trial_lesson_id = lesson.id
     lead.lost_kind = None
@@ -1227,3 +1255,12 @@ async def put_target(body: TargetIn, db: DB, actor: Actor = require("settings", 
                       after={"v": value})
     await db.commit()
     return await get_target(db, actor)
+
+
+@router.get("/ad-campaigns")
+async def ad_campaign_list(db: DB, actor: Actor = require("crm", "view")) -> list[dict]:
+    """The lead card's «Рекламная кампания»: Meta's campaigns, the running ones first (ТЗ таргетолога, 20.12.2026)."""
+    from app.services.ad_campaigns import campaigns, idle
+
+    return [{"id": c["id"], "name": c["name"], "branch_id": c["branch_id"], "code": c["code"], "idle": idle(c)}
+            for c in sorted(await campaigns(db), key=lambda c: idle(c))]
