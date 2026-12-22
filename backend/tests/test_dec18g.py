@@ -47,7 +47,7 @@ async def test_night_answer_then_morning_task(db, client, owner_h, monkeypatch):
     monkeypatch.setattr(bot, "key_ready", lambda: True)
     calls = []
 
-    async def fake_answer(cfg, history, known, t=None):
+    async def fake_answer(cfg, history, known, t=None, **kw):
         calls.append(history)
         return {"text": "Здравствуйте! Курс 33 500 тг в месяц. Для кого курс?", "data": {"name": "Аня", "age": "9"},
                 "summary": "Спрашивала цену для ребёнка 9 лет"}
@@ -88,7 +88,7 @@ async def test_staff_answer_stops_and_off_mode(db, client, owner_h, monkeypatch)
     monkeypatch.setattr(bot, "key_ready", lambda: True)
     sent = []
 
-    async def fake_answer(cfg, history, known, t=None):
+    async def fake_answer(cfg, history, known, t=None, **kw):
         sent.append(1)
         return {"text": "Ответ", "data": {}, "summary": None}
 

@@ -31,6 +31,11 @@ class FaqItem(In):
     kk: str = Field(default="", max_length=2000)
 
 
+class TaskRule(In):
+    when: str = Field(min_length=3, max_length=300)
+    to: Literal["teacher", "admin", "manager", "methodist"]
+
+
 class BotIn(In):
     mode: Literal["off", "test", "on"]
     channels: Channels
@@ -40,7 +45,7 @@ class BotIn(In):
     max_replies: int = Field(ge=1, le=60)
     delay: int = Field(ge=5, le=600)
     effort: Literal["low", "medium", "high"] = "medium"
-    model: Literal["haiku", "opus"] = "haiku"
+    model: Literal["haiku", "sonnet", "opus"] = "haiku"
     prompt: str = Field(default="", max_length=40000)
     engine: Literal["faq", "ai"] = "faq"
     faq: list[FaqItem] = Field(default_factory=list, max_length=150)
@@ -54,6 +59,15 @@ class BotIn(In):
     age_kids_kk: str = Field(default="", max_length=1500)
     age_adult_ru: str = Field(default="", max_length=1500)
     age_adult_kk: str = Field(default="", max_length=1500)
+    # owner 23.12.2026 (ТЗ «Г», «Е»): reminders and the survey, only to chats where the client wrote within 7 days
+    reminders: bool = False
+    remind_ru: str = Field(default="", max_length=1000)
+    remind_kk: str = Field(default="", max_length=1000)
+    survey_url: str = Field(default="", max_length=500)
+    survey_ru: str = Field(default="", max_length=1000)
+    survey_kk: str = Field(default="", max_length=1000)
+    # «если … → задача кому»: the AI bot leaves a task when a rule fits
+    task_rules: list[TaskRule] = Field(default_factory=list, max_length=30)
 
 
 def _pairs(data: dict | None) -> list[dict]:
@@ -62,6 +76,7 @@ def _pairs(data: dict | None) -> list[dict]:
 
 async def _state(db) -> dict:
     cfg = await bot.config(db)
+    await bot.load_key(db)
     t = now()
     return {"config": cfg, "key_ready": bot.key_ready(), "ready": bot.ready(cfg), "working_now": bot.working(cfg, t),
             "next_open": bot.next_open(cfg, t).isoformat(), "model": bot.MODELS.get(cfg.get("model"), bot.MODELS["haiku"])}
@@ -121,13 +136,13 @@ async def test_bot(body: TestIn, db: DB, actor: Actor = require("bot", "edit")) 
                 replies += 1
         res = bot.faq_answer(cfg, hist, state, replies)
         return {"text": res.get("text"), "data": _pairs(res.get("data")), "summary": res.get("summary"), "error": None}
-    if not bot.key_ready():
-        raise conflict("Ключ Claude API ещё не введён на сервере")
+    if not await bot.load_key(db):
+        raise conflict("Ключ Claude API ещё не введён в Настройках")
     await hit(f"bot-test:{actor.id}", 60, 3600)
     if not (cfg.get("prompt") or "").strip():
         raise bad_request("Сначала заполните и сохраните инструкцию бота")
     try:
-        res = await bot.answer(cfg, [(m.role, m.text) for m in body.messages], {})
+        res = await bot.answer(cfg, [(m.role, m.text) for m in body.messages], {}, db=db)
     except Exception as e:
         raise conflict(f"Claude API не ответил: {type(e).__name__}") from e
     return {"text": res.get("text"), "data": _pairs(res.get("data")), "summary": res.get("summary"), "error": res.get("error")}

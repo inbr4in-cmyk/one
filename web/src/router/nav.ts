@@ -89,6 +89,8 @@ export const NAV: NavItem[] = [
     page: () => import('@/pages/SecurityPage.vue'),
   },
   { key: 'audit', path: '/settings/audit', icon: 'log', perm: 'audit.view', group: 'settings', page: () => import('@/pages/settings/AuditPage.vue') },
+  // owner 22.12.2026: staff ask Claude about the programme (their own rights only)
+  { key: 'assistant', path: '/assistant', icon: 'idea', perm: 'assistant.use', group: 'settings', page: () => import('@/pages/assistant/AssistantPage.vue') },
   // owner 18.12.2026: the night bot, at the very bottom of the menu, only the administrator
   { key: 'bot', path: '/bot', icon: 'chat', perm: 'bot.view', group: 'settings', page: () => import('@/pages/bot/BotPage.vue') },
 ]

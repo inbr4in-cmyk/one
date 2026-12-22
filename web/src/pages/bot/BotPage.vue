@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton, UiCard, UiChip, UiEmptyState, UiField, UiInput, UiSegmented, UiSkeleton, UiSwitch, UiTabs, UiTextarea } from '@/components/ui'
-import { botApi, type FaqItem, type BotConfig, type BotSessionRow, type BotState, type Pair } from '@/api/bot'
+import { UiButton, UiCard, UiChip, UiEmptyState, UiField, UiInput, UiSegmented, UiSelect, UiSkeleton, UiSwitch, UiTabs, UiTextarea } from '@/components/ui'
+import { botApi, type TaskRule, type FaqItem, type BotConfig, type BotSessionRow, type BotState, type Pair } from '@/api/bot'
 import { useToastStore } from '@/stores/toast'
 import { apiErr } from '@/utils/err'
 import { dmy, hm } from '@/utils/dates'
@@ -45,7 +45,7 @@ function toggleDay(d: number) {
   cfg.value.days = [...s].sort()
 }
 const modes = computed(() => (['off', 'test', 'on'] as const).map((v) => ({ value: v, label: t(`nv.bot.${v}`) })))
-const models = computed(() => (['haiku', 'opus'] as const).map((v) => ({ value: v, label: t(`nv.bot.mdl.${v}`) })))
+const models = computed(() => (['haiku', 'sonnet', 'opus'] as const).map((v) => ({ value: v, label: t(`nv.bot.mdl.${v}`) })))
 const engines = computed(() => (['faq', 'ai'] as const).map((v) => ({ value: v, label: t(`nv.bot.eng.${v}`) })))
 
 // ---- free mode: questions with keywords ----
@@ -86,6 +86,9 @@ function doImport(replace: boolean) {
   importText.value = ''
   toast.ok(t('nv.bot.imported', { n: items.length }))
 }
+const tos = computed(() => (['teacher', 'admin', 'manager', 'methodist'] as const).map((v) => ({ value: v, label: t(`nv.bot.toOpt.${v}`) })))
+function delRule(i: number) { cfg.value?.task_rules.splice(i, 1) }
+function addRule() { cfg.value?.task_rules.push({ when: '', to: 'teacher' } as TaskRule) }
 const efforts = computed(() => (['low', 'medium', 'high'] as const).map((v) => ({ value: v, label: t(`nv.bot.eff.${v}`) })))
 const tabs = computed(() => (cfg.value?.engine === 'ai' ? ['set', 'prompt', 'test', 'log'] as const : ['set', 'faq', 'test', 'log'] as const).map((v) => ({ value: v, label: t(`nv.bot.tabs.${v}`) })))
 const nextOpen = computed(() => state.value ? `${dmy(state.value.next_open, loc.value)} ${hm(state.value.next_open, loc.value)}` : '')
@@ -184,6 +187,28 @@ const stTone = (s: string) => (s === 'done' ? 'ok' : s === 'open' ? 'warn' : und
           <template v-else>
           <UiField :label="t('nv.bot.model')"><UiSegmented v-model="cfg.model" :options="models" :label="t('nv.bot.model')" size="sm" /></UiField>
           <UiField :label="t('nv.bot.effort')"><UiSegmented v-model="cfg.effort" :options="efforts" :label="t('nv.bot.effort')" size="sm" /></UiField>
+          <UiField :label="t('nv.bot.rules')">
+            <div class="bt-rules">
+              <div v-for="(r, i) in cfg.task_rules" :key="i" class="bt-row" data-testid="bot-rule">
+                <UiInput v-model="r.when" :label="t('nv.bot.rule')" :placeholder="t('nv.bot.rulePh')" :maxlength="300" />
+                <UiField :label="t('nv.bot.to')"><UiSelect v-model="r.to" :options="tos" :label="t('nv.bot.to')" /></UiField>
+                <UiButton size="sm" variant="ghost" icon="x" :aria-label="t('nv.bot.del')" @click="delRule(i)" />
+              </div>
+              <div><UiButton size="sm" icon="plus" :disabled="cfg.task_rules.length >= 20" @click="addRule">{{ t('nv.bot.addRule') }}</UiButton></div>
+            </div>
+          </UiField>
+          <label class="bt-sw"><UiSwitch v-model="cfg.reminders" :label="t('nv.bot.reminders')" /> {{ t('nv.bot.reminders') }}</label>
+          <template v-if="cfg.reminders">
+            <div class="bt-two">
+              <UiTextarea v-model="cfg.remind_ru" :label="t('nv.bot.remindRu')" :rows="3" :maxlength="1000" />
+              <UiTextarea v-model="cfg.remind_kk" :label="t('nv.bot.remindKk')" :rows="3" :maxlength="1000" />
+            </div>
+            <UiInput v-model="cfg.survey_url" :label="t('nv.bot.surveyUrl')" :maxlength="500" />
+            <div v-if="cfg.survey_url" class="bt-two">
+              <UiTextarea v-model="cfg.survey_ru" :label="t('nv.bot.surveyRu')" :rows="3" :maxlength="1000" />
+              <UiTextarea v-model="cfg.survey_kk" :label="t('nv.bot.surveyKk')" :rows="3" :maxlength="1000" />
+            </div>
+          </template>
           </template>
           <div><UiButton type="submit" variant="primary" :loading="saving">{{ t('nv.bot.save') }}</UiButton></div>
         </form>
@@ -268,6 +293,8 @@ const stTone = (s: string) => (s === 'done' ? 'ok' : s === 'open' ? 'warn' : und
 .bt-faq .bt-row > :first-child { flex: 1 }
 .bt-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
 .bt-import { display: grid; gap: 8px }
+.bt-rules { display: grid; gap: 8px }
+.bt-rules .bt-row > :first-child { flex: 1; min-width: 220px }
 @media (max-width: 640px) { .bt-two { grid-template-columns: 1fr } }
 .bt-sw { display: inline-flex; gap: 8px; align-items: center }
 .bt-days { display: flex; flex-wrap: wrap; gap: 6px }

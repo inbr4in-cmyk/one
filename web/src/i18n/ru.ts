@@ -58,6 +58,7 @@ const ru = {
     plan: 'План',
     content: 'Контент-план',
     bot: 'Бот',
+    assistant: 'ИИ-помощник',
     methodist: 'Методист',
     branchdash: 'Дашборд филиала',
     debtors: 'Должники',

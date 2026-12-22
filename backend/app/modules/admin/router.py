@@ -540,10 +540,13 @@ async def audit_log(
 
 
 # ---------- settings & rates ----------
+# kept by their own pages: the Claude API key (encrypted), its spending and limits (owner, 23.12.2026)
+PRIVATE = {"ai_key", "ai_usage", "ai"}
+
 @router.get("/settings")
 async def get_settings_(db: DB, actor: Actor = require("settings", "view")) -> dict:
     from app.seed import DEFAULT_SETTINGS  # a setting added by a later release is shown with its default
-    out = {**DEFAULT_SETTINGS, **{s.key: s.value.get("v") for s in await db.scalars(select(Setting))}}
+    out = {**DEFAULT_SETTINGS, **{s.key: s.value.get("v") for s in await db.scalars(select(Setting)) if s.key not in PRIVATE}}
     if isinstance(out.get("coins"), dict):  # a kind of coins added later is shown too
         out["coins"] = {**DEFAULT_SETTINGS["coins"], **out["coins"]}
     return out
@@ -555,6 +558,8 @@ class SettingIn(In):
 
 @router.put("/settings/{key}", status_code=204)
 async def put_setting(key: str, body: SettingIn, db: DB, actor: Actor = require("settings", "edit")) -> None:
+    if key in PRIVATE:
+        raise forbidden()
     s = await db.scalar(select(Setting).where(Setting.key == key))
     if s is None:
         from app.seed import DEFAULT_SETTINGS
