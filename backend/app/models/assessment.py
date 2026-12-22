@@ -119,6 +119,7 @@ class TestSession(IdMixin, TimestampMixin, Base):
     # owner 18.12.2026: a test in two days (the stages of this day) and a make-up for chosen students
     part_ids: Mapped[list | None] = mapped_column(JSONB(none_as_null=True), nullable=True, default=None)
     student_ids: Mapped[list | None] = mapped_column(JSONB(none_as_null=True), nullable=True, default=None)
+    archived_at: Mapped[DTN]  # «Удалить» after it was held: hidden from the lists, the results stay (owner, 22.12.2026)
 
 
 class Course(IdMixin, TimestampMixin, ArchiveMixin, Base):

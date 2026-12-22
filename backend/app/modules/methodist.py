@@ -433,10 +433,10 @@ async def _tests(db, c: Ctx, groups: list[Group], th: dict) -> dict:
     sessions = {}
     if lids:
         for lid, st, sid in (await db.execute(select(TestSession.lesson_id, TestSession.status, TestSession.id)
-                                              .where(TestSession.lesson_id.in_(lids)))).all():
+                                              .where(TestSession.lesson_id.in_(lids), TestSession.archived_at.is_(None)))).all():
             sessions[lid] = (st, sid)
     open_by_group = set(await db.scalars(select(TestSession.group_id).where(
-        TestSession.group_id.in_(gmap), TestSession.lesson_id.is_(None), TestSession.status != "finished")))
+        TestSession.group_id.in_(gmap), TestSession.lesson_id.is_(None), TestSession.status != "finished", TestSession.archived_at.is_(None))))
     members = dict((await db.execute(select(GroupMember.group_id, func.count()).where(
         GroupMember.group_id.in_(gmap), GroupMember.left_on.is_(None)).group_by(GroupMember.group_id))).all())
     names = await _names(db, {g.teacher_id for g in groups})

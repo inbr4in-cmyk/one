@@ -356,7 +356,7 @@ async def _tests(db, c: md.Ctx, groups: list[Group], st: dict) -> dict:
     sess = {}
     if lessons:
         for lid, sid, tid, status in (await db.execute(select(TestSession.lesson_id, TestSession.id, TestSession.test_id, TestSession.status)
-                                                      .where(TestSession.lesson_id.in_([x.id for x in lessons])))).all():
+                                                      .where(TestSession.lesson_id.in_([x.id for x in lessons]), TestSession.archived_at.is_(None)))).all():
             sess[lid] = (sid, tid, status)
     members = dict((await db.execute(select(GroupMember.group_id, func.count()).where(
         GroupMember.group_id.in_(gmap), GroupMember.left_on.is_(None)).group_by(GroupMember.group_id))).all())

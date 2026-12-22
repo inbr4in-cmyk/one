@@ -140,3 +140,53 @@ async def test_teacher_dashboard(db, client, owner_h):
     rows = d["lists"]["absent"]["rows"]
     assert len(rows) == 1 and rows[0]["missed"] == 3 and rows[0]["student"] == "Ученик Пропуск"
     assert {c["key"] for c in d["cards"]} >= {"today", "absent", "feedback"}
+
+
+async def test_methodist_deletes_held_group_test(db, client, owner_h):
+    from app.models import Role, TestSession, UserRole
+
+    bid, teacher, room, g = await _setup(db, client, owner_h)
+    from app.models import Test
+    t = Test(kind="progress", title="ELE Progress Test 1", level_id=g["level_id"], max_score=10, time_limit_min=40)
+    db.add(t)
+    await db.flush()
+    ts = TestSession(test_id=t.id, group_id=g["id"], branch_id=bid, status="finished", time_limit_min=40)
+    db.add(ts)
+    m = await make_staff(db, "office_manager", [YANGI], "+77020000095", "Методист Три")
+    from app.models.identity import RolePermission
+
+    role = Role(code="role_meth_x", name="Методист")
+    role.permissions = [RolePermission(module="tests", action=a, scope="network") for a in ("view", "review")]
+    db.add(role)
+    await db.flush()
+    db.add(UserRole(user_id=m.id, role_id=role.id))
+    await db.commit()
+    th = await login(client, teacher.phone)
+    assert (await client.delete(f"/api/test-sessions/{ts.id}", headers=th)).status_code in (403, 404)
+    mh = await login(client, m.phone)
+    assert (await client.delete(f"/api/test-sessions/{ts.id}", headers=mh)).status_code == 204
+    await db.refresh(ts)
+    assert ts.archived_at is not None
+    assert (await client.get(f"/api/test-sessions/{ts.id}", headers=owner_h)).status_code == 404
+
+
+async def test_claude_edits_a_fixed_list(db, client, owner_h):
+    from tests.test_dec07 import _rpc
+
+    bid, teacher, room, g = await _setup(db, client, owner_h)
+    path = (await client.post("/api/ai-access", headers=owner_h, json={"name": "Claude"})).json()["path"]
+
+    async def call(name, args):
+        return (await _rpc(client, path, "tools/call", {"name": name, "arguments": args}))["result"]
+
+    r = await call("school_edit", {"method": "POST", "path": "/tasks", "body": {"title": "От Claude", "assignee_ids": [teacher.id]}})
+    assert r["isError"] is False, r
+    tid = (await client.get("/api/tasks?box=all", headers=owner_h)).json()["items"][0]["id"]
+    r = await call("school_edit", {"method": "PATCH", "path": f"/tasks/{tid}", "body": {"description": "Новое описание"}})
+    assert r["isError"] is False, r
+    r = await call("school_edit", {"method": "POST", "path": f"/tasks/{tid}/archive", "body": {}})
+    assert r["isError"] is True  # no deletes
+    r = await call("school_edit", {"method": "PATCH", "path": "/students/1", "body": {"full_name": "x"}})
+    assert r["isError"] is True
+    assert (await call("school_read", {"path": "/bot"}))["isError"] is False
+    assert (await call("school_read", {"path": "/settings"}))["isError"] is True

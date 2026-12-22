@@ -1,7 +1,8 @@
 """«Доступ для Claude» (owner, 07.12.2026): the owner's own AI assistant reads the programme.
 
 The owner makes a key in the settings and adds its address to his assistant as a connector (MCP over HTTP).
-The assistant then asks for data with two tools: the list of what can be read, and one reading. A reading is an
+The assistant then asks for data with two tools: the list of what can be read, and one reading. Owner, 22.12.2026: every page can be read, and a fixed list of
+changes (EDITS: tasks, staff training, plans, content plan, bot) goes through school_edit. A reading is an
 ordinary GET of this API made in the owner's name, so it shows what the owner sees: only GET, only the sections
 listed below, and the database session of such a request is read only. Owner, 17.12.2026: two changes only, a task
 and a review typed in, each through its own fixed API call (WRITES), never a general POST.
@@ -40,17 +41,21 @@ SECTIONS = {
     "daily-reports", "dashboard", "debtors", "expense-categories", "expenses", "finance", "forms", "form-responses", "groups",
     "homework", "content-plan", "gis-reviews", "lesson-surveys", "lessons", "levels", "news", "packages", "payments", "payroll", "plans", "profiles", "rates",
     "reports", "roles", "search", "shop", "staff", "staff-directory", "students", "tasks", "test-sessions", "training",
+    # owner, 22.12.2026: «все страницы»
+    "analytics", "attempts", "bot", "branch-dashboard", "calls", "certificates", "contracts", "diagnostics", "inbox", "leads",
+    "library", "methodist", "pipelines", "quizzes", "references", "sales-dashboard", "smm", "sources", "teacher-dashboard",
+    "tests", "user-docs", "vocab",
 }
 # Never: files and pictures, Excel, QR codes, videos of answers, and anything that is not plain data.
-DENIED = re.compile(r"(\.xlsx$|/export|/qr$|/video|/content$|/template|/files?(/|$)|/stage-access$|/trial-slots$|/move-options$|^/training/tests/[^/]+$|/review$|/record$|/pdf$|/scan$|/contract$)")  # the key of a staff test stays closed too
+DENIED = re.compile(r"(\.xlsx$|/export|/qr$|/video|/content$|/template|/files?(/|$)|/stage-access$|/trial-slots$|/move-options$|^/(?!training/)[^?]*/review$|/record$|/pdf$|/scan$|/contract$)")  # the key of a staff test stays closed too
 SAFE_PATH = re.compile(r"^/[A-Za-z0-9_\-/.]{1,200}$")
 
 INSTRUCTIONS = (
     "One English — школа английского языка в Шымкенте (филиалы «Янги шахар» и «Север»). Это подключение даёт "
     "чтение данных программы школы от имени владельца: ученики, группы, расписание и посещаемость, оплаты, финансы, "
     "зарплата, лиды CRM, задачи, отчёты, контент-план (/content-plan/items с датами date_from, date_to и статусом). "
-    "Изменить можно только две вещи: создать задачу (school_create_task) и добавить отзыв (school_create_review); всё "
-    "остальное только чтение. Перед созданием задачи найдите id сотрудников в /staff. Сначала вызовите school_sections, чтобы увидеть "
+    "Изменять можно задачи, обучение сотрудников, планы, контент-план, настройки бота и отзывы (school_edit, а также "
+    "school_create_task и school_create_review); остальное только чтение, удалений нет. Перед созданием задачи найдите id сотрудников в /staff. Сначала вызовите school_sections, чтобы увидеть "
     "список разделов и их параметры, затем school_read с нужным путём. Суммы в тенге (₸), время школы UTC+5, даты в "
     "параметрах в виде ГГГГ-ММ-ДД. Большие списки сужайте фильтрами и поиском. Данные личные: не публикуйте их."
 )
@@ -150,8 +155,47 @@ TOOLS = [
         },
         "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
     },
+    {
+        "name": "school_edit",
+        "title": "Изменить данные One English",
+        "description": "Меняет данные программы от имени владельца тем же запросом, что и кнопка на сайте. Можно только: "
+                       "задачи (POST /tasks, PATCH /tasks/{id} — статус, описание, исполнители, срок; POST /tasks/{id}/comments), "
+                       "обучение сотрудников (POST /training/courses, POST /training/courses/{id}/materials, POST /training/tests, "
+                       "PUT /training/tests/{id}, PUT /training/test-attempts/{id}/review, POST /training/test-attempts/{id}/retake), "
+                       "планы (PATCH /plans/week, PUT /plans/norm), контент-план (PATCH /content-plan/items/{id}), бот (PUT /bot — "
+                       "весь объект config из GET /bot; POST /bot/test — проверка ответа), отзывы (POST /gis-reviews). "
+                       "Перед изменением прочитайте запись через school_read и отправьте полные поля. Удаления нет.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "method": {"type": "string", "enum": ["POST", "PATCH", "PUT"]},
+                "path": {"type": "string"},
+                "body": {"type": "object", "additionalProperties": True},
+            },
+            "required": ["method", "path", "body"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False},
+    },
 ]
-# The only two changes the assistant may make (owner, 17.12.2026): tool → the one API call it makes, and its fields.
+# Owner, 22.12.2026: Claude also edits tasks, staff training, plans, the content plan and the bot. Only these calls,
+# each the same API call as the button on the site (same checks and rights), never a delete.
+EDITS = [
+    ("POST", r"/tasks"), ("PATCH", r"/tasks/\d+"), ("POST", r"/tasks/\d+/comments"),
+    ("POST", r"/training/courses"), ("POST", r"/training/courses/\d+/materials"), ("POST", r"/training/tests"),
+    ("PUT", r"/training/tests/\d+"), ("PUT", r"/training/test-attempts/\d+/review"), ("POST", r"/training/test-attempts/\d+/retake"),
+    ("PATCH", r"/plans/week"), ("PUT", r"/plans/norm"),
+    ("PATCH", r"/content-plan/items/\d+"),
+    ("PUT", r"/bot"), ("POST", r"/bot/test"),
+    ("POST", r"/gis-reviews"),
+]
+
+
+def editable(method: str, path: str) -> bool:
+    return bool(SAFE_PATH.match(path)) and any(m == method and re.fullmatch(rx, path) for m, rx in EDITS)
+
+
+# The first two fixed changes (owner, 17.12.2026): tool → the one API call it makes, and its fields.
 WRITES = {
     "school_create_task": ("/tasks", ("title", "description", "assignee_ids", "due_at", "priority", "branch_id", "link_type", "link_id")),
     "school_create_review": ("/gis-reviews", ("branch_id", "author", "rating", "body", "posted_on")),
@@ -291,6 +335,29 @@ async def _write(request: Request, db: DB, k: AiKey, sess: AuthSession, name: st
                  + json.dumps(data, ensure_ascii=False, separators=(",", ":"), default=str)[:4000])
 
 
+async def _edit(request: Request, db: DB, k: AiKey, sess: AuthSession, args: dict) -> dict:
+    method = str(args.get("method") or "").upper()
+    path = "/" + str(args.get("path") or "").split("?")[0].strip().strip("/").removeprefix("api/")
+    body = args.get("body")
+    if not editable(method, path) or not isinstance(body, dict):
+        return _text("Это изменение недоступно. Что можно менять — в описании school_edit.", True)
+    if len(json.dumps(body, ensure_ascii=False, default=str)) > MAX_TEXT:
+        return _text("Слишком большое изменение.", True)
+    token = create_access_token(k.user_id, sess.id, True)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=request.app), base_url="http://ai.internal") as c:
+        r = await c.request(method, f"/api{path}", json=body, headers={"Authorization": f"Bearer {token}", "X-Real-IP": client_ip(request)})
+    await write_audit(db, actor_id=k.user_id, action="ai.write", entity="ai_key", entity_id=k.id, ip=client_ip(request),
+                      note=f"через Claude: {method} {path}"[:250], after={"status": r.status_code})
+    try:
+        data = r.json()
+    except ValueError:
+        data = None
+    if r.status_code >= 400:
+        detail = data.get("detail") if isinstance(data, dict) else None
+        return _text(f"Ошибка {r.status_code}: {detail if isinstance(detail, str) else json.dumps(detail, ensure_ascii=False)[:1500] if detail else 'проверьте поля'}", True)
+    return _text("Готово: " + json.dumps(data, ensure_ascii=False, separators=(",", ":"), default=str)[:8000])
+
+
 async def _handle(request: Request, db: DB, k: AiKey, sess: AuthSession, msg) -> dict | None:
     if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0" or not isinstance(msg.get("method"), str):
         return _error(msg.get("id") if isinstance(msg, dict) else None, -32600, "Invalid request")
@@ -315,6 +382,8 @@ async def _handle(request: Request, db: DB, k: AiKey, sess: AuthSession, msg) ->
             return _result(rid, _text(catalog(request.app)))
         if name == "school_read" and isinstance(args, dict):
             return _result(rid, await _read(request, db, k, sess, args))
+        if name == "school_edit" and isinstance(args, dict):
+            return _result(rid, await _edit(request, db, k, sess, args))
         if name in WRITES and isinstance(args, dict):
             return _result(rid, await _write(request, db, k, sess, name, args))
         return _error(rid, -32602, "Unknown tool")

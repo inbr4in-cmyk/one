@@ -26,7 +26,7 @@ from app.modules.assessment import engine
 from app.modules.assessment.router import Answer, finalize_final, is_right
 from app.modules.portal.access import portal_student
 from app.modules.students.scope import get_student_scoped
-from app.services import crm
+from app.services import crm, retention
 from app.services.clock import local, now, today
 
 router = APIRouter(tags=["tests"])
@@ -106,7 +106,7 @@ async def _summary(db: DB, ts: TestSession) -> None:
 async def expire_all(db) -> int:
     """Group tests still «идёт» a quarter of an hour after their time ran out (the teacher never came back to the page)."""
     n = 0
-    for ts in list(await db.scalars(select(TestSession).where(TestSession.status == "running", TestSession.ends_at.is_not(None),
+    for ts in list(await db.scalars(select(TestSession).where(TestSession.status == "running", TestSession.ends_at.is_not(None), TestSession.archived_at.is_(None),
                                                                TestSession.ends_at < now() - timedelta(minutes=15)).with_for_update())):
         await _expire(db, ts)
         n += 1
@@ -124,6 +124,10 @@ async def _finish(db: DB, ts: TestSession, at: datetime) -> None:
 
 
 def _visible(actor: Actor):
+    return TestSession.archived_at.is_(None) & _scope(actor)
+
+
+def _scope(actor: Actor):
     scope = actor.scope("tests", "view")
     if scope == NETWORK:
         return TestSession.id.is_not(None)
@@ -247,11 +251,20 @@ async def plan(body: PlanIn, db: DB, actor: Actor = require("tests", "review")) 
 
 @router.delete("/test-sessions/{session_id}", status_code=204)
 async def unplan(session_id: int, db: DB, actor: Actor = require("tests", "review")) -> None:
-    ts = await _get(db, actor, session_id)
-    if ts.status != "planned":
-        raise conflict("Тест уже запущен, убрать его нельзя")
-    await write_audit(db, actor_id=actor.id, action="test.unplan", entity="test_session", entity_id=ts.id, branch_id=ts.branch_id, ip=actor.ip)
-    await db.delete(ts)
+    """A planned test is removed. Owner, 22.12.2026: the methodist (and the owner) also delete a test that was held or is
+    running: it is closed and hidden from every list, the pupils' answers and scores stay in their cards."""
+    ts = await _get(db, actor, session_id, lock=True)
+    if ts.status == "planned":
+        await write_audit(db, actor_id=actor.id, action="test.unplan", entity="test_session", entity_id=ts.id, branch_id=ts.branch_id, ip=actor.ip)
+        await db.delete(ts)
+        await db.commit()
+        return
+    if not (actor.is_owner or await retention.is_methodist(db, actor.id)):
+        raise forbidden("Удалить проведённый тест может методист")
+    if ts.status == "running":
+        await _finish(db, ts, now())
+    ts.archived_at = now()
+    await write_audit(db, actor_id=actor.id, action="test.delete", entity="test_session", entity_id=ts.id, branch_id=ts.branch_id, ip=actor.ip)
     await db.commit()
 
 
@@ -289,6 +302,7 @@ async def session(session_id: int, db: DB, actor: Actor = require("tests", "view
     return {**(await _brief(db, [ts]))[0], "max_score": top, "questions": total, "threshold": limit,
             "low": sum(1 for r in rows if r["low"]), "checked": sum(1 for r in rows if r["status"] == "done"),
             "now": now(), "can_run": actor.can("tests", "review"), "rows": rows,
+            "can_delete": actor.is_owner or await retention.is_methodist(db, actor.id),
             "suggested_min": (engine.DAY_MINUTES if ts.part_ids else engine.total_minutes(t) + 5) if t.parts else None}
 
 
@@ -416,7 +430,7 @@ async def my_tests(db: DB, actor: CurrentActor, student_id: int = Query(ge=1)) -
     """Tests of the student's groups that are running now or planned for today."""
     s = await portal_student(db, actor, student_id, allow_blocked=True)
     gids = select(GroupMember.group_id).where(GroupMember.student_id == s.id, GroupMember.left_on.is_(None))
-    rows = list(await db.scalars(select(TestSession).where(TestSession.group_id.in_(gids), TestSession.status != "finished")
+    rows = list(await db.scalars(select(TestSession).where(TestSession.group_id.in_(gids), TestSession.status != "finished", TestSession.archived_at.is_(None))
                                  .order_by(TestSession.id)))
     out = []
     for ts in rows:

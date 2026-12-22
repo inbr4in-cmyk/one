@@ -199,6 +199,7 @@ export interface SessionBoard extends TestSession {
   checked?: number
   now: string
   can_run: boolean
+  can_delete?: boolean
   rows: SessionRow[]
   /** a staged test: the sum of its stages plus a few minutes */
   suggested_min: number | null

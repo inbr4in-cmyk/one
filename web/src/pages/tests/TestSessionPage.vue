@@ -79,6 +79,11 @@ async function cancel() {
   if (!window.confirm(t('nv.gt.cancelAsk'))) return
   await sessionsApi.remove(id.value).then(() => router.replace('/tests')).catch(() => undefined)
 }
+async function drop() {
+  const n = b.value?.rows.filter((r) => r.attempt_id).length ?? 0
+  if (!window.confirm(t('nv.gt.deleteAsk', { n }))) return
+  await sessionsApi.remove(id.value).then(() => router.replace('/tests')).catch(() => undefined)
+}
 async function copy() {
   try {
     await navigator.clipboard.writeText(link.value)
@@ -116,6 +121,10 @@ async function copy() {
         <UiButton v-if="b.can_run" variant="primary" :loading="busy" @click="finish">{{ t('nv.gt.finish') }}</UiButton>
       </div>
 
+      <div v-if="b.status !== 'planned' && b.can_delete" class="gs-run">
+        <span class="sp" />
+        <UiButton variant="ghost" icon="delete" data-testid="session-delete" @click="drop">{{ t('nv.gt.delete') }}</UiButton>
+      </div>
       <div v-if="b.kind === 'final' && b.status === 'finished' && b.checked" class="gs-run">
         <UiButton icon="certificate" data-testid="session-certs" @click="certApi.session(b.id).catch(() => {})">{{ t('nv.cert.all') }}</UiButton>
       </div>

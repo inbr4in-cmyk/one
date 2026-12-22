@@ -822,7 +822,7 @@ async def _lesson_outs(db: DB, lessons: list[Lesson], guess: bool = True) -> lis
     from app.models import Test, TestSession
     tests = {lid: (sid, title, st) for lid, sid, title, st in (await db.execute(
         select(TestSession.lesson_id, TestSession.id, Test.title, TestSession.status).join(Test, Test.id == TestSession.test_id)
-        .where(TestSession.lesson_id.in_(lids)).order_by(TestSession.id))).all()} if lids else {}
+        .where(TestSession.lesson_id.in_(lids), TestSession.archived_at.is_(None)).order_by(TestSession.id))).all()} if lids else {}
     out = []
     for x in lessons:
         o = LessonOut.model_validate(x)
