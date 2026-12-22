@@ -9,6 +9,7 @@ import TrialLevelCard from '@/components/ops/TrialLevelCard.vue'
 import DebtCard from '@/components/ops/DebtCard.vue'
 import FreezeAskCard from '@/components/ops/FreezeAskCard.vue'
 import KaspiPayCard from '@/components/ops/KaspiPayCard.vue'
+import LessonChangeCard from '@/components/ops/LessonChangeCard.vue'
 import { linkRoute, nextStatuses, STATUS_TONE } from '@/components/ops/taskMeta'
 import { tasksApi, type Task, type TaskComment, type TaskStatus } from '@/api/tasks'
 import { ApiError } from '@/api/http'
@@ -46,6 +47,7 @@ const isAuthor = computed(() => task.value?.creator_id === me.value || (auth.can
 const moves = computed(() => {
   const x = task.value
   if (!x || x.support || x.debt || x.freeze || x.kaspi) return []
+  if (x.lesson_change) return !['done', 'cancelled'].includes(x.status) && x.creator_id === me.value ? (['cancelled'] as TaskStatus[]) : []
   if (x.trial) return x.trial.stage === 'admin' && !['done', 'cancelled'].includes(x.status) && (x.assignees.some((a) => a.id === me.value) || isAuthor.value) ? (['done'] as TaskStatus[]) : []
   return nextStatuses(x, me.value, isAuthor.value)
 })
@@ -127,8 +129,8 @@ const due = (x: Task) => (x.due_at ? `${dayLabel(x.due_at, loc.value, { weekday:
         </p>
       </div>
       <span class="sp" />
-      <UiButton v-if="task.creator_id === me && !task.support && !task.trial && !task.debt && !task.freeze && !task.kaspi" icon="edit" @click="editOpen = true">{{ t('common.edit') }}</UiButton>
-      <UiButton v-if="auth.can('tasks.create') && task.creator_id === me" variant="ghost" icon="archive" :aria-label="t('tasks.archive')" :title="t('tasks.archive')" @click="archiveOpen = true" />
+      <UiButton v-if="task.creator_id === me && !task.support && !task.trial && !task.debt && !task.freeze && !task.kaspi && !task.lesson_change" icon="edit" @click="editOpen = true">{{ t('common.edit') }}</UiButton>
+      <UiButton v-if="auth.user?.roles.includes('owner')" variant="ghost" icon="archive" :aria-label="t('tasks.archive')" :title="t('tasks.archive')" @click="archiveOpen = true" />
     </div>
 
     <div class="grid task-grid">
@@ -138,6 +140,7 @@ const due = (x: Task) => (x.due_at ? `${dayLabel(x.due_at, loc.value, { weekday:
         <DebtCard v-if="task.debt" :task="task" @changed="supportChanged" />
         <FreezeAskCard v-if="task.freeze" :task="task" @changed="supportChanged" />
         <KaspiPayCard v-if="task.kaspi" :task="task" @changed="supportChanged" />
+        <LessonChangeCard v-if="task.lesson_change" :task="task" :can-decide="task.assignees.some((a) => a.id === me) || !!auth.user?.roles.includes('owner')" @changed="supportChanged" />
         <UiCard :title="task.support ? t('nv.sup.reason') : t('tasks.description')">
           <p v-if="task.description" class="m0 pre">{{ task.description }}</p>
           <p v-else class="muted m0">{{ t('tasks.noDescription') }}</p>

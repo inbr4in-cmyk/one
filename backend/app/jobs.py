@@ -408,6 +408,14 @@ async def minutely(db: AsyncSession) -> dict:
            "overdue_tasks": await overdue_tasks(db), "lead_control": await lead_control(db), "complaints": await complaint_deadlines(db),
            "birthdays": await birthdays(db)}
     await db.commit()
+    if await once("test-sessions-expire", 600):  # a group test whose time is over closes by itself, even if nobody opens it
+        from app.modules.assessment.sessions import expire_all
+        try:
+            out["tests_expired"] = await expire_all(db)
+            await db.commit()
+        except Exception as e:  # noqa: BLE001
+            await db.rollback()
+            out["tests_expired"] = {"error": type(e).__name__}
     if await once("staff-chat", 600):  # owner 15.12.2026: the common chat of all the staff
         from app.services.chats import sync_staff_chat
         out["staff_chat"] = await sync_staff_chat(db)

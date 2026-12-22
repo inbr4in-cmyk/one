@@ -46,7 +46,7 @@ def _in(ts: TestSession):
 async def _view(db: DB, ts: TestSession):
     """(the whole test, the test as this day sees it, all its questions)."""
     t = await db.get(Test, ts.test_id)
-    return t, engine.scoped(t, ts.part_ids), await _questions(db, t.id)
+    return t, engine.scoped(t, ts.part_ids, ts.time_limit_min), await _questions(db, t.id)
 
 
 def _whole(t: Test, ts: TestSession) -> bool:
@@ -101,6 +101,16 @@ async def _summary(db: DB, ts: TestSession) -> None:
 
         lv = await db.get(Level, t.level_id or g.level_id)
         await group_levels.ask_methodist(db, g, lv.name if lv else "уровень", local(ts.finished_at or now()).date())
+
+
+async def expire_all(db) -> int:
+    """Group tests still «идёт» a quarter of an hour after their time ran out (the teacher never came back to the page)."""
+    n = 0
+    for ts in list(await db.scalars(select(TestSession).where(TestSession.status == "running", TestSession.ends_at.is_not(None),
+                                                               TestSession.ends_at < now() - timedelta(minutes=15)).with_for_update())):
+        await _expire(db, ts)
+        n += 1
+    return n
 
 
 async def _finish(db: DB, ts: TestSession, at: datetime) -> None:
@@ -218,7 +228,7 @@ async def plan(body: PlanIn, db: DB, actor: Actor = require("tests", "review")) 
             raise conflict("На этот урок тест уже запланирован")
     elif student_ids is None and await db.scalar(same.where(TestSession.group_id == g.id, TestSession.lesson_id.is_(None))):
         raise conflict("Этот тест для группы уже создан")
-    minutes = engine.total_minutes(engine.scoped(t, part_ids)) + 5 if part_ids else t.time_limit_min or 60
+    minutes = engine.DAY_MINUTES if part_ids else t.time_limit_min or 60
     ts = TestSession(test_id=t.id, group_id=g.id, lesson_id=lesson.id if lesson else None, branch_id=g.branch_id, part_ids=part_ids,
                      student_ids=student_ids, time_limit_min=minutes, created_by=actor.id, token=secrets.token_urlsafe(18))
     db.add(ts)
@@ -279,7 +289,7 @@ async def session(session_id: int, db: DB, actor: Actor = require("tests", "view
     return {**(await _brief(db, [ts]))[0], "max_score": top, "questions": total, "threshold": limit,
             "low": sum(1 for r in rows if r["low"]), "checked": sum(1 for r in rows if r["status"] == "done"),
             "now": now(), "can_run": actor.can("tests", "review"), "rows": rows,
-            "suggested_min": engine.total_minutes(engine.scoped(t, ts.part_ids)) + 5 if t.parts else None}
+            "suggested_min": (engine.DAY_MINUTES if ts.part_ids else engine.total_minutes(t) + 5) if t.parts else None}
 
 
 class StartIn(In):

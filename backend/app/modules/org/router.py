@@ -328,4 +328,4 @@ async def staff_directory(db: DB, actor: Actor = require_staff(), role: str | No
     elif not actor.is_owner:
         q = q.where(User.id.in_(select(UserBranch.user_id).where(UserBranch.branch_id.in_(actor.branch_ids or {-1}))))
     return [{"id": u.id, "full_name": u.full_name, "position": u.position, "branch_ids": sorted(b.branch_id for b in u.branches),
-             "roles": sorted(ur.role.code for ur in u.roles)} for u in await db.scalars(q.order_by(User.full_name).limit(500))]
+             "roles": sorted(ur.role.code for ur in u.roles), "role_names": {ur.role.code: ur.role.name for ur in u.roles}} for u in await db.scalars(q.order_by(User.full_name).limit(500))]

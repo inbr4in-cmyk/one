@@ -85,6 +85,7 @@ export interface DirectoryEntry {
   position: string | null
   branch_ids: number[]
   roles: string[]
+  role_names?: Record<string, string>
 }
 
 export interface Page<T> {

@@ -11,7 +11,9 @@ import { useToastStore } from '@/stores/toast'
 import { isoDate, schoolIso, schoolNow } from '@/utils/dates'
 import { apiErr } from '@/utils/err'
 
-/** A sales manager's dashboard (owner, 18.12.2026): only his own tasks, like the branch admin's task block. */
+/** A sales manager's dashboard (owner, 18.12.2026): only his own tasks, like the branch admin's task block.
+ *  `teacher` (owner, 22.12.2026): + his students with 3+ absences this month and this month's feedback to parents. */
+const props = defineProps<{ teacher?: boolean }>()
 const { t } = useI18n()
 const router = useRouter()
 const toast = useToastStore()
@@ -26,8 +28,8 @@ const EMPTY = { title: '', cols: [], rows: [] }
 async function load() {
   loading.value = true
   try {
-    data.value = await salesDashApi.get()
-    if (!data.value.lists[pick.value]?.rows.length) pick.value = ['overdue', 'today', 'nodate', 'later', 'done'].find((k) => data.value!.lists[k]?.rows.length) ?? 'overdue'
+    data.value = await (props.teacher ? salesDashApi.teacher() : salesDashApi.get())
+    if (!data.value.lists[pick.value]?.rows.length) pick.value = ['overdue', 'today', 'absent', 'feedback', 'nodate', 'later', 'done'].find((k) => data.value!.lists[k]?.rows.length) ?? 'overdue'
   } catch {
     data.value ??= { cards: [], lists: {}, counts: {} }
   } finally {

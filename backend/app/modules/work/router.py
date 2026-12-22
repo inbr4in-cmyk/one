@@ -44,7 +44,7 @@ class TaskPatch(In):
 
 
 # Owner, 28.11.2026: the three kinds the task list is filtered by.
-KINDS = {"leave": ("leave",), "absence": ("absence1", "absence2"), "support": ("support",), "trial": ("trial_level",), "debt": ("debt",), "freeze": ("freeze_request",), "kaspi": ("kaspi_payment",), "feedback": ("parent_feedback",)}
+KINDS = {"leave": ("leave",), "absence": ("absence1", "absence2"), "support": ("support",), "trial": ("trial_level",), "debt": ("debt",), "freeze": ("freeze_request",), "kaspi": ("kaspi_payment",), "feedback": ("parent_feedback",), "lesson": ("lesson_change",)}
 
 
 def kind_of(auto_kind: str | None) -> str:
@@ -76,6 +76,7 @@ class TaskOut(BaseModel):
     debt: dict | None = None  # a debtor: the debt, since when, how the call went
     trial: dict | None = None  # after a trial lesson: the teacher's verdict on the level, then the admin's decision
     support: dict | None = None  # a support-lesson request: students, stage, the lesson set by the admin
+    lesson_change: dict | None = None  # a teacher asks to cancel or move a lesson: reason, new time, the admin's decision
 
 
 async def _link_title(db: DB, kind: str | None, ref: int | None) -> str | None:
@@ -128,7 +129,12 @@ async def _out(db: DB, t: Task) -> TaskOut:
         from app.modules.work.kaspi_pay import view as kaspi_view
 
         ksp = await kaspi_view(db, t)
-    return TaskOut(kaspi=ksp, freeze=frz, debt=debt, trial=trial, id=t.id, title=t.title, description=t.description, creator_id=t.creator_id,
+    lch = None
+    if t.auto_kind == "lesson_change":
+        from app.modules.work.lesson_change import view as lesson_change_view
+
+        lch = await lesson_change_view(db, t)
+    return TaskOut(lesson_change=lch, kaspi=ksp, freeze=frz, debt=debt, trial=trial, id=t.id, title=t.title, description=t.description, creator_id=t.creator_id,
                    creator_name=creator.full_name if creator else None, branch_id=t.branch_id, priority=t.priority,
                    due_at=t.due_at, status=t.status, done_at=t.done_at,
                    overdue=bool(t.due_at and t.due_at < now() and t.status not in (TaskStatus.DONE, TaskStatus.CANCELLED)),
@@ -151,13 +157,14 @@ def _visible(actor: Actor):
 
 
 async def _seen(db: DB, actor: Actor):
-    """`_visible`, and the methodist also sees every support-lesson request of his branches: he controls them."""
+    """`_visible`, and the methodist also sees every support-lesson request and every lesson cancel/move request of his
+    branches: he controls them."""
     from app.services import retention
 
     v = _visible(actor)
     if v is True or not await retention.is_methodist(db, actor.id):
         return v
-    return or_(v, (Task.auto_kind == "support") & Task.branch_id.in_(actor.branch_ids))
+    return or_(v, Task.auto_kind.in_(("support", "lesson_change")) & Task.branch_id.in_(actor.branch_ids))
 
 
 async def _get(db: DB, actor: Actor, task_id: int) -> Task:
@@ -182,6 +189,7 @@ async def _check_assignees(db: DB, actor: Actor, ids: list[int]) -> None:
 @router.get("/tasks", response_model=Page[TaskOut])
 async def list_tasks(db: DB, actor: Actor = require("tasks", "view"), box: str = "mine", status: str | None = None,
                      overdue: bool = False, branch_id: int | None = None, sort: str = "new", kind: str | None = None,
+                     user_id: int | None = None, role: str | None = Query(None, max_length=64),
                      limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0)) -> Page:
     q = select(Task).where(Task.archived_at.is_(None), await _seen(db, actor))
     if box == "mine":
@@ -196,6 +204,14 @@ async def list_tasks(db: DB, actor: Actor = require("tasks", "view"), box: str =
         q = q.where(Task.due_at < now(), Task.status.not_in((TaskStatus.DONE, TaskStatus.CANCELLED)))
     if branch_id:
         q = q.where(Task.branch_id == branch_id)
+    # Owner, 22.12.2026: tasks of one employee, or of everyone with one role (as assignee)
+    if user_id:
+        q = q.where(_is_assignee(user_id))
+    if role:
+        from app.models.identity import Role, UserRole
+
+        q = q.where(exists().where(TaskAssignee.task_id == Task.id, TaskAssignee.user_id == UserRole.user_id,
+                                   UserRole.role_id == Role.id, Role.code == role))
     if kind in KINDS:
         q = q.where(Task.auto_kind.in_(KINDS[kind]))
     elif kind == "other":
@@ -263,6 +279,8 @@ async def update_task(task_id: int, body: TaskPatch, db: DB, actor: Actor = requ
     if body.status and body.status != t.status:
         if t.auto_kind == "support" and not (body.status == TaskStatus.CANCELLED and t.creator_id == actor.id and t.status == TaskStatus.NEW):
             raise bad_request("Задачу на support-урок ведут кнопки в ней: назначить урок, отклонить, отчёт об уроке")
+        if t.auto_kind == "lesson_change" and not (body.status == TaskStatus.CANCELLED and t.creator_id == actor.id and t.status in (TaskStatus.NEW, TaskStatus.IN_PROGRESS)):
+            raise bad_request("Запрос на отмену или перенос решают кнопки «Утвердить» и «Отказать»")
         if body.status not in TaskStatus.ALL:
             raise bad_request("Неизвестный статус")
         trial_admin = t.auto_kind == "trial_level" and (t.extra or {}).get("stage") == "admin"
@@ -328,8 +346,8 @@ async def add_comment(task_id: int, body: CommentIn, db: DB, actor: Actor = requ
 @router.post("/tasks/{task_id}/archive", status_code=204)
 async def archive_task(task_id: int, db: DB, actor: Actor = require("tasks", "create")) -> None:
     t = await _get(db, actor, task_id)
-    if t.creator_id != actor.id and not actor.is_owner:
-        raise forbidden("Удалить задачу может её автор")
+    if not actor.is_owner:  # owner, 22.12.2026: only the administrator deletes tasks
+        raise forbidden("Удалить задачу может только администратор")
     t.archived_at = now()
     await write_audit(db, actor_id=actor.id, action="task.archive", entity="task", entity_id=t.id, branch_id=t.branch_id, ip=actor.ip)
     await db.commit()

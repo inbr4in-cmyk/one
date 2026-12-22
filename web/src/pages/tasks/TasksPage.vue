@@ -12,6 +12,7 @@ import { useAuthStore } from '@/stores/auth'
 import TasksSwitch from '@/components/layout/TasksSwitch.vue'
 import { useBranchStore } from '@/stores/branch'
 import { useCountersStore } from '@/stores/counters'
+import { useRefsStore } from '@/stores/refs'
 import { relativeTime } from '@/utils/format'
 import { dayLabel, hm } from '@/utils/dates'
 import type { Locale } from '@/i18n'
@@ -21,11 +22,12 @@ const { t, locale } = useI18n()
 const auth = useAuthStore()
 const branch = useBranchStore()
 const counters = useCountersStore()
+const refs = useRefsStore()
 const router = useRouter()
 const loc = computed(() => locale.value as Locale)
 
 type Box = 'mine' | 'created' | 'all' | 'support'
-const f = kept('tasks.f', () => ({ box: 'mine' as Box, status: '' as TaskStatus | '', kind: '' as TaskKind | '', overdue: false, sort: 'new' as 'new' | 'due', offset: 0 }))
+const f = kept('tasks.f', () => ({ box: 'mine' as Box, status: '' as TaskStatus | '', kind: '' as TaskKind | '', overdue: false, sort: 'new' as 'new' | 'due', user: '' as number | '', role: '', offset: 0 }))
 const rows = ref<Task[]>([])
 const total = ref(0)
 const loading = ref(true)
@@ -39,7 +41,7 @@ const boxes = computed(() => [
   ...(auth.can('tasks.view', 'branch') ? [{ value: 'all' as const, label: t('tasks.box.all') }] : []),
   { value: 'support' as const, label: t('nv.sup.tab') },
 ])
-const kindOptions = computed(() => [{ value: '' as const, label: t('nv.tasks.anyKind') }, ...(['leave', 'absence', 'support', 'trial', 'debt', 'freeze', 'kaspi', 'feedback', 'other'] as const).map((k) => ({ value: k, label: t(`nv.tasks.k.${k}`) }))])
+const kindOptions = computed(() => [{ value: '' as const, label: t('nv.tasks.anyKind') }, ...(['leave', 'absence', 'support', 'trial', 'debt', 'freeze', 'kaspi', 'feedback', 'lesson', 'other'] as const).map((k) => ({ value: k, label: t(`nv.tasks.k.${k}`) }))])
 const statusOptions = computed(() => [{ value: '' as const, label: f.box === 'all' || f.box === 'support' ? t('tasks.anyStatus') : t('tasks.openOnly') },
   ...(['new', 'in_progress', 'review', 'done', 'cancelled'] as const).map((s) => ({ value: s, label: t(`tasks.status.${s}`) }))])
 
@@ -48,7 +50,7 @@ async function load() {
   loading.value = true
   try {
     const sup = f.box === 'support'
-    const page = await tasksApi.list({ box: sup ? 'all' : (f.box as 'mine' | 'created' | 'all'), status: f.status, kind: sup ? 'support' : f.kind ?? '', overdue: f.overdue, sort: f.sort ?? 'new', branch_id: f.box === 'all' || sup ? branch.filterId : null, limit: LIMIT, offset: f.offset })
+    const page = await tasksApi.list({ box: sup ? 'all' : (f.box as 'mine' | 'created' | 'all'), status: f.status, kind: sup ? 'support' : f.kind ?? '', overdue: f.overdue, sort: f.sort ?? 'new', branch_id: f.box === 'all' || sup ? branch.filterId : null, user_id: f.user || null, role: f.role || '', limit: LIMIT, offset: f.offset })
     if (my !== seq) return
     rows.value = page.items
     total.value = page.total
@@ -58,9 +60,21 @@ async function load() {
     if (my === seq) loading.value = false
   }
 }
-watch(() => [f.box, f.status, f.kind, f.overdue, f.sort, branch.filterId], () => (f.offset === 0 ? load() : (f.offset = 0)))
+watch(() => [f.box, f.status, f.kind, f.overdue, f.sort, f.user, f.role, branch.filterId], () => (f.offset === 0 ? load() : (f.offset = 0)))
 watch(() => f.offset, load)
-onMounted(load)
+onMounted(() => {
+  load()
+  if (others.value) refs.loadStaff()
+})
+// Owner, 22.12.2026: whoever sees other people's tasks filters them by role and by employee
+const others = computed(() => auth.can('tasks.view', 'branch'))
+const roleOptions = computed(() => {
+  const m = new Map<string, string>()
+  for (const x of refs.staff) for (const c of x.roles) if (!m.has(c)) m.set(c, x.role_names?.[c] ?? c)
+  return [{ value: '', label: t('nv.tasks.anyRole') }, ...[...m].sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => ({ value, label }))]
+})
+const userOptions = computed(() => [{ value: '' as const, label: t('nv.tasks.anyPerson') },
+  ...refs.staff.filter((x) => !f.role || x.roles.includes(f.role)).map((x) => ({ value: x.id, label: x.full_name }))])
 
 const sortOptions = computed(() => [{ value: 'new' as const, label: t('nv.tasks.sortNew') }, { value: 'due' as const, label: t('nv.tasks.sortDue') }])
 /** By date: the tasks of one day under one heading («Сегодня», «Вчера», the date). By deadline: one plain list. */
@@ -94,6 +108,8 @@ function created(x: Task) {
   <div class="toolbar">
     <UiSelect v-model="f.status" :options="statusOptions" :label="t('tasks.statusLabel')" />
     <UiSelect v-model="f.kind" :options="kindOptions" :label="t('nv.tasks.kind')" data-testid="tasks-kind" />
+    <UiSelect v-if="others" v-model="f.role" :options="roleOptions" :label="t('nv.tasks.role')" data-testid="tasks-role" />
+    <UiSelect v-if="others" v-model="f.user" :options="userOptions" :label="t('nv.tasks.person')" data-testid="tasks-user" />
     <UiSelect v-model="f.sort" :options="sortOptions" :label="t('nv.tasks.sort')" data-testid="tasks-sort" />
     <button type="button" class="tgl" :aria-pressed="f.overdue" @click="f.overdue = !f.overdue"><UiIcon name="clock" :size="16" />{{ t('tasks.overdueOnly') }}</button>
   </div>

@@ -109,7 +109,7 @@ def _allow(roles: list[tuple[str, str]]) -> frozenset[str] | None:
     for code, name in roles:
         if code == "sales":
             kinds |= SALES_KINDS
-        elif "таргет" in name:
+        elif "таргет" in name or code == "smm" or "smm" in name or "смм" in name:  # SMM too (owner, 22.12.2026)
             kinds |= TARGET_KINDS
         else:
             return None

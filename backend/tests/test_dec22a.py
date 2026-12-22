@@ -1,0 +1,142 @@
+"""Owner, 22.12.2026: a teacher cancels or moves a lesson only through the branch admin (reason → task → approval), the
+methodist sees it; a lesson nobody came to needs no description."""
+from datetime import timedelta
+
+from sqlalchemy import select
+
+from app.models import Lesson, Notification, Task
+from app.services.clock import now
+from tests.conftest import login, make_staff
+from tests.test_core_learning import YANGI
+from tests.test_core_learning import _lesson_now, _setup, _student
+
+
+async def _future(db, g, teacher, room, days=2):
+    lesson = Lesson(branch_id=g["branch_id"], group_id=g["id"], level_id=g["level_id"], teacher_id=teacher.id, room_id=room.id,
+                    starts_at=now() + timedelta(days=days), ends_at=now() + timedelta(days=days, hours=1))
+    db.add(lesson)
+    await db.flush()
+    await db.commit()
+    return lesson
+
+
+async def test_teacher_cancel_and_move_need_admin(db, client, owner_h):
+    bid, teacher, room, g = await _setup(db, client, owner_h)
+    admin = await make_staff(db, "branch_admin", [YANGI], "+77020000091", "Админ Филиала")
+    th, ah = await login(client, teacher.phone), await login(client, admin.phone)
+    lesson = await _future(db, g, teacher, room)
+    assert (await client.post(f"/api/lessons/{lesson.id}/cancel", headers=th, json={"reason": "Болею"})).status_code == 403
+    r = await client.post(f"/api/lessons/{lesson.id}/change-request", headers=th, json={"action": "cancel", "reason": ""})
+    assert r.status_code == 422
+    r = await client.post(f"/api/lessons/{lesson.id}/change-request", headers=th, json={"action": "cancel", "reason": "Болею"})
+    assert r.status_code == 201, r.text
+    tid = r.json()["request"]["id"]
+    assert r.json()["request"]["kind"] == "lesson" and r.json()["request"]["lesson_change"]["reason"] == "Болею"
+    assert (await client.post(f"/api/lessons/{lesson.id}/change-request", headers=th, json={"action": "cancel", "reason": "Ещё"})).status_code == 409
+    await db.refresh(lesson)
+    assert lesson.status == "planned"  # nothing changes before the admin says yes
+    assert await db.scalar(select(Notification.id).where(Notification.user_id == admin.id, Notification.link == f"/tasks/{tid}"))
+    # the teacher can't approve his own request, nor close it by status
+    assert (await client.post(f"/api/tasks/{tid}/lesson-change-result", headers=th, json={"approve": True})).status_code == 400
+    assert (await client.patch(f"/api/tasks/{tid}", headers=ah, json={"status": "done", "result": "ok"})).status_code == 400
+    assert (await client.post(f"/api/tasks/{tid}/lesson-change-result", headers=ah, json={"approve": False})).status_code == 400
+    r = await client.post(f"/api/tasks/{tid}/lesson-change-result", headers=ah, json={"approve": True})
+    assert r.status_code == 200, r.text
+    await db.refresh(lesson)
+    assert lesson.status == "cancelled" and lesson.cancel_reason == "Болею"
+    assert await db.scalar(select(Notification.id).where(Notification.user_id == teacher.id, Notification.link == f"/tasks/{tid}"))
+
+    # a move: declined first, then approved with the admin's own time
+    l2 = await _future(db, g, teacher, room, days=3)
+    new_at = l2.starts_at + timedelta(days=1)
+    body = {"action": "move", "reason": "Семинар", "starts_at": new_at.isoformat(), "ends_at": (new_at + timedelta(hours=1)).isoformat()}
+    r = await client.post(f"/api/lessons/{l2.id}/change-request", headers=th, json=body)
+    assert r.status_code == 201, r.text
+    tid = r.json()["request"]["id"]
+    r = await client.post(f"/api/tasks/{tid}/lesson-change-result", headers=ah, json={"approve": False, "text": "Нет замены"})
+    assert r.status_code == 200 and r.json()["lesson_change"]["decision"] == "declined"
+    await db.refresh(l2)
+    assert l2.status == "planned"
+    r = await client.post(f"/api/lessons/{l2.id}/change-request", headers=th, json=body)
+    tid = r.json()["request"]["id"]
+    other = new_at + timedelta(hours=2)
+    r = await client.post(f"/api/tasks/{tid}/lesson-change-result", headers=ah, json={
+        "approve": True, "starts_at": other.isoformat(), "ends_at": (other + timedelta(hours=1)).isoformat()})
+    assert r.status_code == 200, r.text
+    new_id = r.json()["lesson_change"]["new_lesson_id"]
+    new = await db.get(Lesson, new_id)
+    assert new.moved_from_id == l2.id and abs((new.starts_at - other).total_seconds()) < 1
+    t = await db.get(Task, tid)
+    assert t.status == "done"
+
+
+async def test_methodist_sees_lesson_requests(db, client, owner_h):
+    from app.models import Role, UserRole
+
+    bid, teacher, room, g = await _setup(db, client, owner_h)
+    m = await make_staff(db, "office_manager", [YANGI], "+77020000092", "Методист Тест")
+    role = Role(code="role_meth_t", name="Методист")
+    db.add(role)
+    await db.flush()
+    db.add(UserRole(user_id=m.id, role_id=role.id))
+    await db.commit()
+    th, mh = await login(client, teacher.phone), await login(client, m.phone)
+    lesson = await _future(db, g, teacher, room)
+    r = await client.post(f"/api/lessons/{lesson.id}/change-request", headers=th, json={"action": "cancel", "reason": "Болею"})
+    tid = r.json()["request"]["id"]
+    assert (await client.get(f"/api/tasks/{tid}", headers=mh)).status_code == 200
+    assert await db.scalar(select(Notification.id).where(Notification.user_id == m.id, Notification.link == f"/tasks/{tid}"))
+
+
+async def test_nobody_came_needs_no_description(db, client, owner_h):
+    bid, teacher, room, g = await _setup(db, client, owner_h)
+    s = await _student(db, client, owner_h, bid, "Ученик Нет", "+77051113399")
+    assert (await client.post(f"/api/groups/{g['id']}/members", headers=owner_h, json={"student_id": s["id"]})).status_code == 201
+    lesson = await _lesson_now(db, g, teacher, room)
+    await db.commit()
+    th = await login(client, teacher.phone)
+    r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th, json={"marks": [{"student_id": s["id"], "status": "present"}]})
+    assert r.status_code == 400
+    r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th, json={"marks": [{"student_id": s["id"], "status": "absent"}]})
+    assert r.status_code == 200, r.text
+
+
+async def test_task_delete_only_owner_and_filters(db, client, owner_h):
+    from app.services.messaging import wants
+
+    bid, teacher, room, g = await _setup(db, client, owner_h)
+    admin = await make_staff(db, "branch_admin", [YANGI], "+77020000093", "Админ Два")
+    ah = await login(client, admin.phone)
+    r = await client.post("/api/tasks", headers=ah, json={"title": "Проверить журнал", "branch_id": bid, "assignee_ids": [teacher.id]})
+    assert r.status_code == 201, r.text
+    tid = r.json()["id"]
+    assert (await client.post(f"/api/tasks/{tid}/archive", headers=ah)).status_code == 403
+    items = (await client.get(f"/api/tasks?box=all&user_id={teacher.id}", headers=owner_h)).json()["items"]
+    assert [x["id"] for x in items] == [tid]
+    assert [x["id"] for x in (await client.get("/api/tasks?box=all&role=teacher", headers=owner_h)).json()["items"]] == [tid]
+    assert (await client.get("/api/tasks?box=all&role=smm", headers=owner_h)).json()["items"] == []
+    assert (await client.post(f"/api/tasks/{tid}/archive", headers=owner_h)).status_code == 204
+    smm = await make_staff(db, "smm", [YANGI], "+77020000094", "СММ")
+    assert await wants(db, smm.id, "task") and not await wants(db, smm.id, "inbox") and not await wants(db, smm.id, "lead")
+
+
+async def test_teacher_dashboard(db, client, owner_h):
+    from app.models import Attendance
+
+    bid, teacher, room, g = await _setup(db, client, owner_h)
+    s = await _student(db, client, owner_h, bid, "Ученик Пропуск", "+77051113388")
+    assert (await client.post(f"/api/groups/{g['id']}/members", headers=owner_h, json={"student_id": s["id"]})).status_code == 201
+    for i in range(3):
+        lesson = Lesson(branch_id=bid, group_id=g["id"], level_id=g["level_id"], teacher_id=teacher.id, room_id=room.id,
+                        starts_at=now() - timedelta(hours=2 + i), ends_at=now() - timedelta(hours=1 + i, minutes=30))
+        db.add(lesson)
+        await db.flush()
+        db.add(Attendance(lesson_id=lesson.id, student_id=s["id"], status="absent", marked_by=teacher.id, stars=0))
+    await db.commit()
+    th = await login(client, teacher.phone)
+    r = await client.get("/api/teacher-dashboard", headers=th)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    rows = d["lists"]["absent"]["rows"]
+    assert len(rows) == 1 and rows[0]["missed"] == 3 and rows[0]["student"] == "Ученик Пропуск"
+    assert {c["key"] for c in d["cards"]} >= {"today", "absent", "feedback"}

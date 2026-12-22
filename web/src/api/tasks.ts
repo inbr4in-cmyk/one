@@ -30,6 +30,7 @@ export interface Task {
   debt?: DebtInfo | null
   freeze?: FreezeAsk | null
   kaspi?: KaspiPay | null
+  lesson_change?: LessonChange | null
 }
 
 /** A support-lesson request: the teacher asks, the branch admin sets the lesson, the teacher reports */
@@ -56,10 +57,26 @@ export interface TrialInfo {
 }
 
 /** What a task is about: the list is filtered by it */
-export type TaskKind = 'leave' | 'absence' | 'support' | 'trial' | 'debt' | 'freeze' | 'kaspi' | 'feedback' | 'other'
+export type TaskKind = 'leave' | 'absence' | 'support' | 'trial' | 'debt' | 'freeze' | 'kaspi' | 'feedback' | 'lesson' | 'other'
 /** A freeze asked from the cabinet: the admin of the branch agrees or declines */
 export interface FreezeAsk { id: number; status: 'pending' | 'approved' | 'declined'; starts_on: string; ends_on: string; reason: string | null; answer: string | null; asked_at: string; decided_at: string | null; student_id?: number | null; student?: string | null; max_days?: number }
 /** A Kaspi payment opened from the app (owner, 15.12.2026): who opened Kaspi, for whom, how much, and what they answered after */
+/** A teacher asks to cancel or move a lesson; the branch admin approves (owner, 22.12.2026) */
+export interface LessonChange {
+  action: 'cancel' | 'move'
+  reason: string
+  starts_at: string | null
+  ends_at: string | null
+  room_id: number | null
+  room: string | null
+  asked_by: string | null
+  lesson_id: number
+  lesson_starts_at: string | null
+  lesson_status: string | null
+  decision: 'approved' | 'declined' | null
+  admin_text: string | null
+  new_lesson_id: number | null
+}
 export interface KaspiPay {
   id: number; student_id: number | null; amount: number | null; state: 'opened' | 'paid' | 'not_paid'; opened_at: string; answered_at: string | null
   decision?: 'accepted' | 'not_found' | null; admin_text?: string | null; student?: string | null; payer?: string | null; payer_phone?: string | null; payer_kind?: string | null; payment_id?: number | null
@@ -94,7 +111,7 @@ export interface TaskComment {
 }
 
 export const tasksApi = {
-  list: (p: { box: 'mine' | 'created' | 'all'; status?: TaskStatus | ''; overdue?: boolean; branch_id?: number | null; sort?: 'new' | 'due'; kind?: TaskKind | ''; limit?: number; offset?: number }) =>
+  list: (p: { box: 'mine' | 'created' | 'all'; status?: TaskStatus | ''; overdue?: boolean; branch_id?: number | null; sort?: 'new' | 'due'; kind?: TaskKind | ''; user_id?: number | null; role?: string; limit?: number; offset?: number }) =>
     http.get<Page<Task>>(`/tasks${qs(p)}`),
   get: (id: number) => http.get<Task>(`/tasks/${id}`, { silent: true }),
   create: (body: TaskIn) => http.post<Task>('/tasks', body, { silent: true }),
@@ -129,4 +146,12 @@ export const debtApi = {
 }
 export const trialLevelApi = {
   send: (id: number, body: { level_id: number | null; text: string }) => http.post<Task>(`/tasks/${id}/trial-level`, body, { silent: true }),
+}
+
+export const lessonChangeApi = {
+  current: (lessonId: number) => http.get<{ request: Task | null }>(`/lessons/${lessonId}/change-request`, { silent: true }),
+  ask: (lessonId: number, body: { action: 'cancel' | 'move'; reason: string; starts_at?: string; ends_at?: string; room_id?: number | null }) =>
+    http.post<{ request: Task }>(`/lessons/${lessonId}/change-request`, body, { silent: true }),
+  result: (taskId: number, body: { approve: boolean; text?: string | null; starts_at?: string | null; ends_at?: string | null; room_id?: number | null }) =>
+    http.post<Task>(`/tasks/${taskId}/lesson-change-result`, body, { silent: true }),
 }

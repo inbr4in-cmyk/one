@@ -151,11 +151,12 @@ async function save() {
     error.value = t('attendance.reasonNeeded')
     return
   }
-  if (roster.value?.plan?.length && roster.value.plan_required && !planId.value) {
+  const nobody = rows.value.some((r) => r.status) && !counted.value
+  if (roster.value?.plan?.length && roster.value.plan_required && !nobody && !planId.value) {
     error.value = t('nv.plan.required')
     return
   }
-  if (!roster.value?.needs_reason && lesson.value?.kind !== 'support' && topic.value.trim().length < 3) {
+  if (!roster.value?.needs_reason && lesson.value?.kind !== 'support' && !nobody && topic.value.trim().length < 3) {
     error.value = t('nv.dec5.noteNeeded')
     return
   }

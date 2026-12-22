@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { UiButton, UiChip, UiField, UiIcon, UiInput, UiModal, UiSelect, UiTextarea } from '@/components/ui'
 import LevelTag from '@/components/students/LevelTag.vue'
 import { academicsApi, type Lesson } from '@/api/academics'
+import { lessonChangeApi, type Task } from '@/api/tasks'
 import type { Room } from '@/api/org'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
@@ -38,7 +39,11 @@ const canDelete = computed(() => auth.can('students.archive') && !l.value?.atten
 /** Moving a lesson and setting a substitute: the admin and the methodist only (asked from the server once). */
 const mayReschedule = ref(false)
 academicsApi.lessonRights().then((r) => (mayReschedule.value = r.reschedule), () => undefined)
-const canMove = computed(() => mayReschedule.value && !!l.value && l.value.status !== 'cancelled')
+/** Owner, 22.12.2026: a teacher does not cancel or move his lesson himself: he asks the branch admin with a reason. */
+const mine = computed(() => !!l.value && [l.value.teacher_id, l.value.actual_teacher_id].includes(auth.user?.id ?? -1))
+const asked = ref<Task | null>(null)
+const canAsk = computed(() => !mayReschedule.value && mine.value && l.value?.status === 'planned' && !asked.value)
+const canMove = computed(() => (mayReschedule.value && !!l.value && l.value.status !== 'cancelled') || (canAsk.value && !past.value))
 const canEdit = computed(() => auth.can('schedule.edit') && l.value?.status === 'planned')
 /** A substitute can be set for any lesson that is not cancelled, also after it was held: the pay follows. */
 const canSub = computed(() => mayReschedule.value && !!l.value && l.value.status !== 'cancelled')
@@ -78,7 +83,9 @@ const hhmm = (iso: string) => {
 watch(() => props.lesson, async (x) => {
   mode.value = 'view'
   error.value = null
+  asked.value = null
   if (!x) return
+  lessonChangeApi.current(x.id).then((r) => (asked.value = props.lesson?.id === x.id ? r.request : asked.value), () => undefined)
   rooms.value = await refs.roomsOf(x.branch_id)
 })
 
@@ -115,13 +122,22 @@ async function submit() {
     error.value = t('nv.move.pickRoom')
     return
   }
-  if (mode.value === 'cancel' && form.reason.trim().length < 3) {
+  if ((mode.value === 'cancel' || (mode.value === 'move' && !mayReschedule.value)) && form.reason.trim().length < 3) {
     error.value = t('common.reasonRequired')
     return
   }
   busy.value = true
   try {
-    if (mode.value === 'cancel') {
+    if (!mayReschedule.value && (mode.value === 'cancel' || mode.value === 'move')) {
+      if (mode.value === 'move' && form.end <= form.start) throw new ApiError(400, t('groups.rule.badTime'))
+      const r = await lessonChangeApi.ask(x.id, mode.value === 'cancel'
+        ? { action: 'cancel', reason: form.reason.trim() }
+        : { action: 'move', reason: form.reason.trim(), starts_at: schoolIso(form.date, form.start), ends_at: schoolIso(form.date, form.end), room_id: form.room_id || null })
+      asked.value = r.request
+      mode.value = 'view'
+      toast.ok(t('nv.lch.sent'))
+      return
+    } else if (mode.value === 'cancel') {
       await academicsApi.cancel(x.id, form.reason.trim())
       toast.ok(t('schedule.cancelledToast'))
     } else if (mode.value === 'move') {
@@ -163,6 +179,7 @@ async function submit() {
             <UiButton v-if="auth.can('tests.view')" size="sm" icon="tests" style="margin-left: auto" :to="`/tests/sessions/${l.test_session_id}`">{{ t('nv.gt.open') }}</UiButton></div>
           <div v-if="l.students?.length"><UiIcon name="users" :size="18" />{{ l.students.join(', ') }}</div>
           <div v-if="l.trials"><UiIcon name="flag" :size="18" />{{ t('schedule.trials', { n: l.trials }) }}</div>
+          <div v-if="asked"><UiIcon name="clock" :size="18" /><RouterLink :to="`/tasks/${asked.id}`">{{ asked.lesson_change?.action === 'move' ? t('nv.lch.askedMove') : t('nv.lch.askedCancel') }}</RouterLink></div>
         </div>
         <UiChip v-if="l.status === 'cancelled' && l.moved_to_at" tone="warn">{{ t('nv.ls.movedToFull', { d: `${dayLabel(l.moved_to_at, loc, { day: 'numeric', month: 'long' })}, ${hm(l.moved_to_at, loc)}` }) }}</UiChip>
         <UiChip v-else-if="l.status === 'cancelled'" tone="red">{{ t('schedule.cancelled') }}<template v-if="l.cancel_reason"> · {{ l.cancel_reason }}</template></UiChip>
@@ -203,7 +220,7 @@ async function submit() {
         <UiButton v-if="auth.can('attendance.view') && l.status !== 'cancelled' && !(l.frozen && !l.attendance_marked_at)" :to="`/attendance/${l.id}`" icon="check">{{ t('nav.attendance') }}</UiButton>
         <UiButton v-if="canDelete" variant="ghost" danger icon="delete" @click="start('delete')">{{ t('schedule.delete') }}</UiButton>
         <span class="sp" />
-        <template v-if="canEdit && !past">
+        <template v-if="((canEdit && mayReschedule) || canAsk) && !past">
           <UiButton variant="ghost" danger @click="start('cancel')">{{ t('schedule.cancel') }}</UiButton>
         </template>
         <UiButton v-else @click="close">{{ t('common.close') }}</UiButton>

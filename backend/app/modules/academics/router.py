@@ -964,19 +964,31 @@ class CancelIn(In):
     reason: str = Field(min_length=3, max_length=255)
 
 
-@router.post("/lessons/{lesson_id}/cancel", response_model=LessonOut)
-async def cancel_lesson(lesson_id: int, body: CancelIn, db: DB, actor: Actor = require("schedule", "edit")) -> LessonOut:
-    lesson = await _get_lesson(db, actor, lesson_id)
-    actor.ensure_branch("schedule", "edit", lesson.branch_id)
+async def do_cancel(db, lesson: Lesson, reason: str, actor_id: int, ip: str | None) -> None:
+    """Cancels a planned lesson: the group is told, the audit keeps who and why."""
     if lesson.status != LessonStatus.PLANNED:
         raise bad_request("Отменить можно только запланированный урок")
-    lesson.status, lesson.cancel_reason = LessonStatus.CANCELLED, body.reason
+    lesson.status, lesson.cancel_reason = LessonStatus.CANCELLED, reason
     g = await db.get(Group, lesson.group_id) if lesson.group_id else None
     loc = local(lesson.starts_at)
     await _notify_group(db, lesson, "lesson_cancel", {"group": g.name if g else "", "date": f"{loc:%d.%m}",
-                                                      "time": f"{loc:%H:%M}", "reason": body.reason})
-    await write_audit(db, actor_id=actor.id, action="lesson.cancel", entity="lesson", entity_id=lesson.id,
-                      branch_id=lesson.branch_id, ip=actor.ip, after={"reason": body.reason})
+                                                      "time": f"{loc:%H:%M}", "reason": reason})
+    await write_audit(db, actor_id=actor_id, action="lesson.cancel", entity="lesson", entity_id=lesson.id,
+                      branch_id=lesson.branch_id, ip=ip, after={"reason": reason})
+
+
+@router.post("/lessons/{lesson_id}/cancel", response_model=LessonOut)
+async def cancel_lesson(lesson_id: int, body: CancelIn, db: DB, actor: Actor = require("schedule", "edit")) -> LessonOut:
+    """Owner, 22.12.2026: only the admin (and the methodist) cancel at once; a teacher sends a request with the reason
+    and the branch admin approves it (POST /lessons/{id}/change-request)."""
+    lesson = await _get_lesson(db, actor, lesson_id)
+    actor.ensure_branch("schedule", "edit", lesson.branch_id)
+    if not await _may_reschedule(db, actor):
+        raise forbidden("Отмену утверждает администратор филиала: отправьте запрос с причиной")
+    await do_cancel(db, lesson, body.reason, actor.id, actor.ip)
+    from app.modules.work.lesson_change import tell_methodists
+
+    await tell_methodists(db, lesson, f"Урок отменён: {body.reason}", actor.id)
     await db.commit()
     return (await _lesson_outs(db, [lesson]))[0]
 
@@ -1053,44 +1065,38 @@ async def move_options(lesson_id: int, db: DB, starts_at: datetime, ends_at: dat
     return {"busy_room_ids": sorted({r for r, _ in busy if r}), "teacher_busy": teacher_busy}
 
 
-@router.post("/lessons/{lesson_id}/move", response_model=LessonOut)
-async def move_lesson(lesson_id: int, body: MoveIn, db: DB, actor: Actor = require("schedule", "view")) -> LessonOut:
+async def do_move(db, old: Lesson, starts_at: datetime, ends_at: datetime, room_id: int | None, reason: str,
+                  actor_id: int, ip: str | None) -> Lesson:
     """One lesson to another time and, if needed, another room. A lesson that is not held yet is replaced by a new
     one (the old one stays as cancelled «Перенос»); a held lesson just changes its time and room, marks and pay stay."""
-    old = await _get_lesson(db, actor, lesson_id)
-    actor.ensure_branch("schedule", "view", old.branch_id)
-    if not await _may_reschedule(db, actor):
-        raise forbidden("Переносить уроки может только администратор или методист")
     if old.status == LessonStatus.CANCELLED:
         raise bad_request("Урок отменён")
-    _check_move_time(old, body.starts_at, body.ends_at)
-    room_id = body.room_id or old.room_id
-    if body.room_id and body.room_id != old.room_id:
-        room = await db.get(Room, body.room_id)
+    _check_move_time(old, starts_at, ends_at)
+    if room_id and room_id != old.room_id:
+        room = await db.get(Room, room_id)
         if room is None or room.branch_id != old.branch_id:
             raise not_found("Кабинет")
+    room_id = room_id or old.room_id
     teacher = old.actual_teacher_id or old.teacher_id
-    if c := await sched.conflicts(db, room_id=room_id, teacher_id=teacher, starts_at=body.starts_at, ends_at=body.ends_at,
+    if c := await sched.conflicts(db, room_id=room_id, teacher_id=teacher, starts_at=starts_at, ends_at=ends_at,
                                   exclude_id=old.id):
         raise conflict(c[0])
-    reason = (body.reason or "").strip()
     before = {"starts_at": old.starts_at.isoformat(), "room_id": old.room_id}
     if old.status == LessonStatus.DONE or old.attendance_marked_at is not None:
-        old.starts_at, old.ends_at, old.room_id = body.starts_at, body.ends_at, room_id
+        old.starts_at, old.ends_at, old.room_id = starts_at, ends_at, room_id
         try:
             await db.flush()
         except IntegrityError:
             raise conflict("Кабинет или учитель заняты в это время") from None
-        await write_audit(db, actor_id=actor.id, action="lesson.move", entity="lesson", entity_id=old.id, branch_id=old.branch_id,
-                          ip=actor.ip, before=before, after={"starts_at": old.starts_at.isoformat(), "room_id": room_id, "held": True},
+        await write_audit(db, actor_id=actor_id, action="lesson.move", entity="lesson", entity_id=old.id, branch_id=old.branch_id,
+                          ip=ip, before=before, after={"starts_at": old.starts_at.isoformat(), "room_id": room_id, "held": True},
                           note=reason or None)
-        await db.commit()
-        return (await _lesson_outs(db, [old]))[0]
+        return old
     old.status, old.cancel_reason = LessonStatus.CANCELLED, f"Перенос: {reason}" if reason else "Перенос"
     await db.flush()
     new = Lesson(branch_id=old.branch_id, group_id=old.group_id, student_id=old.student_id, level_id=old.level_id,
                  teacher_id=old.teacher_id, actual_teacher_id=old.actual_teacher_id, room_id=room_id,
-                 starts_at=body.starts_at, ends_at=body.ends_at, moved_from_id=old.id, topic=old.topic)
+                 starts_at=starts_at, ends_at=ends_at, moved_from_id=old.id, topic=old.topic)
     new.is_support, new.is_trial = old.is_support, old.is_trial
     db.add(new)
     try:
@@ -1106,8 +1112,24 @@ async def move_lesson(lesson_id: int, body: MoveIn, db: DB, actor: Actor = requi
         loc = local(new.starts_at)
         await _notify_group(db, new, "lesson_move", {"group": g.name if g else "", "date": f"{loc:%d.%m}", "time": f"{loc:%H:%M}",
                                                      "reason": reason or "изменение расписания"})
-    await write_audit(db, actor_id=actor.id, action="lesson.move", entity="lesson", entity_id=old.id, branch_id=old.branch_id,
-                      ip=actor.ip, before=before, after={"lesson_id": new.id, "starts_at": new.starts_at.isoformat(), "room_id": room_id})
+    await write_audit(db, actor_id=actor_id, action="lesson.move", entity="lesson", entity_id=old.id, branch_id=old.branch_id,
+                      ip=ip, before=before, after={"lesson_id": new.id, "starts_at": new.starts_at.isoformat(), "room_id": room_id})
+    return new
+
+
+@router.post("/lessons/{lesson_id}/move", response_model=LessonOut)
+async def move_lesson(lesson_id: int, body: MoveIn, db: DB, actor: Actor = require("schedule", "view")) -> LessonOut:
+    """The admin and the methodist move at once; a teacher asks the branch admin (POST /lessons/{id}/change-request)."""
+    old = await _get_lesson(db, actor, lesson_id)
+    actor.ensure_branch("schedule", "view", old.branch_id)
+    if not await _may_reschedule(db, actor):
+        raise forbidden("Перенос утверждает администратор филиала: отправьте запрос с причиной")
+    reason = (body.reason or "").strip()
+    new = await do_move(db, old, body.starts_at, body.ends_at, body.room_id, reason, actor.id, actor.ip)
+    from app.modules.work.lesson_change import tell_methodists
+
+    loc = local(new.starts_at)
+    await tell_methodists(db, new, f"Урок перенесён на {loc:%d.%m %H:%M}" + (f": {reason}" if reason else ""), actor.id)
     await db.commit()
     return (await _lesson_outs(db, [new]))[0]
 
@@ -1432,7 +1454,9 @@ async def mark(lesson_id: int, body: MarksIn, db: DB, actor: Actor = require("at
     if needs_reason and not body.reason:
         raise bad_request("Укажите причину исправления")
     # Owner, 05.12.2026: no attendance without the description of the lesson (what was done, why not by the plan).
-    if not needs_reason and not lesson.is_support and len((body.topic or lesson.topic or "").strip()) < 3:
+    # Owner, 22.12.2026: when nobody came (an individual student cancelled or did not come) nothing was done: no description.
+    nobody = bool(body.marks) and not any(m.status in (AttendanceStatus.PRESENT, AttendanceStatus.LATE) for m in body.marks)
+    if not needs_reason and not lesson.is_support and not nobody and len((body.topic or lesson.topic or "").strip()) < 3:
         raise bad_request("Напишите описание урока")
     club = await _club(db, lesson)
     if club and lesson.plan_topic and not needs_reason:
@@ -1471,7 +1495,7 @@ async def mark(lesson_id: int, body: MarksIn, db: DB, actor: Actor = require("at
             plan_row = next((r for r in rows if r.id == body.plan_item_id), None)
             if body.plan_item_id and plan_row is None:
                 raise bad_request("Этого урока нет в плане уровня")
-            if plan_row is None and lesson.plan_item_id is None and await _plan_required(db, lesson):
+            if plan_row is None and lesson.plan_item_id is None and not nobody and await _plan_required(db, lesson):
                 raise bad_request("Выберите, какой урок по плану проведён")
     rows_now = (await roster(lesson.id, db, actor)).rows
     allowed_students = {r.student_id for r in rows_now if r.student_id}

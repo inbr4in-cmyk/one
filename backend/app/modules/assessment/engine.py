@@ -36,13 +36,19 @@ def day_parts(t: Test, day: int) -> list[str]:
     return one if day == 1 else [p["id"] for p in (t.parts or []) if p["id"] not in one]
 
 
-def scoped(t: Test, part_ids: list[str] | None):
-    """The test as one day sees it: only that day's stages. `full` keeps the whole test for the score at the end."""
+# Owner, 22.12.2026: each day of a two-day test is a full lesson of 80 minutes, whatever the stages' own minutes add up to.
+DAY_MINUTES = 80
+
+
+def scoped(t: Test, part_ids: list[str] | None, minutes: int | None = None):
+    """The test as one day sees it: only that day's stages. `full` keeps the whole test for the score at the end;
+    `day_min` is the time of that day (the session's timer), not the sum of its stages."""
     if not part_ids or not t.parts:
         return t
     keep = set(part_ids)
     return SimpleNamespace(id=t.id, kind=t.kind, title=t.title, level_id=t.level_id, max_score=t.max_score, pass_score=t.pass_score,
-                           time_limit_min=t.time_limit_min, parts=[p for p in t.parts if p["id"] in keep], full=t)
+                           time_limit_min=t.time_limit_min, parts=[p for p in t.parts if p["id"] in keep], full=t,
+                           day_min=minutes or DAY_MINUTES)
 
 
 async def close(db: DB, a: Attempt, t: Test, qs: list[Question], at: datetime) -> None:
@@ -83,6 +89,8 @@ def stages(t: Test) -> list[dict]:
 
 
 def total_minutes(t: Test) -> int:
+    if getattr(t, "day_min", None):
+        return t.day_min
     return sum(int(p["minutes"]) for p in stages(t))
 
 

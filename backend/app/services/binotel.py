@@ -92,6 +92,12 @@ def _sub(row: dict, key: str, field: str) -> str | None:
     return str(v).strip()[:255] or None if v not in (None, "") else None
 
 
+def _internal(raw) -> str | None:
+    """An extension like «901»; Binotel sometimes puts the IVR greeting there, which is no extension."""
+    v = str(raw or "").strip()
+    return v if v and len(v) <= 16 and v.replace("+", "").isdigit() else None
+
+
 def _phone(raw) -> str:
     digits = "".join(ch for ch in str(raw or "") if ch.isdigit())
     return normalize_phone(digits) if 10 <= len(digits) <= 15 else ""
@@ -150,7 +156,7 @@ async def take(db: AsyncSession, row: dict) -> PhoneCall | None:
         return None
     started = datetime.fromtimestamp(_int(row.get("startTime")), UTC) if _int(row.get("startTime")) else now()
     call = PhoneCall(external_id=ext, started_at=started, incoming=incoming, phone=_phone(row.get("externalNumber")),
-                     line=_sub(row, "pbxNumberData", "number"), internal=str(row.get("internalNumber") or "")[:255] or None,
+                     line=_sub(row, "pbxNumberData", "number"), internal=_internal(row.get("internalNumber")),
                      employee=_sub(row, "employeeData", "name"), disposition=disposition, answered=disposition in ANSWERED,
                      waitsec=_int(row.get("waitsec")), billsec=_int(row.get("billsec")))
     db.add(call)
@@ -245,14 +251,17 @@ async def record(external_id: str) -> tuple[bytes, str]:
     host = urlparse(url or "").hostname or ""
     if not url or not url.startswith("https://") or not host.endswith(RECORD_HOSTS):
         raise RuntimeError("Записи разговора нет")
-    async with httpx.AsyncClient(timeout=60, follow_redirects=False) as client:
-        async with client.stream("GET", url) as r:
-            if r.status_code != 200:
-                raise RuntimeError("Запись разговора недоступна")
-            out = bytearray()
-            async for chunk in r.aiter_bytes():
-                out += chunk
-                if len(out) > RECORD_MAX:
-                    raise RuntimeError("Запись слишком большая")
-            kind = r.headers.get("content-type", "audio/mpeg").split(";")[0]
+    try:
+        async with httpx.AsyncClient(timeout=60, follow_redirects=False) as client:
+            async with client.stream("GET", url) as r:
+                if r.status_code != 200:
+                    raise RuntimeError("Запись разговора недоступна")
+                out = bytearray()
+                async for chunk in r.aiter_bytes():
+                    out += chunk
+                    if len(out) > RECORD_MAX:
+                        raise RuntimeError("Запись слишком большая")
+                kind = r.headers.get("content-type", "audio/mpeg").split(";")[0]
+    except httpx.HTTPError as e:  # a network failure is a plain message on the page, never a server error
+        raise RuntimeError(f"Запись не загрузилась: {type(e).__name__}") from None
     return bytes(out), kind if kind.startswith("audio/") else "audio/mpeg"
