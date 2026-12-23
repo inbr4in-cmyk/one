@@ -47,10 +47,12 @@ DEFAULT = {
     "age_kids_ru": "", "age_kids_kk": "", "age_adult_ru": "", "age_adult_kk": "",  # the schedule shown after the age
     # ТЗ 20.12.2026 «Г»/«Е»; owner 23.12.2026: only to chats where the client wrote within 7 days, ≤1 a day, not 22–08
     "reminders": False,
-    "remind_ru": "Здравствуйте, {name}! Вы записаны на бесплатный пробный урок {when}, филиал {branch} ({address}). Мы вас ждём! "
-                 "Подтвердите, пожалуйста, что придёте?",
-    "remind_kk": "Сәлеметсіз бе, {name}! Сіз {when} тегін сынақ сабағына жазылдыңыз, {branch} филиалы ({address}). Сізді күтеміз! "
-                 "Келетініңізді растаңызшы?",
+    # owner 24.12.2026: his own text, 3 hours before, with the time, the address and the 2GIS link of the branch
+    "remind_hours": 3,
+    "remind_ru": "📌Школа английского языка One English рады сообщить вам, что вы записаны на бесплатный пробный урок 🥰\n\n"
+                 "Мы ждем вас в назначенное время: {when}\nПо адресу: {address}\n{map}",
+    "remind_kk": "📌One English ағылшын тілі мектебі сізді тегін сынақ сабағына жазылғаныңызды хабарлайды 🥰\n\n"
+                 "Сізді белгіленген уақытта күтеміз: {when}\nМекенжайы: {address}\n{map}",
     "survey_url": "",
     "survey_ru": "Здравствуйте, {name}! Спасибо, что пришли на пробный урок в One English. Нам важно ваше мнение: оцените, "
                  "пожалуйста, урок, это займёт 2–3 минуты: {url}",
@@ -788,9 +790,9 @@ def _quiet(t: datetime) -> bool:
     return h >= QUIET[0] or h < QUIET[1]
 
 
-def _remind_at(starts: datetime) -> datetime:
-    """5 hours before the visit; a time in the quiet hours moves to 21:00 of the evening before."""
-    at = local(starts - timedelta(hours=5))
+def _remind_at(starts: datetime, hours: int = 3) -> datetime:
+    """`hours` before the visit (owner 24.12.2026: 3); a time in the quiet hours moves to 21:00 of the evening before."""
+    at = local(starts - timedelta(hours=hours))
     if at.hour < QUIET[1]:
         return datetime.combine(at.date() - timedelta(days=1), time(21, 0), tzinfo=SCHOOL_TZ)
     if at.hour >= QUIET[0]:
@@ -835,9 +837,9 @@ async def reminders(db: AsyncSession, cfg: dict, t: datetime) -> dict:
     done = await crm_svc.stage_by_code(db, "main", "trial_done")
     for lead, lesson in (await db.execute(select(Lead, Lesson).join(Lesson, Lesson.id == Lead.trial_lesson_id).where(
             Lead.archived_at.is_(None), Lead.stage_id == (booked.id if booked else -1), Lesson.starts_at > t,
-            Lesson.starts_at < t + timedelta(hours=20)))).all():
+            Lesson.status != "cancelled", Lesson.starts_at < t + timedelta(hours=20)))).all():
         key = f"trial:{lesson.id}"
-        if t < _remind_at(lesson.starts_at) or await db.scalar(select(LeadEvent.id).where(
+        if t < _remind_at(lesson.starts_at, int(cfg.get("remind_hours") or 3)) or await db.scalar(select(LeadEvent.id).where(
                 LeadEvent.lead_id == lead.id, LeadEvent.meta["remind"].as_string() == key).limit(1)):
             continue
         conv = await _first_chat(db, lead, t)
@@ -845,11 +847,17 @@ async def reminders(db: AsyncSession, cfg: dict, t: datetime) -> dict:
             continue
         b = await db.get(Branch, lesson.branch_id)
         lt = local(lesson.starts_at)
-        when = (f"сегодня в {lt:%H:%M}" if lt.date() == local(t).date() else f"завтра в {lt:%H:%M}")
+        if conv.channel == "instagram" and conv.last_inbound_at < t - timedelta(hours=24):
+            # Instagram lets a page write only within 24 h of the client's message: the admin reminds by phone
+            await _remind_task(db, lead, lesson, b, key)
+            out["task"] = out.get("task", 0) + 1
+            continue
+        today_ = lt.date() == local(t).date()
+        when = (f"сегодня в {lt:%H:%M}" if today_ else f"завтра в {lt:%H:%M}")
         lang = "kk" if (await db.scalar(select(BotSession.data).where(BotSession.conversation_id == conv.id)
                                          .order_by(BotSession.id.desc()).limit(1)) or {}).get("_lang") == "kk" else "ru"
         text = _fmt(cfg.get(f"remind_{lang}") or DEFAULT[f"remind_{lang}"], name=lead.full_name.split()[0] if lead.full_name else "",
-                    when=when, branch=b.name if b else "", address=b.address if b else "")
+                    when=when, branch=b.name if b else "", address=b.address if b else "", map=(b.gis_url or "") if b else "")
         if await _send_first(db, conv, lead, text, key):
             out["remind"] += 1
     url = (cfg.get("survey_url") or "").strip()
@@ -868,6 +876,28 @@ async def reminders(db: AsyncSession, cfg: dict, t: datetime) -> dict:
                 out["survey"] += 1
     await db.commit()
     return out
+
+
+async def _remind_task(db: AsyncSession, lead: Lead, lesson, b, key: str) -> None:
+    from app.models import Task, TaskAssignee
+    from app.models.work import TaskStatus
+    from app.services.messaging import notify_user
+    from app.services.retention import branch_admins
+
+    lt = local(lesson.starts_at)
+    who = await branch_admins(db, lesson.branch_id)
+    t = Task(title=f"Напомнить о пробном: {lead.full_name} {lt:%d.%m %H:%M}"[:255], creator_id=who[0] if who else None,
+             description="Instagram не даёт написать первым: клиент писал больше суток назад. Позвоните или напишите в WhatsApp.",
+             branch_id=lesson.branch_id, priority="high", status=TaskStatus.NEW, due_at=lesson.starts_at - timedelta(hours=1),
+             link_type="lead", link_id=lead.id, auto_kind="bot")
+    db.add(t)
+    await db.flush()
+    for uid in who:
+        db.add(TaskAssignee(task_id=t.id, user_id=uid))
+        await notify_user(db, uid, "task", t.title, link=f"/tasks/{t.id}")
+    db.add(LeadEvent(lead_id=lead.id, at=now(), kind="note", actor_id=None, text="Бот: напоминание через задачу администратору",
+                     meta={"bot": True, "remind": key, "task_id": t.id}))
+    await db.flush()
 
 
 async def _send_first(db: AsyncSession, conv: Conversation, lead: Lead, text: str, key: str) -> bool:

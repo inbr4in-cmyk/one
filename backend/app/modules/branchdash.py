@@ -60,6 +60,12 @@ def _monday(d: date) -> date:
     return d - timedelta(days=d.weekday())
 
 
+def _mine(c: md.Ctx):
+    """Owner 24.12.2026: a sales manager's dashboard counts only his own leads (responsible or brought by him)."""
+    me = getattr(c, "mine", None)
+    return or_(Lead.assignee_id == me, Lead.owner_id == me) if me else None
+
+
 def _branch_of(c: md.Ctx) -> int | None:
     return next(iter(c.branches)) if c.branches is not None and len(c.branches) == 1 else None
 
@@ -77,9 +83,14 @@ async def _plan_week(db, c: md.Ctx, st: dict, week: date) -> dict:
             n = await db.scalar(select(SalesPlanNorm).where(SalesPlanNorm.branch_id == b, SalesPlanNorm.valid_from <= week)
                                 .order_by(SalesPlanNorm.valid_from.desc()).limit(1))
             vals = {"leads": n.leads, "trial_booked": n.trial_booked, "trial_visited": n.trial_visited, "sales": n.sales} if n else {}
+        share = 1
+        if getattr(c, "mine", None):  # his share of the branch's plan
+            from app.modules.crm.service import sales_managers
+
+            share = max(1, len(await sales_managers(db, b)))
         for k, v in vals.items():
-            plan[k] += v or 0
-        plan["money"] += int((st["money_week"] or {}).get(str(b)) or 0)
+            plan[k] += round((v or 0) / share)
+        plan["money"] += round(int((st["money_week"] or {}).get(str(b)) or 0) / share)
     days = [week + timedelta(days=i) for i in range(7)]
     s, e = at_local(week, time(0)), at_local(week + timedelta(days=7), time(0))
     fact = {k: [0] * 7 for k in METRICS}
@@ -90,6 +101,8 @@ async def _plan_week(db, c: md.Ctx, st: dict, week: date) -> dict:
             fact[key][i] += n
 
     scope = [Lead.branch_id.in_(branches), crm_svc.not_return()]
+    if _mine(c) is not None:
+        scope = [_mine(c), crm_svc.not_return()]
     for (at,) in (await db.execute(select(Lead.created_at).where(Lead.created_at >= s, Lead.created_at < e, *scope))).all():
         add("leads", at)
     stages = {x.id: x for x in await db.scalars(select(LeadStage))}
@@ -104,8 +117,10 @@ async def _plan_week(db, c: md.Ctx, st: dict, week: date) -> dict:
         for _, at in (await db.execute(select(Lead.id, func.min(LeadEvent.at)).join(LeadEvent, LeadEvent.lead_id == Lead.id)
                                        .where(LeadEvent.at >= s, LeadEvent.at < e, cond, *scope).group_by(Lead.id))).all():
             add(key, at)
+    pay_scope = (Payment.student_id.in_(select(Lead.student_id).where(_mine(c), Lead.student_id.is_not(None)))
+                 if _mine(c) is not None else Payment.branch_id.in_(branches))
     for at, amount in (await db.execute(select(Payment.paid_at, Payment.amount - Payment.refunded).where(
-            Payment.branch_id.in_(branches), Payment.paid_at >= s, Payment.paid_at < e,
+            pay_scope, Payment.paid_at >= s, Payment.paid_at < e,
             or_(Payment.source.is_(None), Payment.source != "import")))).all():
         add("money", at, int(amount or 0))
     wd = max(1, min(7, int(st["workdays"])))
@@ -136,7 +151,9 @@ async def _plan_week(db, c: md.Ctx, st: dict, week: date) -> dict:
 async def _crm(db, c: md.Ctx, st: dict) -> dict:
     t_now = now()
     q = select(Lead).where(Lead.created_at >= c.start, Lead.created_at < c.end, crm_svc.not_return())
-    if c.branches is not None:
+    if _mine(c) is not None:
+        q = q.where(_mine(c))
+    elif c.branches is not None:
         q = q.where(or_(Lead.branch_id.in_(c.branches), Lead.branch_id.is_(None)))
     leads = list(await db.scalars(q.order_by(Lead.created_at)))
     ids = [x.id for x in leads]
@@ -193,7 +210,9 @@ async def _today(db, c: md.Ctx) -> dict:
     s, e = local_range(c.today, c.today)
     q = (select(Lead, Lesson).join(Lesson, Lesson.id == Lead.trial_lesson_id)
          .where(Lesson.starts_at >= s, Lesson.starts_at < e, Lesson.status != LessonStatus.CANCELLED, Lead.archived_at.is_(None)))
-    if c.branches is not None:
+    if _mine(c) is not None:
+        q = q.where(_mine(c))
+    elif c.branches is not None:
         q = q.where(Lesson.branch_id.in_(c.branches))
     pairs = (await db.execute(q.order_by(Lesson.starts_at))).all()
     lids = [x.id for x, _ in pairs]
@@ -219,7 +238,9 @@ async def _today(db, c: md.Ctx) -> dict:
                        "by": names.get(booker.get(x.id) or x.assignee_id), "reminded": "Да" if x.id in reminded else "Нет",
                        "status": status, "_k": status})
     bq = select(Lead).where(Lead.buy_on == c.today)
-    if c.branches is not None:
+    if _mine(c) is not None:
+        bq = bq.where(_mine(c))
+    elif c.branches is not None:
         bq = bq.where(Lead.branch_id.in_(c.branches))
     buyers = list(await db.scalars(bq.order_by(Lead.full_name)))
     stages = {x.id: x for x in await db.scalars(select(LeadStage))}
@@ -641,3 +662,30 @@ class _BranchActor:
 
     def can(self, module, action):
         return False
+
+
+async def sales(db, actor: Actor) -> dict:
+    """The sales manager's «Дашборд» (owner 24.12.2026): like the branch admin's, only his own figures."""
+    c = md.Ctx(actor, None, _monday(today()), None, None, None, None, module="crm")
+    c.mine = actor.id
+    st = await settings(db)
+    pw = await _plan_week(db, c, st, _monday(c.date_to))
+    crm = await _crm(db, c, st)
+    tod = await _today(db, c)
+    for part in (pw, crm, tod):
+        part["lists"].pop("crm_managers", None)
+    hour = local(now()).hour
+    pct = pw["pct"]
+    cards = [
+        {"key": "trials", "title": "Сегодня", "value": f"{tod['came']}/{tod['trials']} · {tod['bought']}/{tod['buy']}",
+         "sub": "пришли на пробный · купили", "color": "red" if tod["missed"] and hour >= 20 else "green" if not tod["pending"] and not tod["missed"] else "yellow",
+         "list": "today_trials"},
+        {"key": "plan", "title": "Мой план недели", "value": f"{pct}%" if pct is not None else "—", "sub": "выполнения на сегодня",
+         "color": "green" if pct is None or pct >= 100 else "yellow" if pct >= 80 else "red", "list": "plan_week"},
+        {"key": "crm", "title": "Мои лиды", "value": f"{crm['in']} / {crm['done']} / {crm['booked']}", "sub": "поступило / обработано / записано",
+         "color": "red" if crm["late"] else "yellow" if crm["unprocessed"] else "green", "list": "crm_unprocessed" if crm["unprocessed"] else "crm_all"},
+    ]
+    lists = {}
+    for part in (pw, crm, tod):
+        lists.update(part.pop("lists"))
+    return {"cards": cards, "lists": lists}

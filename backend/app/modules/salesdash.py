@@ -21,7 +21,14 @@ def _d(dt) -> str | None:
 
 @router.get("/sales-dashboard")
 async def sales_dashboard(db: DB, actor: Actor = require("crm", "view")) -> dict:
-    return await tasks_dash(db, actor)
+    """Owner 24.12.2026: like the branch admin's dashboard (today's trials, the week's plan, CRM), only his own, + his tasks."""
+    from app.modules import branchdash
+
+    out = await tasks_dash(db, actor)
+    own = await branchdash.sales(db, actor)
+    out["cards"] = own["cards"] + out["cards"]
+    out["lists"] = {**own["lists"], **out["lists"]}
+    return out
 
 
 async def tasks_dash(db, actor: Actor) -> dict:

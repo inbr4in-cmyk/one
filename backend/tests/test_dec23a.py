@@ -192,14 +192,20 @@ async def test_reminder_only_to_who_wrote_and_not_at_night(db, client, owner_h, 
                     starts_at=datetime.combine(day, time(17, 0), tzinfo=SCHOOL_TZ),
                     ends_at=datetime.combine(day, time(18, 20), tzinfo=SCHOOL_TZ))
     db.add(lesson)
-    t = datetime.combine(day, time(12, 30), tzinfo=SCHOOL_TZ)  # 4.5 h before
+    t = datetime.combine(day, time(14, 30), tzinfo=SCHOOL_TZ)  # 2.5 h before (owner 24.12: 3 h before)
     await receive(db, channel="whatsapp", external_id="77015569100", message_id="m-r-1", text="Хочу на пробный",
                       phone="+77015569100", at=t - timedelta(days=2))
     old = await receive(db, channel="whatsapp", external_id="77015569101", message_id="m-r-2", text="Хочу на пробный",
                         phone="+77015569101", at=t - timedelta(days=9))
+    await receive(db, channel="instagram", external_id="ig-rem-1", message_id="m-r-3", text="Хочу на пробный", name="Инста",
+                  at=t - timedelta(days=2))
     await db.flush()
+    from app.models import Branch, Task
+
+    b = await db.get(Branch, bid)
+    b.address, b.gis_url = "ул. Рыскулова 72/8", "https://2gis.kz/shymkent/firm/1"
     booked = await crm_svc.stage_by_code(db, "main", "trial_booked")
-    for ext in ("77015569100", "77015569101"):
+    for ext in ("77015569100", "77015569101", "ig-rem-1"):
         c = await db.scalar(select(ExternalContact).where(ExternalContact.external_id == ext))
         lead = await db.get(Lead, c.lead_id)
         lead.trial_lesson_id, lead.stage_id = lesson.id, booked.id
@@ -207,8 +213,12 @@ async def test_reminder_only_to_who_wrote_and_not_at_night(db, client, owner_h, 
     cfg = {**bot.DEFAULT, **CFG, "reminders": True}
     night = datetime.combine(day, time(23, 0), tzinfo=SCHOOL_TZ) - timedelta(days=1)
     assert (await bot.reminders(db, cfg, night))["remind"] == 0  # quiet hours
-    assert (await bot.reminders(db, cfg, t))["remind"] == 1  # the one who wrote 9 days ago gets nothing
-    assert "Вы записаны на бесплатный пробный урок сегодня в 17:00" in sent[0] and "Янги" in sent[0]
+    assert (await bot.reminders(db, cfg, t - timedelta(hours=1, minutes=30)))["remind"] == 0  # 4 h before: not yet
+    r = await bot.reminders(db, cfg, t)
+    assert r["remind"] == 1 and r["task"] == 1  # 9 days ago: nothing; Instagram after 24 h: a task to the admin
+    assert sent[0].startswith("📌Школа английского языка One English") and "сегодня в 17:00" in sent[0]
+    assert "Рыскулова 72/8" in sent[0] and "https://2gis.kz/shymkent/firm/1" in sent[0]
+    assert await db.scalar(select(Task.id).where(Task.title.like("Напомнить о пробном%")))
     assert (await bot.reminders(db, cfg, t + timedelta(minutes=30)))["remind"] == 0  # once
     assert await db.scalar(select(LeadEvent.id).where(LeadEvent.meta["remind"].as_string() == f"trial:{lesson.id}"))
     assert bot._remind_at(datetime.combine(day, time(10, 0), tzinfo=SCHOOL_TZ)).hour == 21  # 05:00 → the evening before
@@ -264,3 +274,22 @@ async def test_skipped_chats_do_not_keep_new_clients_waiting(db, client, owner_h
     await db.commit()
     assert (await bot.tick(db)).get("sent") == 1 and len(sent) == 1
     assert "sent" not in await bot.tick(db) and len(sent) == 1  # the skipped ones are not looked at again
+
+
+async def test_sales_dashboard_shows_only_own_figures(db, client, owner_h):
+    """Owner 24.12.2026: the sales dashboard is like the branch admin's, with the manager's own data only."""
+    from tests.conftest import branch_id
+
+    bid = await branch_id(db, YANGI)
+    a = await make_staff(db, "sales", [YANGI], "+77015560011", "Менеджер А")
+    b = await make_staff(db, "sales", [YANGI], "+77015560012", "Менеджер Б")
+    ah, bh = await login(client, a.phone), await login(client, b.phone)
+    for i in range(2):
+        assert (await client.post("/api/crm/leads", headers=ah, json={"full_name": f"Лид А{i}", "phone": f"+7701556002{i}", "branch_id": bid})).status_code == 201
+    assert (await client.post("/api/crm/leads", headers=bh, json={"full_name": "Лид Б", "phone": "+77015560029", "branch_id": bid})).status_code == 201
+    d = (await client.get("/api/sales-dashboard", headers=ah)).json()
+    keys = [c["key"] for c in d["cards"]]
+    assert keys[:3] == ["trials", "plan", "crm"] and "overdue" in keys
+    names = {r["name"] for r in d["lists"]["crm_all"]["rows"]}
+    assert names == {"Лид А0", "Лид А1"} and "crm_managers" not in d["lists"]
+    assert {r["key"] for r in d["lists"]["plan_week"]["rows"]} >= {"trial_booked", "sales"}
