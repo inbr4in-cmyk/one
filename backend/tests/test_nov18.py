@@ -4,7 +4,7 @@ from sqlalchemy import func, select
 
 from app.models import Lead, LeadStage
 from app.services.clock import local, today
-from tests.conftest import branch_id, login, make_staff
+from tests.conftest import level_id, branch_id, login, make_staff
 
 YANGI = "Янги шахар"
 
@@ -301,7 +301,7 @@ async def test_trial_can_be_entered_late_into_a_past_lesson(client, db, owner_h)
     assert r.status_code == 200, r.text
     # the visit is marked today, with a reason since the lesson day has passed
     r = await client.put(f"/api/lessons/{old.id}/attendance", headers=owner_h,
-                         json={"topic": "Тема урока", "marks": [{"lead_id": lead["id"], "status": "present"}], "reason": "Пробный внесён задним числом"})
+                         json={"topic": "Тема урока", "marks": [{"lead_id": lead["id"], "status": "present", "trial_level_id": await level_id(db, "ELE"), "trial_note": "Читает, говорит слабо: Elementary"}], "reason": "Пробный внесён задним числом"})
     assert r.status_code == 200, r.text
     card = (await client.get(f"/api/crm/leads/{lead['id']}", headers=owner_h)).json()
     assert any(e["text"] == "Пришёл на пробный урок" for e in card["events"])

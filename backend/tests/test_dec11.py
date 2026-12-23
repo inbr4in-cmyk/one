@@ -52,23 +52,22 @@ async def test_after_a_trial_the_teacher_writes_the_level_and_the_admin_decides(
     assert (await client.post(f"/api/crm/leads/{lead['id']}/trial", headers=sh, json={"lesson_id": lesson.id})).status_code == 200
     lesson.starts_at = now() - timedelta(minutes=5)
     await db.flush()
-    for _ in range(2):  # marking again makes no second task
-        r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th,
-                             json={"topic": "Тема", "marks": [{"lead_id": lead["id"], "status": "present"}]})
-        assert r.status_code == 200, r.text
+    url, mark = f"/api/lessons/{lesson.id}/attendance", {"lead_id": lead["id"], "status": "present"}
+    # owner 23.12.2026: the trial visitor who came is saved only with the level and its description
+    r = await client.put(url, headers=th, json={"topic": "Тема", "marks": [mark]})
+    assert r.status_code == 400 and "выберите уровень" in r.text
+    r = await client.put(url, headers=th, json={"topic": "Тема", "marks": [mark | {"trial_level_id": lv, "trial_note": "коротко"}]})
+    assert r.status_code == 400 and "подробнее" in r.text
+    r = await client.put(url, headers=th, json={"topic": "Тема", "marks": [mark | {"trial_level_id": lv, "trial_note": "Читает хорошо, говорит слабо, времена путает."}]})
+    assert r.status_code == 200, r.text
+    row = next(x for x in r.json()["rows"] if x["lead_id"] == lead["id"])
+    assert row["trial_level_id"] == lv and row["trial_note"].startswith("Читает хорошо")
+    assert (await client.put(url, headers=th, json={"topic": "Тема", "marks": [mark]})).status_code == 200  # marking again: no second verdict
     tasks = list(await db.scalars(select(Task).where(Task.auto_kind == "trial_level")))
     assert len(tasks) == 1
     tid = tasks[0].id
-    t = (await client.get(f"/api/tasks/{tid}", headers=th)).json()
-    assert t["kind"] == "trial" and t["trial"]["stage"] == "teacher" and t["trial"]["lead"] == "Пробник"
-    assert [x["id"] for x in t["assignees"]] == [teacher.id]
-    # it cannot be closed past the verdict
-    assert (await client.patch(f"/api/tasks/{tid}", headers=th, json={"status": "done", "result": "готово"})).status_code == 400
-    assert (await client.post(f"/api/tasks/{tid}/trial-level", headers=th, json={"level_id": lv, "text": "коротко"})).status_code in (400, 422)
-    r = await client.post(f"/api/tasks/{tid}/trial-level", headers=th, json={"level_id": lv, "text": "Читает хорошо, говорит слабо, времена путает."})
-    assert r.status_code == 200, r.text
-    t = r.json()
-    assert t["trial"]["stage"] == "admin" and t["trial"]["level_id"] == lv and t["title"].startswith("Определить группу")
+    t = (await client.get(f"/api/tasks/{tid}", headers=ah)).json()
+    assert t["kind"] == "trial" and t["trial"]["stage"] == "admin" and t["trial"]["level_id"] == lv and t["title"].startswith("Определить группу")
     assert [x["id"] for x in t["assignees"]] == [admin.id]
     assert (await client.post(f"/api/tasks/{tid}/trial-level", headers=th, json={"text": "ещё раз отправляю итог"})).status_code in (400, 404)
     r = await client.patch(f"/api/tasks/{tid}", headers=ah, json={"status": "done", "result": "Записать в группу EL-9"})

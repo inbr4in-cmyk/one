@@ -20,6 +20,10 @@ import type { Locale } from '@/i18n'
 interface Row extends RosterRow {
   key: string
   open: boolean
+  trial_note: string
+  /** the trial verdict was saved before: shown, not asked again */
+  given: boolean
+  lvl: number
 }
 
 const MARKS: { k: AttendanceStatus; cls: string; icon: string }[] = [
@@ -92,7 +96,8 @@ const absentWithParents = computed(() => rows.value.filter((r) => r.status === '
 
 function fill(r: Roster) {
   roster.value = r
-  rows.value = r.rows.map((x) => ({ ...x, key: x.student_id ? `s${x.student_id}` : `l${x.lead_id}`, open: false }))
+  rows.value = r.rows.map((x) => ({ ...x, key: x.student_id ? `s${x.student_id}` : `l${x.lead_id}`, open: false,
+    given: !!x.trial_note, lvl: x.trial_level_id ?? 0, trial_note: x.trial_note ?? '' }))
   topic.value = r.lesson.topic ?? ''
   planTopic.value = r.lesson.plan_topic ?? ''
   onPlan.value = r.lesson.on_plan ?? null
@@ -136,6 +141,9 @@ function set(r: Row, k: AttendanceStatus) {
   r.status = r.status === k ? null : k
   dirty.value = true
 }
+/** Owner 23.12.2026: a trial visitor who came needs the level and a description of it */
+const askTrial = (r: Row) => r.is_trial && !r.given && (r.status === 'present' || r.status === 'late')
+const levelOptions = computed(() => [{ value: 0, label: t('nv.trialv.pick') }, ...refs.levels.map((l) => ({ value: l.id, label: l.name }))])
 function allPresent() {
   rows.value.forEach((r) => !r.frozen && !r.status && (r.status = 'present'))
   dirty.value = true
@@ -164,8 +172,14 @@ async function save() {
     error.value = t('nv.dec4.markAll', { n: unmarked.value })
     return
   }
+  const need = rows.value.find((r) => askTrial(r) && (!r.lvl || (r.trial_note ?? '').trim().length < 10))
+  if (need) {
+    error.value = t('nv.trialv.needed', { name: need.full_name })
+    return
+  }
   const marks = rows.value.filter((r) => r.status).map((r) => ({
     student_id: r.student_id, lead_id: r.lead_id, status: r.status as AttendanceStatus, grade: r.grade, comment: r.comment?.trim() || null, stars: r.stars,
+    ...(askTrial(r) ? { trial_level_id: r.lvl, trial_note: (r.trial_note ?? '').trim() } : {}),
   }))
   if (!marks.length && lesson.value?.kind !== 'support' && lesson.value?.kind !== 'club') {
     error.value = t('attendance.nothing')
@@ -259,6 +273,11 @@ onBeforeRouteLeave(() => (dirty.value && editable.value ? window.confirm(t('atte
           </div>
           <input v-model="r.comment" class="inp mini" :placeholder="t('attendance.comment')" :aria-label="t('attendance.comment')" :disabled="!editable" maxlength="500" @input="dirty = true" />
         </div>
+        <div v-if="askTrial(r)" class="att-trial" data-testid="trial-verdict">
+          <UiField :label="t('nv.trialv.level')"><UiSelect v-model="r.lvl" :options="levelOptions" :label="t('nv.trialv.level')" block @update:model-value="dirty = true" /></UiField>
+          <UiTextarea v-model="r.trial_note" :label="t('nv.trialv.note')" :placeholder="t('nv.trialv.notePh')" :rows="2" :maxlength="2000" @update:model-value="dirty = true" />
+        </div>
+        <div v-else-if="r.is_trial && r.given" class="att-trial muted">{{ t('nv.trialv.level') }}: {{ refs.level(r.lvl)?.name ?? '—' }} · {{ r.trial_note }}</div>
       </div>
       <p v-if="!rows.length" class="muted" style="padding: 18px; margin: 0">{{ lesson?.kind === 'support' || lesson?.kind === 'club' ? t('attendance.supportNote') : t('groups.noMembers') }}</p>
 
@@ -321,3 +340,7 @@ onBeforeRouteLeave(() => (dirty.value && editable.value ? window.confirm(t('atte
   <HomeworkDrawer v-model:open="hwDrawer" :homework="hwOpen" @edit="editHw" @changed="loadHw" />
   <HomeworkModal v-if="lesson?.group_id" v-model:open="hwModal" :group-id="lesson.group_id" :homework="hwEditing" :lesson-id="id" :default-title="hwTitle" @saved="onHwSaved" />
 </template>
+
+<style scoped>
+.att-trial { grid-column: 1 / -1; display: grid; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--paper) }
+</style>

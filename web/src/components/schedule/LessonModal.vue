@@ -42,7 +42,9 @@ academicsApi.lessonRights().then((r) => (mayReschedule.value = r.reschedule), ()
 /** Owner, 22.12.2026: a teacher does not cancel or move his lesson himself: he asks the branch admin with a reason. */
 const mine = computed(() => !!l.value && [l.value.teacher_id, l.value.actual_teacher_id].includes(auth.user?.id ?? -1))
 const asked = ref<Task | null>(null)
-const canAsk = computed(() => !mayReschedule.value && mine.value && l.value?.status === 'planned' && !asked.value)
+/** Owner, 23.12.2026: only individual, duo and trio lessons */
+const askable = ref(false)
+const canAsk = computed(() => !mayReschedule.value && mine.value && askable.value && l.value?.status === 'planned' && !asked.value)
 const canMove = computed(() => (mayReschedule.value && !!l.value && l.value.status !== 'cancelled') || (canAsk.value && !past.value))
 const canEdit = computed(() => auth.can('schedule.edit') && l.value?.status === 'planned')
 /** A substitute can be set for any lesson that is not cancelled, also after it was held: the pay follows. */
@@ -85,7 +87,12 @@ watch(() => props.lesson, async (x) => {
   error.value = null
   asked.value = null
   if (!x) return
-  lessonChangeApi.current(x.id).then((r) => (asked.value = props.lesson?.id === x.id ? r.request : asked.value), () => undefined)
+  askable.value = false
+  lessonChangeApi.current(x.id).then((r) => {
+    if (props.lesson?.id !== x.id) return
+    asked.value = r.request
+    askable.value = !!r.can_ask
+  }, () => undefined)
   rooms.value = await refs.roomsOf(x.branch_id)
 })
 

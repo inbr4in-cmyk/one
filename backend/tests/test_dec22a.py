@@ -28,6 +28,20 @@ async def test_teacher_cancel_and_move_need_admin(db, client, owner_h):
     assert (await client.post(f"/api/lessons/{lesson.id}/cancel", headers=th, json={"reason": "Болею"})).status_code == 403
     r = await client.post(f"/api/lessons/{lesson.id}/change-request", headers=th, json={"action": "cancel", "reason": ""})
     assert r.status_code == 422
+    assert (await client.get(f"/api/lessons/{lesson.id}/change-request", headers=th)).json()["can_ask"] is True
+    # owner 23.12.2026: only individual, duo and trio: a group of 4 is not asked by the teacher
+    from app.models import GroupMember
+
+    for i in range(4):
+        sid = (await _student(db, client, owner_h, g["branch_id"], f"Ученик {i}", f"+7705111440{i}"))["id"]
+        db.add(GroupMember(group_id=g["id"], student_id=sid, joined_on=lesson.starts_at.date()))
+    await db.commit()
+    r = await client.post(f"/api/lessons/{lesson.id}/change-request", headers=th, json={"action": "cancel", "reason": "Болею"})
+    assert r.status_code == 400 and "трио" in r.text
+    assert (await client.get(f"/api/lessons/{lesson.id}/change-request", headers=th)).json()["can_ask"] is False
+    from sqlalchemy import delete as _del
+    await db.execute(_del(GroupMember).where(GroupMember.group_id == g["id"]))
+    await db.commit()
     r = await client.post(f"/api/lessons/{lesson.id}/change-request", headers=th, json={"action": "cancel", "reason": "Болею"})
     assert r.status_code == 201, r.text
     tid = r.json()["request"]["id"]

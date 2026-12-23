@@ -146,7 +146,7 @@ async def test_three_a_day_are_the_norm_and_the_bonus_starts_with_the_fourth(cli
     await db.flush()
     for _ in range(2):  # marking again changes nothing
         r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th,
-                             json={"topic": "Тема", "marks": [{"lead_id": i, "status": "present"} for i in leads]})
+                             json={"topic": "Тема", "marks": [{"lead_id": i, "status": "present", "trial_level_id": await level_id(db, "ELE"), "trial_note": "Читает, говорит слабо: Elementary"} for i in leads]})
         assert r.status_code == 200, r.text
     mine = sorted(a.amount for a in await db.scalars(select(Accrual).where(Accrual.kind == "trial_visit", Accrual.user_id == sales.id)))
     assert mine == [0, 0, 0, 2000, 2000]  # five came: three in the norm, the fourth and the fifth bring the bonus

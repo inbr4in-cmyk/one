@@ -105,7 +105,7 @@ async def test_trial_bonus_once_and_sale_bonus(db, client, owner_h):
     assert roster["rows"][0]["is_trial"] is True
     for _ in range(2):  # re-marking must not pay twice
         r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th,
-                             json={"topic": "Тема урока", "marks": [{"lead_id": lead["id"], "status": "present"}]})
+                             json={"topic": "Тема урока", "marks": [{"lead_id": lead["id"], "status": "present", "trial_level_id": await level_id(db, "ELE"), "trial_note": "Читает, говорит слабо: Elementary"}]})
         assert r.status_code == 200, r.text
     bonuses = list(await db.scalars(select(Accrual).where(Accrual.kind == "trial_visit")))
     assert len(bonuses) == 1 and bonuses[0].user_id == sales.id and bonuses[0].amount == 2000
@@ -300,7 +300,7 @@ async def test_payment_typed_in_a_day_late_still_pays_the_bonuses(db, client, ow
     assert (await client.post(f"/api/crm/leads/{lead['id']}/trial", headers=sh, json={"lesson_id": lesson.id})).status_code == 200
     lesson.starts_at = now() - timedelta(minutes=5)
     await db.flush()
-    await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th, json={"topic": "Тема", "marks": [{"lead_id": lead["id"], "status": "present"}]})
+    await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th, json={"topic": "Тема", "marks": [{"lead_id": lead["id"], "status": "present", "trial_level_id": await level_id(db, "ELE"), "trial_note": "Читает, говорит слабо: Elementary"}]})
     from app.services.crm import stage_by_code
     paid = await stage_by_code(db, "main", "paid")
     await client.post(f"/api/crm/leads/{lead['id']}/stage", headers=owner_h, json={"stage_id": paid.id})

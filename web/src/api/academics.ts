@@ -124,6 +124,8 @@ export interface RosterRow {
   lessons_left: number | null
   frozen: boolean
   blocked: boolean
+  trial_level_id?: number | null
+  trial_note?: string | null
 }
 
 export interface Roster {

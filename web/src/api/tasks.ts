@@ -149,7 +149,7 @@ export const trialLevelApi = {
 }
 
 export const lessonChangeApi = {
-  current: (lessonId: number) => http.get<{ request: Task | null }>(`/lessons/${lessonId}/change-request`, { silent: true }),
+  current: (lessonId: number) => http.get<{ request: Task | null; can_ask?: boolean }>(`/lessons/${lessonId}/change-request`, { silent: true }),
   ask: (lessonId: number, body: { action: 'cancel' | 'move'; reason: string; starts_at?: string; ends_at?: string; room_id?: number | null }) =>
     http.post<{ request: Task }>(`/lessons/${lessonId}/change-request`, body, { silent: true }),
   result: (taskId: number, body: { approve: boolean; text?: string | null; starts_at?: string | null; ends_at?: string | null; room_id?: number | null }) =>

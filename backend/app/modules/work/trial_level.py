@@ -77,31 +77,45 @@ async def send(task_id: int, body: SendIn, db: DB, actor: Actor = require("tasks
     level = await db.get(Level, body.level_id) if body.level_id else None
     if body.level_id and level is None:
         raise bad_request("Уровень не найден")
-    text = body.text.strip()
+    await submit(db, t, actor.id, level, body.text)
+    await write_audit(db, actor_id=actor.id, action="task.trial_level", entity="task", entity_id=t.id, branch_id=t.branch_id, ip=actor.ip)
+    await db.commit()
+    return await _out(db, t)
+
+
+async def submit(db, t: Task, actor_id: int, level: Level | None, text: str) -> None:
+    """The verdict goes into the task, the lead's history, and the task moves on to the branch admins."""
+    text = text.strip()
+    x = dict(t.extra or {})
     line = (f"уровень {level.name}. " if level else "") + text
-    x.update(stage="admin", level_id=level.id if level else None, text=text, sent_by=actor.id)
+    x.update(stage="admin", level_id=level.id if level else None, text=text, sent_by=actor_id)
     t.extra = x
     t.status, t.due_at = TaskStatus.IN_PROGRESS, now() + timedelta(days=1)
     t.title = f"Определить группу: {(t.title.split(': ', 1) + [''])[1] or t.title}"[:255]
-    db.add(TaskComment(task_id=t.id, author_id=actor.id, at=now(), text=f"Итог пробного: {line}"[:4000]))
+    db.add(TaskComment(task_id=t.id, author_id=actor_id, at=now(), text=f"Итог пробного: {line}"[:4000]))
     lead = await db.get(Lead, x.get("lead_id")) if x.get("lead_id") else None
     if lead is not None:
         if level and not lead.level_id:
             lead.level_id = level.id
-        db.add(LeadEvent(lead_id=lead.id, at=now(), kind="note", actor_id=actor.id, meta={"trial_level": True, "task_id": t.id},
+        db.add(LeadEvent(lead_id=lead.id, at=now(), kind="note", actor_id=actor_id, meta={"trial_level": True, "task_id": t.id},
                          text=f"Итог пробного от учителя: {line}"[:4000]))
-        if lead.assignee_id and lead.assignee_id != actor.id:
+        if lead.assignee_id and lead.assignee_id != actor_id:
             await notify_user(db, lead.assignee_id, "lead", f"Итог пробного: {lead.full_name}", body=line[:200], link=f"/crm/leads/{lead.id}")
     admins = set(await retention.branch_admins(db, t.branch_id))
     if admins:
         await db.execute(delete(TaskAssignee).where(TaskAssignee.task_id == t.id))
         for uid in admins:
             db.add(TaskAssignee(task_id=t.id, user_id=uid))
-            if uid != actor.id:
+            if uid != actor_id:
                 await notify_user(db, uid, "task", t.title, body=line[:200], link=f"/tasks/{t.id}")
-    await write_audit(db, actor_id=actor.id, action="task.trial_level", entity="task", entity_id=t.id, branch_id=t.branch_id, ip=actor.ip)
-    await db.commit()
-    return await _out(db, t)
+
+
+async def for_lesson(db, lead_id: int, lesson_id: int) -> Task | None:
+    for t in await db.scalars(select(Task).where(Task.auto_kind == KIND, Task.archived_at.is_(None))
+                              .where(Task.extra["lead_id"].as_integer() == lead_id)):
+        if (t.extra or {}).get("lesson_id") == lesson_id:
+            return t
+    return None
 
 
 async def closed(db, t: Task, actor_id: int, result: str) -> None:

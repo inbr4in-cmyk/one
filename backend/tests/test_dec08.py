@@ -109,7 +109,7 @@ async def test_trial_bonus_goes_to_the_teacher_of_the_last_trial_the_client_came
             lesson.starts_at, lesson.ends_at = now() - timedelta(minutes=50 - 20 * i), now() - timedelta(minutes=40 - 20 * i)
             await db.flush()
             r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=await login(client, t.phone),
-                                 json={"topic": "Пробный", "marks": [{"lead_id": lead["id"], "status": "present"}]})
+                                 json={"topic": "Пробный", "marks": [{"lead_id": lead["id"], "status": "present", "trial_level_id": await level_id(db, "ELE"), "trial_note": "Читает, говорит слабо: Elementary"}]})
             assert r.status_code == 200, r.text
     paid = await stage_by_code(db, "main", "paid")
     assert (await client.post(f"/api/crm/leads/{lead['id']}/stage", headers=owner_h, json={"stage_id": paid.id})).status_code == 200

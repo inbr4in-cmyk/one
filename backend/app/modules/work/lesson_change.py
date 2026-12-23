@@ -84,6 +84,23 @@ class RequestIn(In):
     room_id: int | None = Field(default=None, ge=1)
 
 
+async def small(db, lesson: Lesson) -> bool:
+    """Owner, 23.12.2026: a teacher may ask to cancel or move only an individual, duo or trio lesson (a group of up to 3)."""
+    from sqlalchemy import func
+
+    from app.models import GroupMember
+
+    if not lesson.group_id:
+        return not lesson.is_support
+    g = await db.get(Group, lesson.group_id)
+    if g is None or g.kind in ("individual", "duo"):
+        return g is not None
+    if g.kind != "group":
+        return False
+    n = await db.scalar(select(func.count()).select_from(GroupMember).where(GroupMember.group_id == g.id, GroupMember.left_on.is_(None)))
+    return (n or 0) <= 3
+
+
 @router.get("/lessons/{lesson_id}/change-request")
 async def current(lesson_id: int, db: DB, actor: Actor = require("schedule", "view")) -> dict:
     from app.modules.academics.router import _get_lesson
@@ -91,7 +108,7 @@ async def current(lesson_id: int, db: DB, actor: Actor = require("schedule", "vi
 
     lesson = await _get_lesson(db, actor, lesson_id)
     t = await db.scalar(_open_for(lesson.id))
-    return {"request": (await _out(db, t)).model_dump() if t else None}
+    return {"request": (await _out(db, t)).model_dump() if t else None, "can_ask": await small(db, lesson)}
 
 
 @router.post("/lessons/{lesson_id}/change-request", status_code=201)
@@ -102,6 +119,8 @@ async def ask(lesson_id: int, body: RequestIn, db: DB, actor: Actor = require("s
 
     lesson = await db.scalar(select(Lesson).where(Lesson.id == (await _get_lesson(db, actor, lesson_id)).id).with_for_update())
     reason = body.reason.strip()
+    if not await small(db, lesson):
+        raise bad_request("Учитель просит отмену или перенос только индивидуального, дуо или трио урока")
     if len(reason) < 3:
         raise bad_request("Напишите причину")
     if await db.scalar(_open_for(lesson.id)):

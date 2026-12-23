@@ -33,6 +33,14 @@ def migrated_db():
 
 
 @pytest.fixture(autouse=True)
+def fresh_bot_memory():
+    """The bot remembers skipped chats by id in memory; ids start again in every test."""
+    from app.services import bot
+
+    bot._SKIPPED.clear()
+
+
+@pytest.fixture(autouse=True)
 def strict_leave(monkeypatch):
     """The older tests expect the first leave of the test page to annul; test_dec18c turns the grace back on."""
     from app.modules.assessment import engine

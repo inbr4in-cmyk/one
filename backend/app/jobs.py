@@ -860,20 +860,29 @@ async def about_add(db: AsyncSession, path: str) -> dict:
     return {"about": what, "id": d.id, "title": d.title, "blocks": len(blocks)}
 
 
+async def _bot_loop() -> None:
+    """Owner 23.12.2026: the bot answers at once, so it runs on its own and never waits for a slow minutely job."""
+    from app.services import bot as _bot
+
+    while True:
+        try:
+            r = await _run(_bot.tick)
+            if r:
+                log.info("bot %s", r)
+        except Exception:
+            log.exception("bot tick failed")
+        await asyncio.sleep(10)
+
+
 async def loop() -> None:
-    """Pushes every 5 s (ТЗ: push ≤ 1 min), minutely jobs every 60 s, nightly at 03:00 school time."""
+    """Pushes every 5 s (ТЗ: push ≤ 1 min), minutely jobs every 60 s, nightly at 03:00 school time; the bot apart."""
     from app.services.push import push_pending
 
-    last_night, last_minute, last_bot = None, 0.0, 0.0
+    bot_task = asyncio.create_task(_bot_loop())  # noqa: F841  (kept alive by the reference)
+    last_night, last_minute = None, 0.0
     while True:
         try:
             await _run(push_pending)
-            if time.monotonic() - last_bot >= 15:  # owner 18.12.2026: the night bot answers within a minute
-                last_bot = time.monotonic()
-                from app.services import bot as _bot
-                r = await _run(_bot.tick)
-                if r:
-                    log.info("bot %s", r)
             if time.monotonic() - last_minute >= 60:
                 last_minute = time.monotonic()
                 log.info("minutely %s", await _run(minutely))

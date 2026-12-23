@@ -70,7 +70,7 @@ async def test_after_the_trial_the_manager_has_an_hour_and_a_note_meets_the_dead
     lid, lesson = await _trial(client, db, owner_h, ah, teacher, "Пришёл Сам", "+77052227013", "TD-1")
     lesson.starts_at = now() - timedelta(minutes=5)
     await db.flush()
-    r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th, json={"topic": "Тема урока", "marks": [{"lead_id": lid, "status": "present"}]})
+    r = await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th, json={"topic": "Тема урока", "marks": [{"lead_id": lid, "status": "present", "trial_level_id": await level_id(db, "ELE"), "trial_note": "Читает, говорит слабо: Elementary"}]})
     assert r.status_code == 200, r.text
     lead = await db.get(Lead, lid)
     await db.refresh(lead)
@@ -162,7 +162,7 @@ async def test_sale_bonus_goes_to_the_manager_picked_at_the_payment(client, db, 
     lid, lesson = await _trial(client, db, owner_h, sh, teacher, "Купил Курс", "+77052227054", "SB-1")
     lesson.starts_at = now() - timedelta(minutes=5)
     await db.flush()
-    await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th, json={"topic": "Тема урока", "marks": [{"lead_id": lid, "status": "present"}]})
+    await client.put(f"/api/lessons/{lesson.id}/attendance", headers=th, json={"topic": "Тема урока", "marks": [{"lead_id": lid, "status": "present", "trial_level_id": await level_id(db, "ELE"), "trial_note": "Читает, говорит слабо: Elementary"}]})
     paid = await stage_by_code(db, "main", "paid")
     assert (await client.post(f"/api/crm/leads/{lid}/stage", headers=owner_h, json={"stage_id": paid.id})).status_code == 200
     sid = (await client.post(f"/api/crm/leads/{lid}/convert", headers=oh, json={})).json()["student_id"]

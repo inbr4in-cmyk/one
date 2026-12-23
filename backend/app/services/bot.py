@@ -554,6 +554,11 @@ async def _session(db: AsyncSession, conv: Conversation, lead_id: int | None, t:
     return s
 
 
+# Owner 23.12.2026: chats the bot skips (a student, a paid client, an attachment…) are remembered by their last message,
+# so they do not stand at the head of the queue on every tick and keep new clients waiting for hours.
+_SKIPPED: dict[int, int] = {}
+
+
 async def _due(db: AsyncSession, cfg: dict, t: datetime) -> list[tuple[Conversation, int]]:
     chans = [c for c, on in cfg["channels"].items() if on]
     if not chans:
@@ -561,12 +566,14 @@ async def _due(db: AsyncSession, cfg: dict, t: datetime) -> list[tuple[Conversat
     rows = list(await db.scalars(select(Conversation).where(
         Conversation.channel.in_(chans), Conversation.last_inbound_at.is_not(None),
         Conversation.last_inbound_at >= t - FRESH, Conversation.last_inbound_at <= t - timedelta(seconds=int(cfg["delay"])))
-        .order_by(Conversation.last_inbound_at).limit(30)))
+        .order_by(Conversation.last_inbound_at).limit(300)))
     out = []
     for conv in rows:
         last = await db.scalar(select(ExternalMessage).where(ExternalMessage.conversation_id == conv.id).order_by(ExternalMessage.id.desc()))
         if last is None or last.direction != "in":
             continue  # somebody (a manager or the bot) has already answered the last message
+        if _SKIPPED.get(conv.id) == last.id:
+            continue  # looked at, nothing for the bot to do there
         seen = await db.scalar(select(BotSession.id).where(BotSession.conversation_id == conv.id, BotSession.last_in_id == last.id))
         if seen:
             continue  # the bot has already looked at this message (chose to keep silent or the API failed)
@@ -897,9 +904,18 @@ async def tick(db: AsyncSession, limit: int = 3) -> dict:
     due = await _due(db, cfg, t)
     if testing:  # test mode: only the owner's test contacts, other chats are not even looked at
         due = [(c, i) for c, i in due if _allowed(await db.get(ExternalContact, c.contact_id), only)]
-    for conv, last_id in due[:limit]:
+    done = 0
+    for conv, last_id in due:  # skipped chats do not count: up to `limit` real answers a tick
+        if done >= limit:
+            break
         r = await reply_one(db, cfg, conv, last_id, t)
         out[r] = out.get(r, 0) + 1
+        if r == "skip":
+            _SKIPPED[conv.id] = last_id
+        else:
+            done += 1
+    if len(_SKIPPED) > 5000:
+        _SKIPPED.clear()
     await db.commit()
     return out
 

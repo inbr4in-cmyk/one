@@ -240,3 +240,27 @@ async def test_assistant_reads_in_the_askers_name(db, client, owner_h, monkeypat
     await db.commit()
     r = await client.post("/api/assistant/chat", headers=owner_h, json={"messages": [{"role": "user", "text": "?"}]})
     assert r.status_code == 409 and "лимит" in r.text
+
+
+async def test_skipped_chats_do_not_keep_new_clients_waiting(db, client, owner_h, monkeypatch):
+    """Owner 23.12.2026: the bot answered in batches 1.5–3 h late: three old skipped chats stood at the head of the queue."""
+    from tests.test_dec18g import FAQ
+
+    assert (await client.put("/api/bot", headers=owner_h, json={**FAQ, "delay": 5})).status_code == 200
+    night = datetime.combine(today(), time(23, 0), tzinfo=SCHOOL_TZ)
+    monkeypatch.setattr(bot, "now", lambda: night)
+    sent = []
+
+    async def deliver(db_, conv, t):
+        sent.append(t)
+        return meta.SendResult(True, f"q-{len(sent)}")
+
+    monkeypatch.setattr(bot, "_deliver", deliver)
+    for i in range(4):  # a story reaction alone: the bot does not greet it
+        await receive(db, channel="instagram", external_id=f"ig-st-{i}", message_id=f"m-st-{i}", text=None, kind="image",
+                      name=f"Story {i}", at=night - timedelta(minutes=60 - i))
+    await receive(db, channel="instagram", external_id="ig-new-1", message_id="m-new-1", text="Цена?", name="Новый",
+                  at=night - timedelta(seconds=30))
+    await db.commit()
+    assert (await bot.tick(db)).get("sent") == 1 and len(sent) == 1
+    assert "sent" not in await bot.tick(db) and len(sent) == 1  # the skipped ones are not looked at again

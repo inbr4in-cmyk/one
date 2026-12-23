@@ -1195,6 +1195,9 @@ class RosterRow(In):
     lessons_left: int | None
     frozen: bool = False
     blocked: bool = False
+    # owner 23.12.2026: a trial visitor who came needs the teacher's level and description, saved with the marks
+    trial_level_id: int | None = None
+    trial_note: str | None = Field(default=None, max_length=4000)
 
 
 class Roster(BaseModel):
@@ -1262,11 +1265,15 @@ async def roster(lesson_id: int, db: DB, actor: Actor = require("attendance", "v
             s = await db.get(Student, sid)
             rows.append(RosterRow(student_id=sid, lead_id=None, full_name=s.full_name, is_trial=False, status=a.status,
                                   grade=a.grade, comment=a.comment, stars=a.stars, lessons_left=s.lessons_left))
+    from app.modules.work import trial_level
+
     for lead in await db.scalars(select(Lead).where(Lead.trial_lesson_id == lesson.id, Lead.archived_at.is_(None))):
         a = marks.get((None, lead.id))
+        tt = await trial_level.for_lesson(db, lead.id, lesson.id)
+        tx = (tt.extra if tt else None) or {}
         rows.append(RosterRow(student_id=None, lead_id=lead.id, full_name=lead.full_name, is_trial=True,
                               status=a.status if a else None, grade=None, comment=a.comment if a else None, stars=0,
-                              lessons_left=None))
+                              lessons_left=None, trial_level_id=tx.get("level_id"), trial_note=tx.get("text")))
     if _no_balance(actor):
         for row in rows:
             row.lessons_left = None
@@ -1293,6 +1300,8 @@ class MarkIn(In):
     grade: int | None = Field(default=None, ge=1, le=5)
     comment: str | None = Field(default=None, max_length=500)
     stars: int = Field(default=0, ge=0, le=5)
+    trial_level_id: int | None = Field(default=None, ge=1)
+    trial_note: str | None = Field(default=None, max_length=2000)
 
 
 class MarksIn(In):
@@ -1507,6 +1516,23 @@ async def mark(lesson_id: int, body: MarksIn, db: DB, actor: Actor = require("at
             raise bad_request(f"Отметьте всех учеников: без отметки {len(missing)} ({', '.join(r.full_name for r in missing[:3])}"
                               + ("…" if len(missing) > 3 else "") + ")")
     allowed_leads = set((await db.scalars(select(Lead.id).where(Lead.trial_lesson_id == lesson.id))).all())
+    # Owner, 23.12.2026: a trial visitor who came is saved only with the level and a description of it.
+    from app.modules.work import trial_level
+
+    verdicts: dict[int, tuple] = {}
+    for m in body.marks:
+        if not m.lead_id or m.lead_id not in allowed_leads or m.status not in (AttendanceStatus.PRESENT, AttendanceStatus.LATE):
+            continue
+        done = await trial_level.for_lesson(db, m.lead_id, lesson.id)
+        if done is not None and (done.extra or {}).get("stage") != "teacher":
+            continue  # the verdict was already given
+        name = (await db.get(Lead, m.lead_id)).full_name
+        lvl = await db.get(Level, m.trial_level_id) if m.trial_level_id else None
+        if lvl is None:
+            raise bad_request(f"Пробный {name}: выберите уровень")
+        if len((m.trial_note or "").strip()) < 10:
+            raise bad_request(f"Пробный {name}: опишите уровень подробнее (не меньше 10 знаков)")
+        verdicts[m.lead_id] = (lvl, m.trial_note.strip())
     changes = []
     excused_touched: set[int] = set()
     for m in body.marks:
@@ -1564,6 +1590,11 @@ async def mark(lesson_id: int, body: MarksIn, db: DB, actor: Actor = require("at
             lead = await db.get(Lead, m.lead_id)
             if m.status in (AttendanceStatus.PRESENT, AttendanceStatus.LATE):
                 await crm.on_trial_attended(db, lead, lesson, actor.id)
+                if lead.id in verdicts:
+                    await db.flush()
+                    t = await trial_level.for_lesson(db, lead.id, lesson.id)
+                    if t is not None and (t.extra or {}).get("stage") == "teacher":
+                        await trial_level.submit(db, t, actor.id, *verdicts[lead.id])
         if old_status != m.status:
             changes.append({"student_id": m.student_id, "lead_id": m.lead_id, "from": old_status, "to": m.status})
     await db.flush()
