@@ -312,3 +312,22 @@ class PhoneCall(IdMixin, Base):
     billsec: Mapped[Int]
     lead_id: Mapped[int | None] = fk("leads.id", nullable=True)
     student_id: Mapped[int | None] = fk("students.id", nullable=True)
+
+
+class CapiEvent(IdMixin, TimestampMixin, Base):
+    """Meta Conversions API (owner, 24.12.2026): one row per event the programme tells Meta about, sent once.
+
+    kind: lead | trial_booked | trial_done | purchase; ref_id: the lead (lead, trials) or the first payment (purchase)."""
+
+    __tablename__ = "capi_events"
+    __table_args__ = (UniqueConstraint("kind", "ref_id"),)
+
+    kind: Mapped[str] = mapped_column(String(16))
+    ref_id: Mapped[int] = mapped_column(Integer)
+    lead_id: Mapped[int | None] = fk("leads.id", nullable=True)
+    event_time: Mapped[DT]
+    value: Mapped[Int]
+    status: Mapped[str] = mapped_column(String(12), default="pending")  # pending | sent | error
+    tries: Mapped[Int]
+    error: Mapped[TextN]
+    sent_at: Mapped[DTN]

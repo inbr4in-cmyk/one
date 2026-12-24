@@ -5,6 +5,7 @@ import UserDocsCard from '@/components/compliance/UserDocsCard.vue'
 import WhatsAppLinkCard from '@/components/settings/WhatsAppLinkCard.vue'
 import AiAccessCard from '@/components/settings/AiAccessCard.vue'
 import AiKeyCard from '@/components/ai/AiKeyCard.vue'
+import CapiCard from '@/components/ads/CapiCard.vue'
 import { UiButton, UiCard, UiField, UiInput, UiSegmented, UiSelect, UiSkeleton, UiSwitch } from '@/components/ui'
 import { adminApi, type Rate } from '@/api/admin'
 import { useAuthStore } from '@/stores/auth'
@@ -228,6 +229,7 @@ async function addRate() {
     </UiCard>
     <WhatsAppLinkCard />
     <AiKeyCard />
+    <CapiCard />
     <AiAccessCard />
     <UserDocsCard />
   </div>

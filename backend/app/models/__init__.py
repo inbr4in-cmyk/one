@@ -15,6 +15,7 @@ from app.models.compliance import (
     UserDocAccept,
 )
 from app.models.crm import (
+    CapiEvent,
     AdAdInsight, AdCampaign, AdDayNote, BotSession, AdAgeInsight, AdInsight, Conversation, FxRate, ExternalContact, ExternalMessage, Lead, LeadEvent, LeadStage, LeadStageAccess, NotLead, PhoneCall, Pipeline,
 )
 from app.models.plan import ContentPlanItem, PlanStudents, SalesPlan, SalesPlanNorm, SmmCompetitor, SmmMedia, SmmStat  # noqa: F401

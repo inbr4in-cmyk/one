@@ -541,7 +541,7 @@ async def audit_log(
 
 # ---------- settings & rates ----------
 # kept by their own pages: the Claude API key (encrypted), its spending and limits (owner, 23.12.2026)
-PRIVATE = {"ai_key", "ai_usage", "ai"}
+PRIVATE = {"ai_key", "ai_usage", "ai", "capi", "capi_token"}
 
 @router.get("/settings")
 async def get_settings_(db: DB, actor: Actor = require("settings", "view")) -> dict:
