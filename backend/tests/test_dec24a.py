@@ -171,3 +171,71 @@ def test_phone_norm():
     assert capi.norm_phone("7015570010") == "77015570010"
     assert capi.norm_phone("+7 701 557 0010") == "77015570010"
     assert capi.norm_phone("123") is None
+
+
+async def test_ai_bot_reads_the_chat_and_knows_students(db, client, owner_h, monkeypatch):
+    """Owner 24.12.2026: no template answers; Claude reads the chat, a student is not sold the course; above the cap
+    nobody answers instead of Claude."""
+    from datetime import datetime, time
+
+    from app.models import ExternalMessage
+    from app.modules.inbox.service import receive
+    from app.services import ai, bot, meta
+    from app.services.clock import SCHOOL_TZ, today
+    from tests.test_dec23a import CFG, Fake, resp, text
+
+    await ai.set_key(db, "sk-ant-good-test", None)
+    cfg = {**CFG, "faq": [{"keys": "адрес", "ru": "Север: Рыскулова 72/8, 4-й этаж", "kk": ""}]}
+    assert (await client.put("/api/bot", headers=owner_h, json=cfg)).status_code == 200
+    sent = []
+
+    async def deliver(db_, conv, t):
+        sent.append(t)
+        return meta.SendResult(True, f"o-{len(sent)}")
+
+    monkeypatch.setattr(bot, "_deliver", deliver)
+    fake = Fake([resp(text("Хорошо, напишите, когда будет удобно 😊"))])
+
+    async def client_(db_=None):
+        return fake
+
+    monkeypatch.setattr(bot, "_client", client_)
+    night = datetime.combine(today(), time(23, 0), tzinfo=SCHOOL_TZ)
+    monkeypatch.setattr(bot, "now", lambda: night)
+    m = await receive(db, channel="whatsapp", external_id="77015579001", message_id="m-c-1", text="Здравствуйте, сколько стоит?",
+                      phone="+77015579001", at=night - timedelta(days=1))
+    db.add(ExternalMessage(conversation_id=m.conversation_id, at=night - timedelta(days=1) + timedelta(minutes=1), direction="out",
+                           external_message_id="o-0", kind="text", text="Здравствуйте! Для кого курс?", status="sent", bot=True))
+    await db.flush()
+    await receive(db, channel="whatsapp", external_id="77015579001", message_id="m-c-2", text="сейчас я не смогу",
+                  phone="+77015579001", at=night - timedelta(seconds=30))
+    await db.commit()
+    assert (await bot.tick(db))["sent"] == 1
+    call = fake.calls[0]
+    assert "Справка школы" in call["system"][0]["text"] and "Рыскулова 72/8, 4-й этаж" in call["system"][0]["text"]
+    assert "прочитай весь чат" in call["system"][0]["text"] and "виртуальный ассистент" in call["system"][0]["text"]
+    ctx = call["system"][1]["text"]
+    assert "не здоровайся и не представляйся заново" in ctx and "Последний ответ школы" in ctx
+    assert [x["role"] for x in call["messages"]] == ["user", "assistant", "user"]
+    assert sent == ["Хорошо, напишите, когда будет удобно 😊"]
+
+    # a chat linked to a student, written from a number that is not the student's: a student, not a new client
+    bid = await branch_id(db, YANGI)
+    s = await _student(db, client, owner_h, bid, "Ученик Чата", "+77015579050")
+    fake.script = [resp(text("Подскажите, какой у вас вопрос?"))]
+    m2 = await receive(db, channel="whatsapp", external_id="77015579099", message_id="m-c-3", text="Здравствуйте",
+                       phone="+77015579099", at=night - timedelta(seconds=30))
+    c2 = await db.scalar(select(ExternalContact).where(ExternalContact.external_id == "77015579099"))
+    c2.student_id = s["id"]
+    await db.commit()
+    assert (await bot.tick(db))["sent"] == 1 and m2.conversation_id
+    assert "Кто пишет: ученик школы" in fake.calls[-1]["system"][1]["text"]
+
+    # above the monthly cap: no Claude and no template answer
+    await ai.record(db, "claude-opus-5-5", {"output_tokens": 10_000_000}, "bot")
+    await receive(db, channel="whatsapp", external_id="77015579002", message_id="m-c-4", text="Здравствуйте, сколько стоит?",
+                  phone="+77015579002", at=night - timedelta(seconds=30))
+    await db.commit()
+    calls = len(fake.calls)
+    r = await bot.tick(db)
+    assert r.get("cap") == 1 and "sent" not in r and len(fake.calls) == calls and len(sent) == 2

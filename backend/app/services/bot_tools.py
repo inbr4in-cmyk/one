@@ -91,6 +91,8 @@ async def who(db: AsyncSession, contact: ExternalContact) -> Ctx:
             kind = "student"
     elif students:
         kind = "student"
+    if kind == "new" and students:
+        kind = "student"  # the chat is linked to a student whose phone differs (a parent's second number…)
     if kind == "new" and lead:
         kind = "lead"
     if lead and lead.student_id and not students:
