@@ -186,6 +186,8 @@ async def seed_base(db: AsyncSession) -> None:
             prev.next_level_id = lvl.id
         prev = lvl
     await db.flush()
+    from app.services.hiring import ensure_stages
+    await ensure_stages(db)
 
 
 async def create_owner(db: AsyncSession, phone: str, name: str, password: str) -> User:

@@ -163,7 +163,7 @@ def _my_audiences(actor) -> set[str]:
         return {"parent"}
     if actor.user.kind == UserKind.STUDENT:
         return {"student"}
-    return set(actor.role_codes) - set(PORTAL_AUDIENCES)
+    return set(actor.learn_codes or actor.role_codes) - set(PORTAL_AUDIENCES)
 
 
 def _doc_out(d: UserDoc) -> dict:

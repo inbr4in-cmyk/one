@@ -49,6 +49,12 @@ CATALOG: dict[str, tuple[str, dict[str, str]]] = {
     "bot": ("Ночной бот", {"view": "Смотреть бота и ночные диалоги", "edit": "Настраивать бота"}),  # owner 18.12.2026: only the administrator
     "assistant": ("ИИ-помощник", {"use": "Задавать вопросы ИИ-помощнику (читает только то, что разрешено роли)"}),  # owner 23.12.2026
     "calls": ("Записи звонков", {"listen": "Слушать записи разговоров"}),  # owner 18.12.2026: only the administrator
+    # owner's ТЗ «Найм» 24.12.2026: a funnel of its own, never mixed with sales
+    "hiring": ("Найм", {
+        "view": "Смотреть вакансии и кандидатов", "edit": "Добавлять и вести кандидатов", "vacancies": "Вакансии",
+        "decide": "Решение: оффер и отказ", "hire": "Принять на работу", "docs": "Кадровые документы",
+        "pii": "Ожидания по зарплате и личные данные",
+    }),
     "content": ("Контент-план (SMM)", {"view": "Просмотр", "edit": "Загрузка плана и отметки"}),
     "complaints": ("Жалобы", {"view": "Просмотр", "answer": "Ответ"}),
     "audit": ("Журнал действий", {"view": "Просмотр"}),
@@ -116,7 +122,7 @@ DEFAULT_ROLES: dict[str, dict] = {
             "payments.view,create,discount,refund finance.view,edit,export payroll.view,adjust,approve "
             "tasks.view,create books.view,sell,stock coins.view,award,writeoff shop.view,edit,issue "
             "chats.use,message_students,message_parents,message_staff,monitor tests.view,review "
-            "training.view,progress complaints.view,answer staff.view branches.view,create,edit,archive news.edit content.view branchdash.view,edit contracts.view,edit diag.view,send",
+            "training.view,progress complaints.view,answer staff.view branches.view,create,edit,archive news.edit content.view branchdash.view,edit contracts.view,edit diag.view,send hiring.view,edit,decide",
             BRANCH,
         ),
         "coin_limit": 1000,
@@ -151,6 +157,8 @@ DEFAULT_ROLES: dict[str, dict] = {
         "perms": _p("inbox.view,reply crm.view,create chats.use,message_staff training.view", BRANCH) + _p("tasks.view", OWN)
         + _p("news.edit content.view,edit", NETWORK),  # the school's news are written by one SMM for both branches (owner, 09.12.2026)
     },
+    # «Найм»: a trainee sees only his training, his tasks and the chat with his mentor (no students, money, CRM)
+    "intern": {"name": "Стажёр", "perms": _p("training.view tasks.view chats.use,message_staff", OWN)},
     # Portal roles: their data access is fixed in the portal endpoints (own child / own record only).
     "student": {"name": "Ученик", "system": True, "perms": _p("chats.use,message_staff", OWN)},
     "parent": {"name": "Родитель", "system": True, "perms": _p("chats.use,message_staff", OWN)},

@@ -42,6 +42,8 @@ class User(IdMixin, TimestampMixin, ArchiveMixin, Base):
     rules_accepted_version: Mapped[StrN]
     # «Работать как»: of several roles the person works in this one for now (its accesses only); None = all roles
     active_role: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # «Найм» (24.12.2026): a trainee sees the training and regulations of the role he is trained for
+    intern_role: Mapped[str | None] = mapped_column(String(64), nullable=True, default=None)
 
     roles: Mapped[list["UserRole"]] = relationship(back_populates="user", lazy="selectin")
     branches: Mapped[list["UserBranch"]] = relationship(lazy="selectin")

@@ -6,6 +6,7 @@ export function linkRoute(type: TaskLink | null, id: number | null): string | { 
   if (type === 'student') return `/students/${id}`
   if (type === 'group') return `/groups/${id}`
   if (type === 'lesson') return `/attendance/${id}`
+  if (type === 'candidate') return { path: '/interviews', query: { c: String(id) } }
   return { path: '/crm', query: { lead: String(id) } }
 }
 

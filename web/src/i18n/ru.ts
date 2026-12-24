@@ -4,6 +4,7 @@ import tests from './tests.ru'
 import oldCrm from './oldcrm.ru'
 import dict from './dict.ru'
 import nov from './nov.ru'
+import hire from './hire.ru'
 
 const ru = {
   ...modules,
@@ -12,6 +13,7 @@ const ru = {
   ...oldCrm,
   ...dict,
   ...nov,
+  ...hire,
   app: {
     name: 'One English',
     tagline: 'Innovation in Learning',
@@ -59,6 +61,8 @@ const ru = {
     content: 'Контент-план',
     bot: 'Бот',
     assistant: 'ИИ-помощник',
+    interviews: 'Мои собеседования',
+    hiring: 'Найм',
     methodist: 'Методист',
     branchdash: 'Дашборд филиала',
     debtors: 'Должники',

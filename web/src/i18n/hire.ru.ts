@@ -1,0 +1,58 @@
+/** «Найм» (owner's ТЗ 24.12.2026): vacancies, the hiring funnel, the candidate, interviews, the hire, HR documents. */
+export default {
+  hr: {
+    tabs: { board: 'Воронка', vacancies: 'Вакансии', docs: 'Кадровые документы', settings: 'Настройки' },
+    sum: { open: 'Открытых вакансий', new: 'Новых откликов', today: 'Собеседований сегодня', toSign: 'Документов к подписи' },
+    add: 'Кандидат', addTitle: 'Новый кандидат', allVac: 'Все вакансии', search: 'ФИО, телефон, e-mail', none: 'Кандидатов нет',
+    mine: 'Мои собеседования', hang: 'зависла', score: 'Оценка',
+    src: { hh: 'hh.kz', whatsapp: 'WhatsApp', instagram: 'Instagram', site: 'Форма на сайте', referral: 'Рекомендация', walk_in: 'Пришёл сам', other: 'Другое', self: 'Сам' },
+    f: {
+      name: 'ФИО', phone: 'Телефон', email: 'E-mail', birth: 'Дата рождения', district: 'Район', langs: 'Языки (через запятую)',
+      engClaimed: 'Английский (со слов)', engTest: 'Английский (по тесту)', certs: 'Сертификаты', salary: 'Ожидания по зарплате',
+      schedule: 'Желаемый график', ready: 'Готов выйти с', consent: 'Согласие на обработку персональных данных', consentSrc: 'Как получено согласие',
+      vacancy: 'Вакансия', branch: 'Филиал', source: 'Источник', referrer: 'Кто рекомендовал', owner: 'Ответственный', tags: 'Теги (через запятую)',
+      edu: 'Образование', exp: 'Опыт работы', place: 'Где', what: 'Специальность', years: 'Годы', role: 'Должность', period: 'Период',
+    },
+    dup: 'Такой телефон или e-mail уже есть', dupKind: { candidate: 'кандидат', staff: 'сотрудник', student: 'ученик' }, saveAnyway: 'Всё равно сохранить',
+    card: {
+      stage: 'Этап', move: 'Перевести', files: 'Файлы', upload: 'Загрузить', history: 'История', comment: 'Комментарий', send: 'Добавить',
+      interviews: 'Собеседования', addIv: 'Назначить', ivKind: { interview: 'Собеседование', demo: 'Пробный урок' }, when: 'Дата и время',
+      minutes: 'Минут', room: 'Кабинет', online: 'Ссылка на онлайн (https://)', interviewers: 'Кто проводит', ivSt: { planned: 'назначено', done: 'проведено', cancelled: 'отменено' },
+      done: 'Проведено', cancel: 'Отменить', fill: 'Заполнить анкету', verdict: { yes: 'Брать', no: 'Не брать', maybe: 'Сомневаюсь' },
+      total: 'Итог {n} из 5', busy: 'В это время заняты: {who}. Назначить всё равно?', msg: 'Текст кандидату', copy: 'Скопировать', wa: 'Открыть WhatsApp',
+      copied: 'Текст скопирован', msgKind: { invite: 'Приглашение', reject: 'Отказ', offer: 'Оффер' },
+      edit: 'Изменить', save: 'Сохранить', archive: 'В архив', unarchive: 'Из архива', limited: 'Вы видите кандидата как интервьюер',
+      dups: 'Совпадения', docs: 'Документы',
+    },
+    dec: {
+      reject: 'Отказ', reserve: 'В резерв', reason: 'Причина', note: 'Комментарий', reserveRole: 'Резерв на роль',
+      offer: 'Оффер', role: 'Роль', position: 'Должность', pay: 'Оплата', payS: { rates: 'Ставки за уроки', salary: 'Оклад', both: 'Оклад и ставки' },
+      salary: 'Оклад, ₸', start: 'Дата выхода', internDays: 'Стажировка, дней', probation: 'Испытательный срок',
+      offerSt: { asked: 'на согласовании у супер-админа', approved: 'согласован', declined: 'не согласован', sent: 'отправлен кандидату', cancelled: 'отменён' },
+      approve: 'Согласовать', decline: 'Не согласовать', sent: 'Отправлен кандидату',
+      intern: 'Стажировка', mentor: 'Наставник', password: 'Пароль для входа (по телефону)', internTill: 'Стажёр до {d}, наставник {m}',
+      result: 'Итог стажировки', resultSave: 'Сохранить итог', progress: 'Обучение стажёра',
+      hire: 'Принять', hireTitle: 'Принять на работу', roles: 'Роли', branches: 'Филиалы', face: 'Face ID', faceSkip: 'Пропустить (задача администратору)',
+      hireData: 'Данные для приказа', doc: 'Удостоверение личности', iin: 'ИИН', address: 'Адрес', hired: 'Принят: {s}',
+      empSt: { onboarding: 'Оформляется', working: 'Работает' },
+    },
+    vac: {
+      add: 'Вакансия', title: 'Название', role: 'Роль', branches: 'Филиалы', headcount: 'Сколько человек', needBy: 'Нужно к дате',
+      employment: 'Занятость', schedule: 'График', salaryText: 'Зарплата в объявлении', req: 'Требования', duties: 'Обязанности',
+      cond: 'Условия', adRu: 'Текст объявления (рус)', adKk: 'Текст объявления (қаз)', owner: 'Ведёт найм', interviewers: 'Интервьюеры',
+      form: 'Анкета', mentor: 'Наставник', internDays: 'Стажировка, дней', hh: 'Опубликовать на hh.kz', hhUrl: 'Ссылка на hh.kz',
+      status: 'Статус', st: { draft: 'Черновик', open: 'Открыта', paused: 'Пауза', closed: 'Закрыта' }, days: '{n} дн. открыта', none: 'Вакансий нет',
+      reserve: 'Из резерва: {n}',
+    },
+    docs: {
+      kind: 'Тип', st: { waiting: 'Ждёт данных', ready: 'Готов', signed: 'Подписан', void: 'Аннулирован' }, pdf: 'PDF', scan: 'Скан', uploadScan: 'Загрузить скан',
+      void: 'Аннулировать', voidReason: 'Причина', need: 'Не хватает:', none: 'Документов нет', tpl: 'Шаблоны документов', tplNone: 'шаблон не загружен',
+      tplNow: 'версия {v}, {n}', tplUpload: 'Загрузить .docx', tplOk: 'Шаблон загружен', fields: 'Поля для шаблона',
+    },
+    set: {
+      reasons: 'Причины отказа (по одной в строке)', byAdmin: 'Админ филиала может принимать на работу и вести документы', retention: 'Хранить данные отказанных, дней (0 = всегда)',
+      hireFields: 'Данные только при приёме (по одной в строке)', fmt: 'формат номера', saved: 'Сохранено',
+      msgs: 'Тексты кандидату',
+    },
+  },
+}

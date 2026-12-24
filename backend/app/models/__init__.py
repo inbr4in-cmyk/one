@@ -55,3 +55,4 @@ from app.models.work import DailyReport, StaffCheckin, StaffProfile, Task, TaskA
 __all__ = [n for n in dir() if n[0].isupper()]
 from app.models.reference import StudyReference
 from app.models.contract import Contract  # noqa: F401
+from app.models.hiring import Candidate, CandidateEvent, CandidateFile, HireStage, HrDocument, Interview, InterviewScore, Vacancy  # noqa: F401

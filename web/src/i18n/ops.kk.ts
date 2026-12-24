@@ -175,7 +175,7 @@ const ops: typeof ru = {
     createdAt: 'Құрылды',
     doneAt: 'Орындалды',
     linkLabel: 'Байланысты',
-    link: { student: 'Оқушы', lead: 'Лид', group: 'Топ', lesson: 'Сабақ' },
+    link: { student: 'Оқушы', lead: 'Лид', group: 'Топ', lesson: 'Сабақ', candidate: 'Үміткер' },
     linkPh: 'Оқушы, лид немесе топ',
     titleLabel: 'Не істеу керек',
     titlePh: 'Мысалы: Айдардың ата-анасына қоңырау шалу',

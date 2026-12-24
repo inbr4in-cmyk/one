@@ -3,7 +3,7 @@ import type { Page } from './org'
 
 export type TaskStatus = 'new' | 'in_progress' | 'review' | 'done' | 'cancelled'
 export type TaskPriority = 'low' | 'normal' | 'high'
-export type TaskLink = 'student' | 'lead' | 'group' | 'lesson'
+export type TaskLink = 'student' | 'lead' | 'group' | 'lesson' | 'candidate'
 
 export interface Task {
   id: number

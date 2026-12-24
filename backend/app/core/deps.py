@@ -35,6 +35,8 @@ class Actor:
     stage_hidden: set[int] = field(default_factory=set)
     stage_readonly: set[int] = field(default_factory=set)
     stage_own: set[int] = field(default_factory=set)  # on these stages only the leads I own or am responsible for
+    # «Найм»: a trainee also learns the courses and regulations of his future role (no rights of it)
+    learn_codes: set[str] = field(default_factory=set)
 
     @property
     def id(self) -> int:
@@ -83,6 +85,7 @@ async def load_actor(db: AsyncSession, user: User, session_id: int, mfa: bool, i
         actor.role_codes.add(role.code)
         for p in role.permissions:
             actor.grants.add(p.module, p.action, p.scope)
+    actor.learn_codes = set(actor.role_codes) | ({user.intern_role} if user.intern_role and "intern" in actor.role_codes else set())
     if actor.is_staff and actor.can("crm", "view") and not actor.can("roles", "manage"):
         from app.models.crm import LeadStageAccess
 

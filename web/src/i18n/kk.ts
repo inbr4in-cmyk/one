@@ -5,6 +5,7 @@ import tests from './tests.kk'
 import oldCrm from './oldcrm.kk'
 import dict from './dict.kk'
 import nov from './nov.kk'
+import hire from './hire.kk'
 
 const kk: Messages = {
   ...modules,
@@ -13,6 +14,7 @@ const kk: Messages = {
   ...oldCrm,
   ...dict,
   ...nov,
+  ...hire,
   app: {
     name: 'One English',
     tagline: 'Innovation in Learning',
@@ -60,6 +62,8 @@ const kk: Messages = {
     content: 'Контент-жоспар',
     bot: 'Бот',
     assistant: 'ЖИ-көмекші',
+    interviews: 'Менің сұхбаттарым',
+    hiring: 'Жұмысқа алу',
     methodist: 'Әдіскер',
     branchdash: 'Филиал дашборды',
     debtors: 'Борышкерлер',

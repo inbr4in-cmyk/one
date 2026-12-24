@@ -433,6 +433,14 @@ async def minutely(db: AsyncSession) -> dict:
         from app.modules import content_plan as _cp  # ТЗ SMM v5 п. 9: 20:00 task for the SMM and the videographer
         out["content_evening"] = await _cp.evening_check(db)
     await db.commit()
+    if await once("hiring", 300):  # «Найм» 24.12.2026: stuck cards, interview reminders, score sheets, internships
+        from app.services import hiring as _hiring
+        try:
+            out["hiring"] = await _hiring.tick(db)
+            await db.commit()
+        except Exception as e:  # noqa: BLE001  never stop the other jobs of the minute
+            await db.rollback()
+            out["hiring_error"] = str(e)[:200]
     if await once("capi", 120):  # owner 24.12.2026: leads, trials and first payments go to Meta (Conversions API)
         from app.services import capi as _capi
         try:

@@ -72,6 +72,9 @@ export const NAV: NavItem[] = [
   { key: 'contracts', path: '/contracts', icon: 'file', perm: 'contracts.view', group: 'main', section: 'student', page: () => import('@/pages/contracts/ContractsPage.vue') },
   { key: 'references', path: '/references', icon: 'file', perm: 'docs.issue', group: 'main', under: 'tasks', page: () => import('@/pages/references/ReferencesPage.vue') },
   { key: 'reviews', path: '/reviews', icon: 'flag', perm: 'complaints.view', group: 'main', under: 'tasks', route: '/reviews/:id(\\d+)?', page: () => import('@/pages/complaints/ReviewsPage.vue') },
+  // owner's ТЗ «Найм» 24.12.2026: an interviewer without «Найм» sees only his own candidates (the page asks the server)
+  { key: 'interviews', path: '/interviews', icon: 'teachers', group: 'main', under: 'tasks', page: () => import('@/pages/hiring/HiringPage.vue') },
+  { key: 'hiring', path: '/hiring', icon: 'teachers', perm: ['hiring.view', 'hiring.docs'], group: 'main', page: () => import('@/pages/hiring/HiringPage.vue') },
   { key: 'training', path: '/training', icon: 'learning-base', perm: 'training.view', group: 'main', page: () => import('@/pages/training/TrainingPage.vue') },
   { key: 'tests', path: '/tests', icon: 'tests', perm: 'tests.view', group: 'main', page: () => import('@/pages/tests/TestsPage.vue') },
   { key: 'quiz', path: '/quiz', perm: SCHOOL, icon: 'trophy', group: 'main', page: () => import('@/pages/quiz/QuizPage.vue') },

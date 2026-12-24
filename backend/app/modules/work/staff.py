@@ -121,7 +121,7 @@ class MaterialIn(In):
 
 
 def _for_me(actor: Actor, c: Course) -> bool:
-    return actor.can("training", "edit") or not c.role_codes or bool(set(c.role_codes) & actor.role_codes)
+    return actor.can("training", "edit") or not c.role_codes or bool(set(c.role_codes) & (actor.learn_codes or actor.role_codes))
 
 
 @router.get("/training/courses")

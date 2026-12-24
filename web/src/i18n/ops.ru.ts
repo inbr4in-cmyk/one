@@ -173,7 +173,7 @@ export default {
     createdAt: 'Создана',
     doneAt: 'Выполнена',
     linkLabel: 'Связано с',
-    link: { student: 'Ученик', lead: 'Лид', group: 'Группа', lesson: 'Урок' },
+    link: { student: 'Ученик', lead: 'Лид', group: 'Группа', lesson: 'Урок', candidate: 'Кандидат' },
     linkPh: 'Ученик, лид или группа',
     titleLabel: 'Что сделать',
     titlePh: 'Например: позвонить родителям Айдара',

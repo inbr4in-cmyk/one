@@ -95,6 +95,9 @@ async def _link_title(db: DB, kind: str | None, ref: int | None) -> str | None:
         row = (await db.execute(select(Lesson.starts_at, Group.name).outerjoin(Group, Group.id == Lesson.group_id)
                                 .where(Lesson.id == ref))).first()
         return f"{row[1] or 'Урок'} {local(row[0]).strftime('%d.%m %H:%M')}" if row else None
+    if kind == "candidate":
+        from app.models.hiring import Candidate
+        return await db.scalar(select(Candidate.full_name).where(Candidate.id == ref))
     return None
 
 
