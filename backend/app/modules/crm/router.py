@@ -654,9 +654,9 @@ class TrialIn(In):
     notify: bool = True
 
 
-async def _book_trial(db: DB, actor: Actor, lead: Lead, lesson: Lesson, notify: bool) -> None:
+async def _book_trial(db: DB, actor: Actor, lead: Lead, lesson: Lesson, notify: bool, campaign: bool = True) -> None:
     """Put the lead on this lesson as a trial visitor: stage, history, the WhatsApp note."""
-    if await needs_campaign(db, lead):
+    if campaign and await needs_campaign(db, lead):
         raise bad_request(NO_CAMPAIGN)
     old_id = lead.trial_lesson_id
     lead.trial_lesson_id = lesson.id

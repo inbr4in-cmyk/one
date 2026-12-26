@@ -111,7 +111,7 @@ async def test_ai_bot_books_a_trial_and_answers_a_parent(db, client, owner_h, mo
                     ends_at=datetime.combine(day, time(17, 20), tzinfo=SCHOOL_TZ))
     db.add(lesson)
     await db.commit()
-    assert (await client.put("/api/bot", headers=owner_h, json=CFG)).status_code == 200
+    assert (await client.put("/api/bot", headers=owner_h, json={**CFG, "self_book": True})).status_code == 200
     sent = []
 
     async def deliver(db_, conv, t):
@@ -167,12 +167,12 @@ async def test_ai_bot_books_a_trial_and_answers_a_parent(db, client, owner_h, mo
     t2 = await db.scalar(select(Task).where(Task.title.like("Бот: вопрос про домашнее%")))
     assert set(await db.scalars(select(TaskAssignee.user_id).where(TaskAssignee.task_id == t2.id))) == {teacher.id}
 
-    # a story reply alone gets no greeting; above the monthly cap the AI is not called (free answers instead)
+    # owner 26.12: a photo or a shared post alone gets an answer (greeting + what interests you); above the cap no AI
+    fake.script = [resp(text("Здравствуйте! Подскажите, что вас интересует?"))]
     await receive(db, channel="instagram", external_id="ig-story-1", message_id="m-ai-3", text=None, kind="image",
                   name="Story", at=night - timedelta(seconds=30))
     await db.commit()
-    calls = len(fake.calls)
-    assert "sent" not in await bot.tick(db) and len(fake.calls) == calls
+    assert (await bot.tick(db))["sent"] == 1 and "[фото]" in str(fake.calls[-1]["messages"])
     await ai.record(db, "claude-opus-5-5", {"output_tokens": 10_000_000}, "bot")
     await db.commit()
     assert await ai.over_cap(db)

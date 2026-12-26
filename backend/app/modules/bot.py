@@ -61,6 +61,7 @@ class BotIn(In):
     age_adult_kk: str = Field(default="", max_length=1500)
     # owner 23.12.2026 (ТЗ «Г», «Е»): reminders and the survey, only to chats where the client wrote within 7 days
     reminders: bool = False
+    self_book: bool = False  # owner 26.12.2026: off = the manager confirms the time the client chose
     remind_ru: str = Field(default="", max_length=1000)
     remind_kk: str = Field(default="", max_length=1000)
     survey_url: str = Field(default="", max_length=500)

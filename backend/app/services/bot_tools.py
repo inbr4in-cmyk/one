@@ -40,6 +40,10 @@ TOOLS = [
     {"name": "book_trial",
      "description": "Записать лида на пробный урок lesson_id из trial_slots. Только когда клиент выбрал время и известно имя.",
      "input_schema": {"type": "object", "properties": {"lesson_id": {"type": "integer"}}, "required": ["lesson_id"]}},
+    {"name": "trial_request",
+     "description": "Клиент выбрал время пробного урока lesson_id из trial_slots: передать менеджеру, чтобы он подтвердил и записал. "
+                    "После этого скажи клиенту, что менеджер напишет в рабочее время и подтвердит запись.",
+     "input_schema": {"type": "object", "properties": {"lesson_id": {"type": "integer"}}, "required": ["lesson_id"]}},
     {"name": "student_info",
      "description": "Данные из личного кабинета ученика, который пишет (или детей родителя, который пишет): группа, расписание, "
                     "ближайшие уроки, посещаемость за месяц, остаток уроков, баланс. Только для учеников и родителей.",
@@ -60,6 +64,12 @@ TOOLS = [
      "description": "Клиент написал, что ему не нужно или он отказывается. После этого бот больше сам ему не пишет.",
      "input_schema": {"type": "object", "properties": {"reason": {"type": "string"}}, "required": ["reason"]}},
 ]
+def tools_for(cfg: dict) -> list[dict]:
+    """Owner 26.12.2026: by default the bot does not book, it hands the chosen time to the manager."""
+    skip = "trial_request" if cfg.get("self_book") else "book_trial"
+    return [t for t in TOOLS if t["name"] != skip]
+
+
 LABELS = {"name": "Имя", "for_whom": "Для кого", "age": "Возраст", "phone": "Телефон", "branch": "Филиал", "goal": "Цель",
           "level": "Уровень", "studied_before": "Учился раньше", "preferred_time": "Удобное время", "objection": "Возражение"}
 
@@ -135,7 +145,8 @@ async def context_text(db: AsyncSession, ctx: Ctx) -> str:
     if ctx.lead:
         st = await db.get(LeadStage, ctx.lead.stage_id)
         lines.append(f"Карточка лида: имя {ctx.lead.full_name}; этап {st.name if st else '—'}; "
-                     f"филиал {next((b.name for b in bs if b.id == ctx.lead.branch_id), 'не выбран')}; телефон {'есть' if ctx.lead.phone else 'нет'}.")
+                     f"филиал в карточке {next((b.name for b in bs if b.id == ctx.lead.branch_id), 'не выбран')} (это не выбор клиента: "
+                     f"пока клиент сам не назвал филиал, спроси его); телефон {'есть' if ctx.lead.phone else 'нет'}.")
         if ctx.lead.trial_lesson_id:
             ls = await db.get(Lesson, ctx.lead.trial_lesson_id)
             if ls:
@@ -144,11 +155,25 @@ async def context_text(db: AsyncSession, ctx: Ctx) -> str:
 
 
 # ---------- tools ----------
+async def seats(db: AsyncSession, lesson: Lesson, group: Group, lead_id: int | None) -> int:
+    """Free places for a trial visitor, counted the same way as the manager's booking in CRM (room and group capacity,
+    members and other trial visitors; the lead itself is not counted twice)."""
+    members = await db.scalar(select(func.count()).select_from(GroupMember).where(
+        GroupMember.group_id == group.id, GroupMember.left_on.is_(None))) or 0
+    q = select(func.count()).select_from(Lead).where(Lead.trial_lesson_id == lesson.id)
+    if lead_id:
+        q = q.where(Lead.id != lead_id)
+    trials = await db.scalar(q) or 0
+    room = await db.get(Room, lesson.room_id) if lesson.room_id else None
+    cap = min(group.capacity or 99, room.capacity if room and room.capacity else 99)
+    return cap - members - trials
+
+
 async def trial_slots(db: AsyncSession, ctx: Ctx, inp: dict) -> str:
     bs = await branches(db)
-    b = _branch(inp.get("branch"), bs) or (next((x for x in bs if ctx.lead and x.id == ctx.lead.branch_id), None))
-    if b is None:
-        return "Филиал не найден. Спроси клиента: " + " или ".join(x.name for x in bs)
+    b = _branch(inp.get("branch"), bs)
+    if b is None:  # owner 26.12.2026: the client chooses the branch first, the bot never picks it for him
+        return "Сначала спроси клиента, какой филиал ему удобнее: " + " или ".join(f"{x.name} ({x.address or '—'})" for x in bs)
     days = min(max(int(inp.get("days") or 3), 1), 7)
     t = now()
     from app.services import plan as plan_svc
@@ -169,16 +194,12 @@ async def trial_slots(db: AsyncSession, ctx: Ctx, inp: dict) -> str:
             continue
         if kids is not None and level is not None and bool(level.is_kids) != bool(kids):
             continue
-        members = await db.scalar(select(func.count()).select_from(GroupMember).where(
-            GroupMember.group_id == group.id, GroupMember.left_on.is_(None))) or 0
-        trials = await db.scalar(select(func.count()).select_from(Lead).where(Lead.trial_lesson_id == lesson.id)) or 0
-        room = await db.get(Room, lesson.room_id)
-        cap = min(group.capacity or 99, room.capacity if room and room.capacity else 99)
-        if members + trials + 1 > cap:
+        free = await seats(db, lesson, group, ctx.lead.id if ctx.lead else None)
+        if free < 1:
             continue
         lt = local(lesson.starts_at)
         out.append(f"lesson_id={lesson.id}: {DAYS[lt.weekday()]} {lt:%d.%m} {lt:%H:%M}, группа {group.name}, "
-                   f"уровень {level.name if level else '—'}, свободно {cap - members - trials}")
+                   f"уровень {level.name if level else '—'}, свободно {free}")
         if len(out) >= 12:
             break
     if not out:
@@ -194,20 +215,26 @@ async def book_trial(db: AsyncSession, ctx: Ctx, inp: dict) -> str:
     if lead is None:
         return "Записать нельзя: это не лид (ученик или родитель). Передай вопрос менеджеру."
     lesson = await db.get(Lesson, int(inp.get("lesson_id") or 0))
-    if lesson is None or lesson.status != LessonStatus.PLANNED or lesson.starts_at < now() + timedelta(hours=1) or not lesson.group_id:
+    group = await db.get(Group, lesson.group_id) if lesson and lesson.group_id else None
+    if lesson is None or group is None or lesson.status != LessonStatus.PLANNED or lesson.starts_at < now() + timedelta(hours=1):
         return "Этого урока нет или он уже прошёл. Возьми время из trial_slots."
-    slots = await trial_slots(db, ctx, {"branch": (await db.get(Branch, lesson.branch_id)).name, "days": 7})
-    if f"lesson_id={lesson.id}:" not in slots:
-        return "На этот урок мест нет. Предложи другое время из trial_slots."
+    # the same checks as trial_slots, on this one lesson (24–25.12: the list was cut at 12 lines and the chosen lesson
+    # looked «full» although it had places)
+    from app.services import plan as plan_svc
+
+    if (await plan_svc.test_day(db, [lesson])).get(lesson.id):
+        return "У этой группы в этот день тест, пробный нельзя. Предложи другое время из trial_slots."
+    if await seats(db, lesson, group, lead.id) < 1:
+        return "На этот урок мест уже нет. Предложи другое время из trial_slots."
     if lead.branch_id != lesson.branch_id:
         await set_branch(db, lead, lesson.branch_id, None)
     try:
-        await _book_trial(db, SimpleNamespace(id=None, ip=None), lead, lesson, False)
-    except Exception as e:  # e.g. a «таргет» lead without its campaign
-        return f"Записать не получилось: {getattr(e, 'detail', None) or type(e).__name__}. Передай менеджеру."
+        # a «таргет» lead without its campaign is booked anyway; the manager adds the campaign later
+        await _book_trial(db, SimpleNamespace(id=None, ip=None), lead, lesson, False, campaign=False)
+    except Exception as e:
+        return f"Записать не получилось: {getattr(e, 'detail', None) or type(e).__name__}. Не пиши клиенту, что он записан; передай менеджеру."
     ctx.booked = lesson
     b = await db.get(Branch, lesson.branch_id)
-    group = await db.get(Group, lesson.group_id)
     lt = local(lesson.starts_at)
     from app.services.retention import branch_admins
 
@@ -215,6 +242,26 @@ async def book_trial(db: AsyncSession, ctx: Ctx, inp: dict) -> str:
                f"Бот записал на пробный: {lt:%d.%m %H:%M}, группа {group.name if group else '—'}, филиал {b.name}. Встретить клиента.",
                await branch_admins(db, lesson.branch_id), lesson.branch_id, due=lesson.starts_at - timedelta(hours=1))
     return f"Записан: {DAYS[lt.weekday()]} {lt:%d.%m} в {lt:%H:%M}, филиал {b.name}, адрес {b.address or '—'}. Администратору поставлена задача."
+
+
+async def trial_request(db: AsyncSession, ctx: Ctx, inp: dict) -> str:
+    lead = ctx.lead
+    if lead is None:
+        return "Это не лид (ученик или родитель): передай вопрос через handoff."
+    lesson = await db.get(Lesson, int(inp.get("lesson_id") or 0))
+    group = await db.get(Group, lesson.group_id) if lesson and lesson.group_id else None
+    if lesson is None or group is None or lesson.status != LessonStatus.PLANNED or lesson.starts_at < now() + timedelta(hours=1):
+        return "Этого урока нет или он уже прошёл. Возьми время из trial_slots."
+    b = await db.get(Branch, lesson.branch_id)
+    lt = local(lesson.starts_at)
+    free = await seats(db, lesson, group, lead.id)
+    ctx.requested = lesson
+    db.add(LeadEvent(lead_id=lead.id, at=now(), kind="note", actor_id=None, meta={**BOT_EVENT, "trial_request": lesson.id},
+                     text=f"Бот: клиент выбрал пробный {lt:%d.%m %H:%M}, группа {group.name}, филиал {b.name}"))
+    await task(db, ctx, f"Записать на пробный: {lead.full_name}, {lt:%d.%m %H:%M}",
+               f"Клиент выбрал пробный урок: {DAYS[lt.weekday()]} {lt:%d.%m} в {lt:%H:%M}, группа {group.name}, филиал {b.name} "
+               f"(свободно {max(free, 0)}). Подтвердите клиенту и запишите в карточке лида.", await responsible(db, ctx), lesson.branch_id)
+    return "Передано менеджеру. Скажи клиенту, что менеджер напишет в рабочее время и подтвердит запись. Не пиши, что он записан."
 
 
 async def student_info(db: AsyncSession, ctx: Ctx, inp: dict) -> str:
@@ -317,8 +364,13 @@ async def task(db: AsyncSession, ctx: Ctx, title: str, body: str, who_: list[int
     from app.services import bot
 
     cfg = await bot.config(db)
-    due = due or (bot.next_open(cfg, now()) + timedelta(hours=1))
     lead = ctx.lead
+    same = await open_task(db, lead.id if lead else None, ctx.contact.id, who_)
+    if same is not None:  # owner 26.12.2026: one open task per client, the new request is added to it
+        same.description = (f"{same.description or ''}\n\n{local(now()):%d.%m %H:%M} {title}: {body}")[:4000]
+        ctx.tasks.append(same.id)
+        return same
+    due = due or (bot.next_open(cfg, now()) + timedelta(hours=1))
     t = Task(title=title[:255], description=body[:4000], creator_id=owners[0] if owners else who_[0], branch_id=branch_id,
              priority="high", status=TaskStatus.NEW, due_at=due, link_type="lead" if lead else None,
              link_id=lead.id if lead else None, auto_kind="bot", extra={"conversation_contact": ctx.contact.id})
@@ -331,7 +383,21 @@ async def task(db: AsyncSession, ctx: Ctx, title: str, body: str, who_: list[int
     return t
 
 
-RUN = {"rule_task": rule_task, "trial_slots": trial_slots, "book_trial": book_trial, "student_info": student_info, "handoff": handoff, "refused": refused}
+async def open_task(db: AsyncSession, lead_id: int | None, contact_id: int | None, who_: list[int]) -> Task | None:
+    """An open task of the bot for the same client and the same people (handoff twice, handoff and the morning summary)."""
+    if lead_id:
+        q = select(Task).where(Task.link_type == "lead", Task.link_id == lead_id)
+    elif contact_id:
+        q = select(Task).where(Task.extra["conversation_contact"].astext == str(contact_id))
+    else:
+        return None
+    q = q.where(Task.auto_kind == "bot", Task.status.in_((TaskStatus.NEW, TaskStatus.IN_PROGRESS, TaskStatus.REVIEW)))
+    if who_:
+        q = q.where(Task.id.in_(select(TaskAssignee.task_id).where(TaskAssignee.user_id.in_(who_))))
+    return await db.scalar(q.order_by(Task.id.desc()).limit(1))
+
+
+RUN = {"rule_task": rule_task, "trial_slots": trial_slots, "book_trial": book_trial, "trial_request": trial_request, "student_info": student_info, "handoff": handoff, "refused": refused}
 
 
 async def run(db: AsyncSession, ctx: Ctx, name: str, inp: dict) -> str:
@@ -346,7 +412,9 @@ async def run(db: AsyncSession, ctx: Ctx, name: str, inp: dict) -> str:
     fn = RUN.get(name)
     if fn is None:
         return "Нет такого действия"
-    if name in ("book_trial",) and ctx.kind in ("student", "parent"):
+    if name == "book_trial" and not getattr(ctx, "self_book", True):
+        return "Записывать сам бот не может: вызови trial_request."
+    if name in ("book_trial", "trial_request") and ctx.kind in ("student", "parent"):
         return "Ученикам и родителям бот не записывает на пробный."
     try:
         async with db.begin_nested():
