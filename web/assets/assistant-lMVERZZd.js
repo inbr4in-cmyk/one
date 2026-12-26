@@ -1,0 +1,1 @@
+import{o as e}from"./http-B65FlgkU.js";var t={state:()=>e.get(`/assistant`),chat:t=>e.post(`/assistant/chat`,{messages:t}),settings:()=>e.get(`/ai/settings`,{silent:!0}),saveSettings:t=>e.put(`/ai/settings`,t),setKey:t=>e.put(`/ai/key`,{key:t}),delKey:()=>e.delete(`/ai/key`)};export{t};

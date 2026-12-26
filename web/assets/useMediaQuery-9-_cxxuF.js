@@ -1,0 +1,1 @@
+import{it as e,k as t}from"./vue-i18n-BLjd3UYD.js";function n(n){let r=window.matchMedia(n),i=e(r.matches),a=e=>i.value=e.matches;return r.addEventListener(`change`,a),t(()=>r.removeEventListener(`change`,a)),i}export{n as t};

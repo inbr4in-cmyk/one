@@ -1,0 +1,1 @@
+function e(e){var t;let n=(e==null?``:e).trim().split(/\s+/).filter(Boolean);return(t=n.length>=2?n[1]:n[0])==null?``:t}export{e as t};
