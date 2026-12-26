@@ -5,6 +5,7 @@ Rights (module «Найм»): view, edit, vacancies, decide, hire, docs, pii. An
 candidates he interviews: the resume, the files and his own score sheet. Salary expectations and the hire-only data need
 «pii». Every view of an HR document and every change of the hire-only data is in the audit log."""
 import os
+import re
 import secrets
 from datetime import date, datetime, timedelta
 from urllib.parse import quote
@@ -37,7 +38,7 @@ SCAN_MAX = 10 * 1024 * 1024
 SCAN_TYPES = {b"%PDF": ("application/pdf", ".pdf"), b"\x89PNG": ("image/png", ".png"), b"\xff\xd8\xff": ("image/jpeg", ".jpg")}
 RESUME_TYPES = {"application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/msword",
                 "image/jpeg", "image/png", "video/mp4"}
-HIRE_KEYS = ("doc", "iin", "address")
+HIRE_KEYS = ("doc", "iin", "address", "iban")
 
 
 # ---------- access ----------
@@ -109,12 +110,16 @@ class SettingsIn(In):
     numbering: dict[str, str] | None = None
     retention_days: int | None = Field(default=None, ge=0, le=3650)
     hire_by_branch_admin: bool | None = None
+    employer: dict[str, str] | None = None
 
 
 @router.get("/hiring/settings")
 async def get_settings_(db: DB, actor: Actor = require("hiring", "vacancies")) -> dict:
     cfg = await svc.config(db)
-    return {**cfg, "templates": {k: await svc.template(db, k) for k in svc.DOC_KINDS}, "fields": sorted(svc.DOC_FIELDS)}
+    if not actor.can("hiring", "docs"):  # the director's ID card is seen by who makes the documents
+        cfg["employer"] = {k: ("•••" if val else "") for k, val in cfg["employer"].items()}
+    return {**cfg, "templates": {k: await svc.template(db, k) for k in svc.DOC_KINDS}, "contracts": await svc.contracts(db),
+            "fields": sorted(svc.DOC_FIELDS), "terms": svc.TERMS}
 
 
 @router.put("/hiring/settings")
@@ -122,6 +127,10 @@ async def put_settings(body: SettingsIn, db: DB, actor: Actor = require("hiring"
     v = body.model_dump(exclude_none=True)
     if "hire_by_branch_admin" in v and not actor.is_owner:
         raise forbidden("Это решает супер-админ")
+    if "employer" in v:
+        if not actor.can("hiring", "docs"):
+            raise forbidden("Реквизиты меняет тот, кто готовит документы")
+        v["employer"] = {k: str(v["employer"].get(k) or "").strip()[:300] for k in svc.DEFAULT_CFG["employer"]}
     if "forms" in v:
         for code, f in v["forms"].items():
             crit = (f or {}).get("criteria") or []
@@ -876,6 +885,52 @@ class HireIn(In):
     hire_data: dict[str, str] = {}
     password: str | None = Field(default=None, max_length=255)
     probation: str | None = Field(default=None, max_length=255)
+    probation_months: int | None = Field(default=None, ge=0, le=6)
+    contract: str | None = Field(default=None, max_length=40)
+    terms: dict[str, str] = {}
+
+
+TERM_KEYS = {*svc.TERMS, "work_mode", "term_until"}
+
+
+def _terms(raw: dict[str, str]) -> dict[str, str]:
+    out = {}
+    for k, val in raw.items():
+        val = str(val or "").strip()[:300]
+        if k not in TERM_KEYS or not val:
+            continue
+        kind = "date" if k == "term_until" else svc.TERMS.get(k, "text")
+        if k == "work_mode" and val not in ("full", "part"):
+            raise bad_request("Режим: full или part")
+        if kind == "date":
+            try:
+                date.fromisoformat(val)
+            except ValueError:
+                raise bad_request(f"Дата: {k}") from None
+        if kind == "number" and not val.replace(" ", "").isdigit():
+            raise bad_request(f"Число: {k}")
+        out[k] = val.replace(" ", "") if kind == "number" else val
+    return out
+
+
+async def _contract_code(db: DB, code: str | None, position: str, c: Candidate) -> str | None:
+    items = await svc.contracts(db)
+    if code:
+        if not any(t["code"] == code for t in items):
+            raise bad_request("Нет такого бланка договора")
+        return code
+    vac = await db.get(Vacancy, c.vacancy_id) if c.vacancy_id else None
+    return svc.pick_contract(items, position) or svc.pick_contract(items, vac.title if vac else None)
+
+
+@router.get("/hiring/contracts")
+async def contract_list(db: DB, actor: Actor = require("hiring", "view"), cid: int | None = None, position: str | None = None) -> dict:
+    """The contract blanks for «Принять»: the one fitting the position first, and what each asks."""
+    items = await svc.contracts(db)
+    c = await db.get(Candidate, cid) if cid else None
+    pick = await _contract_code(db, None, position or "", c) if c else svc.pick_contract(items, position)
+    return {"items": [{"code": t["code"], "title": t.get("title"), "terms": [f for f in t.get("fields") or [] if f in svc.TERMS]}
+                      for t in items], "pick": pick, "default": bool(await svc.template(db, "labour_contract"))}
 
 
 @router.get("/hiring/face-people")
@@ -959,14 +1014,21 @@ async def hire(cid: int, body: HireIn, db: DB, actor: Actor = require_staff()) -
         fp.user_id = u.id
     cfg_fields = (await svc.config(db))["hire_fields"]
     hd = dict(c.hire_data or {})
+    iban = (body.hire_data.get("iban") or "").replace(" ", "").upper()
+    if iban and not re.fullmatch(r"KZ[0-9A-Z]{18}", iban):
+        raise bad_request("IBAN: KZ и 18 знаков")
     for k in HIRE_KEYS:
-        val = (body.hire_data.get(k) or "").strip()[:500]
+        val = iban if k == "iban" else (body.hire_data.get(k) or "").strip()[:500]
         if val:
             hd[k] = contract_svc.seal(val)
     c.hire_data = hd
     c.user_id, c.hired_at, c.employment_status = u.id, now(), "onboarding"
+    code = await _contract_code(db, body.contract, body.position, c)
+    probation = body.probation if body.probation_months is None else (svc.months_ru(body.probation_months) if body.probation_months
+                                                                        else "без испытательного срока")
     c.offer = {**c.offer, "position": body.position, "salary": body.salary, "pay_scheme": body.pay_scheme, "start": body.start.isoformat(),
-               "probation": body.probation, "branch_id": body.branch_ids[0]}
+               "probation": probation, "probation_months": body.probation_months, "branch_id": body.branch_ids[0],
+               "terms": _terms(body.terms), "contract": code}
     c.branch_id = c.branch_id or body.branch_ids[0]
     await _set_stage(db, c, await svc.stage(db, "hired"), actor.id, f"{body.position}, выход {svc.dmy(body.start)}")
     await svc.close_tasks(db, c)
@@ -979,11 +1041,9 @@ async def hire(cid: int, body: HireIn, db: DB, actor: Actor = require_staff()) -
     for kind in svc.DOC_KINDS:
         seq, number = await svc.next_number(db, kind, year)
         db.add(HrDocument(kind=kind, number=number, seq=seq, year=year, doc_date=today(), user_id=u.id, candidate_id=c.id,
-                          branch_id=body.branch_ids[0], created_by=actor.id))
+                          branch_id=body.branch_ids[0], created_by=actor.id, template=code if kind == "labour_contract" else None))
     await db.flush()
-    for d in await db.scalars(select(HrDocument).where(HrDocument.candidate_id == c.id, HrDocument.status == "waiting")):
-        _, missing = await svc.doc_values(db, d)
-        d.status = "ready" if not missing and await svc.template(db, d.kind) else "waiting"
+    await _refresh_docs(db, c)
     from app.services.retention import _with_role, branch_admins
     admins = await branch_admins(db, body.branch_ids[0])
     office = [uid for uid, br in await _with_role(db, Role.code == "office_manager") if body.branch_ids[0] in br]
@@ -1000,10 +1060,16 @@ async def hire(cid: int, body: HireIn, db: DB, actor: Actor = require_staff()) -
     return await card(c.id, db, actor)
 
 
+async def _refresh_docs(db: DB, c: Candidate) -> None:
+    for d in await db.scalars(select(HrDocument).where(HrDocument.candidate_id == c.id, HrDocument.status.in_(("waiting", "ready")))):
+        d.status = "ready" if await svc.ready(db, d) else "waiting"
+
+
 class HireDataIn(In):
     doc: str | None = Field(default=None, max_length=500)
     iin: str | None = Field(default=None, max_length=12)
     address: str | None = Field(default=None, max_length=500)
+    iban: str | None = Field(default=None, max_length=34)
 
 
 @router.put("/hiring/candidates/{cid}/hire-data")
@@ -1011,6 +1077,10 @@ async def put_hire_data(cid: int, body: HireDataIn, db: DB, actor: Actor = requi
     c, _ = await _candidate(db, actor, cid)
     if body.iin and not contract_svc.iin_ok(body.iin):
         raise bad_request("ИИН: 12 цифр")
+    if body.iban and not re.fullmatch(r"KZ[0-9A-Z]{18}", body.iban.replace(" ", "").upper()):
+        raise bad_request("IBAN: KZ и 18 знаков")
+    if body.iban:
+        body.iban = body.iban.replace(" ", "").upper()
     hd = dict(c.hire_data or {})
     for k, val in body.model_dump(exclude_unset=True).items():
         if val:
@@ -1018,14 +1088,43 @@ async def put_hire_data(cid: int, body: HireDataIn, db: DB, actor: Actor = requi
         else:
             hd.pop(k, None)
     c.hire_data = hd
-    for d in await db.scalars(select(HrDocument).where(HrDocument.candidate_id == c.id, HrDocument.status == "waiting")):
-        _, missing = await svc.doc_values(db, d)
-        if not missing and await svc.template(db, d.kind):
-            d.status = "ready"
+    await _refresh_docs(db, c)
     await write_audit(db, actor_id=actor.id, action="hiring.pii", entity="hire_candidate", entity_id=c.id, ip=actor.ip,
                       after={"fields": sorted(body.model_dump(exclude_unset=True))})
     await db.commit()
     return {"ok": True}
+
+
+class TermsIn(In):
+    contract: str | None = Field(default=None, max_length=40)
+    probation_months: int | None = Field(default=None, ge=0, le=6)
+    terms: dict[str, str] = {}
+
+
+@router.put("/hiring/candidates/{cid}/terms")
+async def put_terms(cid: int, body: TermsIn, db: DB, actor: Actor = require_staff()) -> dict:
+    """After «Принять»: the contract blank and the terms it asks, while the documents are not signed."""
+    c = await db.get(Candidate, cid)
+    if c is None or not c.hired_at:
+        raise not_found("Принятый кандидат")
+    await _need_hire(db, actor, c)
+    offer = dict(c.offer or {})
+    offer["terms"] = _terms(body.terms)
+    if body.probation_months is not None:
+        offer["probation_months"] = body.probation_months
+        offer["probation"] = svc.months_ru(body.probation_months) if body.probation_months else "без испытательного срока"
+    code = await _contract_code(db, body.contract, offer.get("position") or "", c) if body.contract else offer.get("contract")
+    offer["contract"] = code
+    c.offer = offer
+    for d in await db.scalars(select(HrDocument).where(HrDocument.candidate_id == c.id, HrDocument.kind == "labour_contract",
+                                                       HrDocument.status.in_(("waiting", "ready")))):
+        d.template = code
+    await db.flush()
+    await _refresh_docs(db, c)
+    await write_audit(db, actor_id=actor.id, action="hiring.terms", entity="hire_candidate", entity_id=c.id, ip=actor.ip,
+                      after={"contract": code, "terms": sorted(offer["terms"])})
+    await db.commit()
+    return await card(c.id, db, actor)
 
 
 # ---------- HR documents ----------
@@ -1041,10 +1140,12 @@ async def _doc(db: DB, actor: Actor, did: int) -> HrDocument:
 
 async def _doc_out(db: DB, d: HrDocument) -> dict:
     v, missing = await svc.doc_values(db, d)
+    t = await svc.doc_template(db, d)
     return {"id": d.id, "kind": d.kind, "kind_name": svc.DOC_KINDS.get(d.kind, d.kind), "number": d.number, "doc_date": d.doc_date,
             "status": d.status, "employee": v["employee_name"], "position": v["position"], "branch_id": d.branch_id,
             "user_id": d.user_id, "candidate_id": d.candidate_id, "missing": missing, "has_scan": bool(d.scan_path),
-            "void_reason": d.void_reason, "signed_at": d.signed_at, "has_template": bool(await svc.template(db, d.kind))}
+            "void_reason": d.void_reason, "signed_at": d.signed_at, "has_template": bool(t),
+            "template": d.template, "template_title": (t or {}).get("title")}
 
 
 @router.get("/hiring/docs")
@@ -1063,7 +1164,8 @@ async def docs(db: DB, actor: Actor = require_staff(), kind: str | None = None, 
 @router.get("/hiring/docs/{did}/pdf")
 async def doc_pdf(did: int, db: DB, actor: Actor = require_staff()) -> Response:
     d = await _doc(db, actor, did)
-    raw = await svc.template_bytes(db, d.kind)
+    t = await svc.doc_template(db, d)
+    raw = await svc.template_bytes(db, d.kind, t=t) if t else None
     if raw is None:
         raise bad_request("Загрузите шаблон в настройках найма")
     v, _ = await svc.doc_values(db, d) if d.status != "signed" or not d.data else (d.data, [])
@@ -1138,29 +1240,45 @@ async def doc_void(did: int, body: VoidIn, db: DB, actor: Actor = require_staff(
 @router.post("/hiring/docs/{did}/refresh")
 async def doc_refresh(did: int, db: DB, actor: Actor = require_staff()) -> dict:
     d = await _doc(db, actor, did)
-    if d.status == "waiting":
-        _, missing = await svc.doc_values(db, d)
-        if not missing and await svc.template(db, d.kind):
-            d.status = "ready"
-            await db.commit()
+    if d.status == "waiting" and await svc.ready(db, d):
+        d.status = "ready"
+        await db.commit()
     return await _doc_out(db, d)
 
 
 @router.post("/hiring/templates/{kind}")
-async def upload_template(kind: str, db: DB, file: UploadFile = File(...), actor: Actor = require("hiring", "docs")) -> dict:
+async def upload_template(kind: str, db: DB, file: UploadFile = File(...), code: str | None = Form(default=None),
+                          title: str | None = Form(default=None), actor: Actor = require("hiring", "docs")) -> dict:
+    """The order's blank, or a labour-contract blank for one position (code + title, e.g. teacher «Преподаватель»)."""
     if kind not in svc.DOC_KINDS:
         raise not_found("Тип документа")
+    code = (code or "").strip().lower() or None
+    if code and not (title or "").strip() and not await svc.template(db, kind, code):
+        raise bad_request("Укажите должность бланка")
     raw = await file.read(5 * 1024 * 1024 + 1)
     if len(raw) > 5 * 1024 * 1024:
         raise bad_request("Файл больше 5 МБ")
     try:
-        t = await svc.save_template(db, kind, raw, file.filename or "шаблон.docx", actor.id)
+        t = await svc.save_template(db, kind, raw, file.filename or "шаблон.docx", actor.id, code, title)
     except contract_doc.TemplateError as e:
         raise bad_request(str(e)) from None
     await write_audit(db, actor_id=actor.id, action="hiring.template", entity="setting", entity_id=None, ip=actor.ip,
-                      after={"kind": kind, "version": t["version"]})
+                      after={"kind": kind, "code": code, "version": t["version"]})
+    if code:  # the documents not signed yet that wait for this blank
+        for d in await db.scalars(select(HrDocument).where(HrDocument.template == code, HrDocument.status.in_(("waiting", "ready")))):
+            d.status = "ready" if await svc.ready(db, d) else "waiting"
     await db.commit()
     return t
+
+
+@router.delete("/hiring/templates/labour_contract/{code}")
+async def drop_template(code: str, db: DB, actor: Actor = require("hiring", "docs")) -> dict:
+    if not await svc.template(db, "labour_contract", code):
+        raise not_found("Бланк")
+    await svc.drop_contract(db, code, actor.id)
+    await write_audit(db, actor_id=actor.id, action="hiring.template_off", entity="setting", entity_id=None, ip=actor.ip, after={"code": code})
+    await db.commit()
+    return {"ok": True}
 
 
 @router.get("/hiring/summary")

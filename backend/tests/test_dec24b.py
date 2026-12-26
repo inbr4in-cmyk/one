@@ -192,13 +192,13 @@ async def test_offer_intern_hire_docs(db, client, owner, owner_h, tmp_path, monk
     r = await client.post("/api/hiring/templates/hire_order", headers=owner_h, files={"file": ("t.docx", bad)})
     assert r.status_code == 400 and "secret_field" in r.text
     r = await client.post("/api/hiring/templates/hire_order", headers=owner_h,
-                          files={"file": ("t.docx", _docx("Приказ {{ doc_no }}: принять {{ employee_name }} на должность {{ position }} с {{ hire_date }}"))})
+                          files={"file": ("t.docx", _docx("Приказ {{ doc_no }}: принять {{ employee_name }} на должность {{ position }} с {{ hire_date }}. {{ director }}"))})
     assert r.status_code == 200, r.text
     r = await client.get(f"/api/hiring/docs/{order.id}/pdf", headers=owner_h)
     assert r.status_code == 200 and r.content.startswith(b"%PDF")
     journal = (await client.get("/api/hiring/docs", headers=owner_h)).json()
     row = next(d for d in journal if d["id"] == order.id)
-    assert "employer_name" in row["missing"]  # the school's requisites are not typed yet
+    assert row["missing"] == ["director"]  # the school's requisites are not typed yet
     r = await client.post(f"/api/hiring/docs/{order.id}/scan", headers=owner_h, files={"file": ("s.pdf", b"%PDF-1.4 scan")})
     assert r.status_code == 200 and r.json()["status"] == "signed"
     cand = await db.get(Candidate, c["id"], populate_existing=True)

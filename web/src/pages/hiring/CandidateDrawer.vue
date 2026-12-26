@@ -3,7 +3,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiCheck, UiChip, UiField, UiInput, UiModal, UiSelect, UiSkeleton, UiTextarea } from '@/components/ui'
 import { ApiError } from '@/api/http'
-import { hiringApi, type Answer, type Candidate, type HireInterview, type HireMeta, type PayScheme, type Vacancy } from '@/api/hiring'
+import { hiringApi, type Answer, type Candidate, type ContractList, type HireInterview, type HireMeta, type PayScheme, type Vacancy } from '@/api/hiring'
+import TermsFields from './TermsFields.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useRefsStore } from '@/stores/refs'
 import { useToastStore } from '@/stores/toast'
@@ -22,7 +23,7 @@ const toast = useToastStore()
 const open = ref(true)
 const c = ref<Candidate | null>(null)
 const busy = ref(false)
-const panel = ref<'' | 'edit' | 'iv' | 'reject' | 'offer' | 'intern' | 'hire' | 'msg'>('')
+const panel = ref<'' | 'edit' | 'iv' | 'reject' | 'offer' | 'intern' | 'hire' | 'terms' | 'msg'>('')
 const r = computed(() => props.meta.rights)
 const stage = computed(() => props.meta.stages.find((s) => s.id === c.value?.stage_id))
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -171,24 +172,40 @@ const saveResult = () => run(() => hiringApi.internResult(props.id, intern.resul
 
 // ---------- hire ----------
 const hi = reactive({ role_ids: [] as number[], branch_ids: [] as number[], position: '', start: todayIso(), pay_scheme: 'rates' as PayScheme, salary: 0,
-  face: 0, doc: '', iin: '', address: '', password: '', probation: '' })
+  face: 0, doc: '', iin: '', address: '', iban: '', password: '', probation: '' })
+const contracts = ref<ContractList | null>(null)
+const ct = reactive({ contract: '', months: 3, terms: {} as Record<string, string> })
+const cleanTerms = () => Object.fromEntries(Object.entries(ct.terms).filter(([, v]) => String(v ?? '').trim()).map(([k, v]) => [k, String(v).trim()]))
+async function loadContracts(position: string) {
+  contracts.value = await hiringApi.contracts({ cid: props.id, position }).catch(() => null)
+}
 const faces = ref<{ id: number; name: string }[]>([])
 async function startHire() {
   const o = c.value!.offer!
   Object.assign(hi, { role_ids: [o.role_id], branch_ids: [o.branch_id], position: o.position, start: o.start, pay_scheme: o.pay_scheme, salary: o.salary,
-    face: 0, doc: '', iin: '', address: '', password: '', probation: o.probation ?? '' })
+    face: 0, doc: '', iin: '', address: '', iban: '', password: '', probation: o.probation ?? '' })
+  await loadContracts(o.position)
+  Object.assign(ct, { contract: contracts.value?.pick ?? '', months: o.probation_months ?? 3, terms: { work_mode: 'full' } })
   faces.value = await hiringApi.facePeople(o.branch_id).catch(() => [])
   panel.value = 'hire'
 }
 const faceOptions = computed(() => [{ value: 0, label: t('hr.dec.faceSkip') }, ...faces.value.map((f) => ({ value: f.id, label: f.name }))])
 const toggle = (arr: number[], id: number) => (arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id])
 const saveHire = () => run(() => hiringApi.hire(props.id, { role_ids: hi.role_ids, branch_ids: hi.branch_ids, position: hi.position, start: hi.start,
-  pay_scheme: hi.pay_scheme, salary: hi.salary, face_person_id: hi.face || null, hire_data: { doc: hi.doc, iin: hi.iin, address: hi.address },
-  password: hi.password || null, probation: hi.probation || null }), () => (panel.value = ''))
+  pay_scheme: hi.pay_scheme, salary: hi.salary, face_person_id: hi.face || null, hire_data: { doc: hi.doc, iin: hi.iin, address: hi.address, iban: hi.iban },
+  password: hi.password || null, probation_months: ct.months, contract: ct.contract || null, terms: cleanTerms() }), () => (panel.value = ''))
+async function startTerms() {
+  const o = c.value!.offer!
+  await loadContracts(o.position)
+  Object.assign(ct, { contract: o.contract ?? '', months: o.probation_months ?? 3, terms: { work_mode: 'full', ...(o.terms ?? {}) } })
+  panel.value = 'terms'
+}
+const saveTerms = () => run(() => hiringApi.terms(props.id, { contract: ct.contract || null, probation_months: ct.months, terms: cleanTerms() }),
+  () => (panel.value = ''))
 
-const hd = reactive({ doc: '', iin: '', address: '' })
+const hd = reactive({ doc: '', iin: '', address: '', iban: '' })
 const saveHd = () => run(() => hiringApi.hireData(props.id, Object.fromEntries(Object.entries(hd).filter(([, v]) => v.trim()))), () => {
-  Object.assign(hd, { doc: '', iin: '', address: '' })
+  Object.assign(hd, { doc: '', iin: '', address: '', iban: '' })
   load()
 })
 
@@ -363,7 +380,6 @@ const toneOf = (k?: string) => (k === 'won' ? 'ok' : k === 'lost' ? 'red' : k ==
           <UiInput v-model="hi.start" type="date" :label="t('hr.dec.start')" />
           <UiField :label="t('hr.dec.pay')"><UiSelect v-model="hi.pay_scheme" :options="payOptions" :label="t('hr.dec.pay')" block /></UiField>
           <UiInput v-if="hi.pay_scheme !== 'rates'" :model-value="String(hi.salary)" @update:model-value="(x: string) => (hi.salary = Number(x) || 0)" type="number" :min="0" :label="t('hr.dec.salary')" />
-          <UiInput v-model="hi.probation" :label="t('hr.dec.probation')" :maxlength="255" />
           <UiField :label="t('hr.dec.face')"><UiSelect v-model="hi.face" :options="faceOptions" :label="t('hr.dec.face')" block /></UiField>
           <UiInput v-if="!c.user_id" v-model="hi.password" type="password" autocomplete="new-password" :label="t('hr.dec.password')" :maxlength="255" />
         </div>
@@ -372,7 +388,10 @@ const toneOf = (k?: string) => (k === 'won' ? 'ok' : k === 'lost' ? 'red' : k ==
           <UiInput v-model="hi.doc" :label="t('hr.dec.doc')" :maxlength="500" autocomplete="off" />
           <UiInput v-model="hi.iin" :label="t('hr.dec.iin')" :maxlength="12" inputmode="numeric" autocomplete="off" />
           <UiInput v-model="hi.address" :label="t('hr.dec.address')" :maxlength="500" autocomplete="off" />
+          <UiInput v-model="hi.iban" label="IBAN" :maxlength="34" autocomplete="off" />
         </div>
+        <b>{{ t('hr.terms.title') }}</b>
+        <TermsFields v-model:contract="ct.contract" v-model:months="ct.months" :list="contracts" :terms="ct.terms" />
         <UiButton variant="primary" :loading="busy" :disabled="!hi.role_ids.length || !hi.branch_ids.length || hi.position.trim().length < 2" @click="saveHire">{{ t('hr.dec.hire') }}</UiButton>
       </div>
 
@@ -472,14 +491,20 @@ const toneOf = (k?: string) => (k === 'won' ? 'ok' : k === 'lost' ? 'red' : k ==
           <span>{{ meta.doc_kinds[d.kind] }} № {{ d.number }}</span><UiChip small>{{ t(`hr.docs.st.${d.status}`) }}</UiChip>
           <UiButton v-if="r.docs" size="sm" variant="ghost" icon="dl" @click="hiringApi.pdf(d)">PDF</UiButton>
         </div>
+        <UiButton v-if="r.hire && c.offer && c.docs.some((d) => d.status === 'waiting' || d.status === 'ready')" size="sm" variant="ghost" @click="startTerms">{{ t('hr.terms.edit') }}</UiButton>
+        <div v-if="panel === 'terms'" class="box stack">
+          <TermsFields v-model:contract="ct.contract" v-model:months="ct.months" :list="contracts" :terms="ct.terms" />
+          <UiButton size="sm" variant="primary" :loading="busy" @click="saveTerms">{{ t('hr.card.save') }}</UiButton>
+        </div>
         <div v-if="r.pii && c.hire_data" class="stack">
           <b>{{ t('hr.dec.hireData') }}</b>
           <div class="grid2">
             <UiInput v-model="hd.doc" :label="`${t('hr.dec.doc')}${c.hire_data.doc ? ' ✓' : ''}`" :maxlength="500" autocomplete="off" />
             <UiInput v-model="hd.iin" :label="`${t('hr.dec.iin')}${c.hire_data.iin ? ' ✓' : ''}`" :maxlength="12" inputmode="numeric" autocomplete="off" />
             <UiInput v-model="hd.address" :label="`${t('hr.dec.address')}${c.hire_data.address ? ' ✓' : ''}`" :maxlength="500" autocomplete="off" />
+            <UiInput v-model="hd.iban" :label="`IBAN${c.hire_data.iban ? ' ✓' : ''}`" :maxlength="34" autocomplete="off" />
           </div>
-          <UiButton size="sm" :loading="busy" :disabled="!hd.doc && !hd.iin && !hd.address" @click="saveHd">{{ t('hr.card.save') }}</UiButton>
+          <UiButton size="sm" :loading="busy" :disabled="!hd.doc && !hd.iin && !hd.address && !hd.iban" @click="saveHd">{{ t('hr.card.save') }}</UiButton>
         </div>
       </section>
 

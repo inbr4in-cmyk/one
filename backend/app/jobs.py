@@ -969,5 +969,7 @@ if __name__ == "__main__":
                                  "norm-pay-fix": lambda db: __import__("app.services.payroll", fromlist=["recalc_norm"]).recalc_norm(db, True),
                                  "absent-pay-preview": lambda db: __import__("app.services.payroll", fromlist=["recalc_absent"]).recalc_absent(db, False),
                                  "absent-pay-fix": lambda db: __import__("app.services.payroll", fromlist=["recalc_absent"]).recalc_absent(db, True),
+                                 "hr-templates-preview": lambda db: __import__("app.services.hiring", fromlist=["x"]).load_templates(db, sys.argv[2], False),
+                                 "hr-templates-fix": lambda db: __import__("app.services.hiring", fromlist=["x"]).load_templates(db, sys.argv[2], True),
                                  "book-lessons-preview": lambda db: bookpay.restore_lessons(db, commit=False),
                                  "book-lessons-fix": lambda db: bookpay.restore_lessons(db, commit=True)}[cmd])))

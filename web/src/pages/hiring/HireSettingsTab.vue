@@ -20,6 +20,8 @@ const hireFields = ref('')
 const file = ref<HTMLInputElement | null>(null)
 const kind = ref('')
 const busy = ref(false)
+const code = ref('')
+const newTitle = ref('')
 const KINDS = { hire_order: 'Приказ о приёме на работу', labour_contract: 'Трудовой договор' } as const
 const fieldsText = computed(() => (s.value?.fields ?? []).map((f) => `{{ ${f} }}`).join(' '))
 const MSG = ['invite_ru', 'invite_kk', 'reject_ru', 'reject_kk', 'offer_ru', 'offer_kk']
@@ -36,6 +38,7 @@ async function save() {
     const out = await hiringApi.saveSettings({
       reject_reasons: reasons.value.split('\n').map((x) => x.trim()).filter(Boolean), hire_fields: hireFields.value.split('\n').map((x) => x.trim()).filter(Boolean),
       messages: s.value.messages, numbering: s.value.numbering, retention_days: s.value.retention_days,
+      ...(s.value.employer.document !== '•••' && s.value.employer.reg !== '•••' ? { employer: s.value.employer } : {}),
       ...(auth.user?.roles?.includes('owner') ? { hire_by_branch_admin: s.value.hire_by_branch_admin } : {}),
     })
     s.value = { ...s.value, ...out }
@@ -46,16 +49,31 @@ async function save() {
     busy.value = false
   }
 }
-function pick(k: string) {
+function pick(k: string, c = '') {
   kind.value = k
+  code.value = c
   file.value?.click()
+}
+function addBlank() {
+  if (newTitle.value.trim().length < 2) return
+  pick('labour_contract', 'p' + Date.now().toString(36))
+}
+async function drop(c: string) {
+  try {
+    await hiringApi.dropTemplate(c)
+    await load()
+  } catch (er) {
+    toast.error(apiErr(er) ?? t('errors.generic'))
+  }
 }
 async function upload(e: Event) {
   const x = (e.target as HTMLInputElement).files?.[0]
   ;(e.target as HTMLInputElement).value = ''
   if (!x || !kind.value) return
   try {
-    await hiringApi.template(kind.value, x)
+    const isNew = code.value && !s.value?.contracts.some((b) => b.code === code.value)
+    await hiringApi.template(kind.value, x, code.value || undefined, isNew ? newTitle.value.trim() : undefined)
+    if (isNew) newTitle.value = ''
     toast.ok(t('hr.docs.tplOk'))
     await load()
   } catch (er) {
@@ -70,12 +88,28 @@ async function upload(e: Event) {
     <UiCard>
       <div class="pad stack">
         <b>{{ t('hr.docs.tpl') }}</b>
-        <div v-for="(name, k) in KINDS" :key="k" class="tplrow">
+        <template v-for="(name, k) in KINDS" :key="k"><div v-if="k !== 'labour_contract' || s.templates[k] || !s.contracts.length" class="tplrow">
           <div class="grow"><b>{{ name }}</b>
             <span v-if="s.templates[k]">{{ t('hr.docs.tplNow', { v: s.templates[k]!.version, n: s.templates[k]!.name }) }} · {{ dmy(s.templates[k]!.uploaded_at, loc) }}</span>
             <span v-else class="redc">{{ t('hr.docs.tplNone') }}</span></div>
           <UiButton size="sm" icon="attach" @click="pick(k)">{{ t('hr.docs.tplUpload') }}</UiButton>
+        </div></template>
+        <b>{{ t('hr.docs.byPos') }}</b>
+        <div v-for="b in s.contracts" :key="b.code" class="tplrow">
+          <div class="grow"><b>{{ b.title }}</b><span>{{ t('hr.docs.tplNow', { v: b.version, n: b.name }) }} · {{ dmy(b.uploaded_at, loc) }}</span></div>
+          <UiButton size="sm" icon="attach" @click="pick('labour_contract', b.code!)">{{ t('hr.docs.tplUpload') }}</UiButton>
+          <UiButton size="sm" variant="ghost" @click="drop(b.code!)">{{ t('hr.docs.off') }}</UiButton>
         </div>
+        <div class="tplrow">
+          <UiInput v-model="newTitle" :label="t('hr.docs.posTitle')" :maxlength="120" style="flex: 1" />
+          <UiButton size="sm" icon="attach" :disabled="newTitle.trim().length < 2" @click="addBlank">{{ t('hr.docs.addPos') }}</UiButton>
+        </div>
+        <b>{{ t('hr.docs.employer') }}</b>
+        <div class="grid2">
+          <UiInput v-model="s.employer.document" :label="t('hr.docs.empDoc')" :maxlength="300" :disabled="s.employer.document === '•••'" autocomplete="off" />
+          <UiInput v-model="s.employer.reg" :label="t('hr.docs.empReg')" :maxlength="300" :disabled="s.employer.reg === '•••'" autocomplete="off" />
+        </div>
+        <UiButton size="sm" :loading="busy" @click="save">{{ t('hr.card.save') }}</UiButton>
         <small>{{ t('hr.docs.fields') }}: {{ fieldsText }}</small>
       </div>
     </UiCard>

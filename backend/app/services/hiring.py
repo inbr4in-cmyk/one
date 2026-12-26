@@ -63,14 +63,26 @@ DEFAULT_CFG: dict = {
     "numbering": {"hire_order": "{n}-к", "labour_contract": "ТД-{n}/{yy}"},
     "retention_days": 365,  # a rejected candidate's personal data are removed after this many days (0 = keep)
     "hire_by_branch_admin": False,  # the owner lets branch admins press «Принять» and make the HR documents
+    "employer": {"document": "", "reg": ""},  # the director's ID card and the IE registration, for the contracts' requisites
 }
 DOC_KINDS = {"hire_order": "Приказ о приёме на работу", "labour_contract": "Трудовой договор"}
 DOC_FIELDS = {
-    "doc_no", "doc_date", "doc_date_text", "employee_name", "employee_document", "employee_iin", "employee_address",
-    "employee_phone", "employee_birth_date", "position", "branch_name", "branch_address", "hire_date", "hire_date_text",
-    "pay_text", "salary", "probation", "order_no", "order_date", "contract_no", "contract_date", "employer_name", "director",
+    "doc_no", "doc_date", "doc_date_text", "doc_date_kk", "doc_date_en", "employee_name", "employee_short", "employee_name_en",
+    "employee_document", "employee_iin", "employee_address", "employee_phone", "employee_birth_date", "employee_iban",
+    "employee_country", "employee_country_en", "position", "branch_name", "branch_address", "branch_full", "branch_full_kk",
+    "hire_date", "hire_date_text", "hire_date_kk", "pay_text", "pay_text_kk", "salary", "probation", "probation_kk", "probation_en",
+    "term", "term_kk", "work_mode", "work_mode_kk", "order_no", "order_date", "contract_no", "contract_date", "contract_date_text",
+    "contract_date_kk", "employer_name", "director", "employer_document", "employer_reg",
+    # asked in «Принять» when the blank has them (the school's blanks differ by position)
+    "work_time", "week_hours", "pay_amount", "trial_rate", "equipment_comp", "permit_until", "permit_no",
+}
+TERMS = {  # field -> how the wizard asks it
+    "work_time": "text", "week_hours": "number", "pay_amount": "number", "trial_rate": "number", "equipment_comp": "number",
+    "employee_name_en": "text", "employee_country": "text", "employee_country_en": "text", "permit_until": "date", "permit_no": "text",
 }
 MONTHS = ("января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря")
+MONTHS_KK = ("қаңтар", "ақпан", "наурыз", "сәуір", "мамыр", "маусым", "шілде", "тамыз", "қыркүйек", "қазан", "қараша", "желтоқсан")
+MONTHS_EN = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 
 
 # ---------- settings ----------
@@ -81,6 +93,7 @@ async def config(db: AsyncSession) -> dict:
     out = {k: v.get(k, d) for k, d in DEFAULT_CFG.items()}
     out["messages"] = {**DEFAULT_CFG["messages"], **(v.get("messages") or {})}
     out["numbering"] = {**DEFAULT_CFG["numbering"], **(v.get("numbering") or {})}
+    out["employer"] = {**DEFAULT_CFG["employer"], **(v.get("employer") or {})}
     return out
 
 
@@ -341,18 +354,55 @@ def _dir() -> str:
     return os.path.join(get_settings().storage_dir, "hr")
 
 
-def template_key(kind: str) -> str:
-    return f"hr_template_{kind}"
+def template_key(kind: str, code: str | None = None) -> str:
+    return f"hr_template_{kind}" + (f".{code}" if code else "")
 
 
-async def template(db: AsyncSession, kind: str) -> dict | None:
-    row = await db.scalar(select(Setting).where(Setting.key == template_key(kind)))
+CONTRACT_PREFIX = template_key("labour_contract") + "."
+CODE = re.compile(r"^[a-z0-9_]{2,30}$")
+
+
+async def template(db: AsyncSession, kind: str, code: str | None = None) -> dict | None:
+    """A blank: the order has one, the labour contract has one per position (code) and maybe an old one without a code."""
+    row = await db.scalar(select(Setting).where(Setting.key == template_key(kind, code)))
     v = (row.value or {}).get("v") if row else None
     return v if isinstance(v, dict) and v.get("file") else None
 
 
-async def template_bytes(db: AsyncSession, kind: str) -> bytes | None:
-    t = await template(db, kind)
+async def contracts(db: AsyncSession) -> list[dict]:
+    rows = await db.scalars(select(Setting).where(Setting.key.startswith(CONTRACT_PREFIX)).order_by(Setting.key))
+    out = []
+    for r in rows:
+        v = (r.value or {}).get("v")
+        if isinstance(v, dict) and v.get("file") and not v.get("off"):
+            out.append({**v, "code": r.key[len(CONTRACT_PREFIX):]})
+    return sorted(out, key=lambda x: (x.get("title") or "").lower())
+
+
+def _stems(text: str) -> set[str]:
+    return {w[:5] for w in re.findall(r"[a-zа-яёәіңғүұқөһ]+", (text or "").lower()) if len(w) >= 4}
+
+
+def pick_contract(items: list[dict], *texts: str | None) -> str | None:
+    """The blank whose title fits the position best: «Преподаватель IELTS» → IELTS, «Преподаватель» → the teacher's."""
+    have = set().union(*(_stems(t or "") for t in texts)) if texts else set()
+    best, key = None, (0.0, 0)
+    for t in items:
+        st = _stems(t.get("title") or "")
+        hit = len(st & have)
+        if st and hit and (hit / len(st), hit) > key:
+            best, key = t["code"], (hit / len(st), hit)
+    return best
+
+
+async def doc_template(db: AsyncSession, d: HrDocument) -> dict | None:
+    if d.kind == "labour_contract" and d.template:
+        return await template(db, d.kind, d.template) or await template(db, d.kind)
+    return await template(db, d.kind)
+
+
+async def template_bytes(db: AsyncSession, kind: str, code: str | None = None, t: dict | None = None) -> bytes | None:
+    t = t or await template(db, kind, code)
     if not t:
         return None
     path = os.path.join(_dir(), os.path.basename(t["file"]))
@@ -362,28 +412,43 @@ async def template_bytes(db: AsyncSession, kind: str) -> bytes | None:
         return f.read()
 
 
-async def save_template(db: AsyncSession, kind: str, raw: bytes, name: str, actor_id: int) -> dict:
+async def save_template(db: AsyncSession, kind: str, raw: bytes, name: str, actor_id: int, code: str | None = None,
+                        title: str | None = None) -> dict:
     from app.services import contract_doc
 
+    if code is not None and (kind != "labour_contract" or not CODE.match(code)):
+        raise contract_doc.TemplateError("Код бланка: латинские буквы и цифры")
     found = contract_doc.fields(raw)
     unknown = sorted(found - DOC_FIELDS)
     if unknown:
         raise contract_doc.TemplateError("Незнакомые поля в шаблоне: " + ", ".join("{{ %s }}" % u for u in unknown))
     if "employee_name" not in found:
         raise contract_doc.TemplateError("В шаблоне нет поля {{ employee_name }}")
-    old = await template(db, kind) or {}
+    old = await template(db, kind, code) or {}
     version = int(old.get("version") or 0) + 1
     os.makedirs(_dir(), mode=0o700, exist_ok=True)
-    file = f"{kind}-v{version}.docx"
+    file = f"{kind}{'-' + code if code else ''}-v{version}.docx"
     with open(os.path.join(_dir(), file), "wb") as f:
         f.write(raw)
-    row = await db.scalar(select(Setting).where(Setting.key == template_key(kind)))
+    key = template_key(kind, code)
+    row = await db.scalar(select(Setting).where(Setting.key == key))
     if row is None:
-        row = Setting(key=template_key(kind), value={})
+        row = Setting(key=key, value={})
         db.add(row)
-    row.value, row.updated_by = {"v": {"version": version, "file": file, "name": name[:200], "uploaded_at": now().isoformat()}}, actor_id
+    v = {"version": version, "file": file, "name": name[:200], "uploaded_at": now().isoformat(), "fields": sorted(found)}
+    if code:
+        v["title"] = (title or old.get("title") or code).strip()[:120]
+    row.value, row.updated_by = {"v": v}, actor_id
     await db.flush()
-    return row.value["v"]
+    return {**v, "code": code} if code else v
+
+
+async def drop_contract(db: AsyncSession, code: str, actor_id: int) -> None:
+    """A position's blank is switched off (the file and the documents already made from it stay)."""
+    row = await db.scalar(select(Setting).where(Setting.key == template_key("labour_contract", code)))
+    if row and isinstance((row.value or {}).get("v"), dict):
+        row.value, row.updated_by = {"v": {**row.value["v"], "off": True}}, actor_id
+        await db.flush()
 
 
 async def next_number(db: AsyncSession, kind: str, year: int) -> tuple[int, str]:
@@ -401,8 +466,34 @@ def date_text(d: date | None) -> str:
     return f"«{d.day:02d}» {MONTHS[d.month - 1]} {d.year} г." if d else ""
 
 
+def date_kk(d: date | None) -> str:
+    return f"{d.year} жылғы «{d.day:02d}» {MONTHS_KK[d.month - 1]}" if d else ""
+
+
+def date_en(d: date | None) -> str:
+    return f"{d.day} {MONTHS_EN[d.month - 1]} {d.year}" if d else ""
+
+
+def months_ru(n: int) -> str:
+    return f"{n} " + ("месяц" if n % 10 == 1 and n % 100 != 11 else "месяца" if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else "месяцев")
+
+
+def short_name(full: str) -> str:
+    """«Иванова Анна Сергеевна» → «Иванова А.С.»."""
+    parts = (full or "").split()
+    return (parts[0] + " " + "".join(p[0] + "." for p in parts[1:3])).strip() if parts else ""
+
+
+def money(n: int | str | None) -> str:
+    try:
+        v = int(str(n).replace(" ", "")) if n not in (None, "") else 0
+    except ValueError:
+        return str(n)
+    return f"{v:,}".replace(",", " ") if v else ""
+
+
 async def doc_values(db: AsyncSession, doc: HrDocument) -> tuple[dict[str, str], list[str]]:
-    """The values of a document and the fields still missing."""
+    """The values of a document and the fields of its blank still empty."""
     from app.services import contract as contract_svc
     from app.services.study_reference import legal
 
@@ -411,28 +502,109 @@ async def doc_values(db: AsyncSession, doc: HrDocument) -> tuple[dict[str, str],
     b = await db.get(Branch, doc.branch_id) if doc.branch_id else None
     hd = {k: contract_svc.unseal(v) for k, v in ((c.hire_data if c else {}) or {}).items()}
     offer = (c.offer if c else None) or {}
+    terms = offer.get("terms") or {}
     lg = await legal(db)
+    emp = (await config(db))["employer"]
     pair = {"hire_order": "labour_contract", "labour_contract": "hire_order"}[doc.kind] if doc.kind in DOC_KINDS else None
     other = await db.scalar(select(HrDocument).where(HrDocument.kind == pair, HrDocument.candidate_id == doc.candidate_id,
                                                      HrDocument.status != "void").order_by(HrDocument.id.desc())) if pair and doc.candidate_id else None
     start = date.fromisoformat(offer["start"]) if offer.get("start") else None
     salary = int(offer.get("salary") or (u.salary if u else 0) or 0)
     scheme = offer.get("pay_scheme") or (u.pay_scheme if u else "rates")
-    pay = {"salary": f"Оклад {salary:,} ₸ в месяц".replace(",", " "), "both": f"Оклад {salary:,} ₸ в месяц и ставки за уроки".replace(",", " "),
-           "rates": "Ставки за проведённые уроки по положению школы"}.get(scheme, "")
+    pay = {"salary": f"оклад {money(salary)} тенге в месяц", "both": f"оклад {money(salary)} тенге в месяц и ставки по трудовому договору",
+           "rates": "согласно трудовому договору"}.get(scheme, "")
+    pay_kk = {"salary": f"айына {money(salary)} теңге", "both": f"айына {money(salary)} теңге және еңбек шарты бойынша мөлшерлемелер",
+              "rates": "еңбек шартына сәйкес"}.get(scheme, "")
     order, contract = (doc, other) if doc.kind == "hire_order" else (other, doc)
+    pm = offer.get("probation_months")
+    pm = int(pm) if isinstance(pm, int) or (isinstance(pm, str) and pm.isdigit()) else None
+    if pm is None:  # an offer made before the months were asked
+        m = re.search(r"\d+", offer.get("probation") or "")
+        pm = int(m.group()) if m else (0 if "без" in (offer.get("probation") or "") else None)
+    part = terms.get("work_mode") == "part"
+    wt = (terms.get("work_time") or "").strip()
+    until = date.fromisoformat(terms["term_until"]) if terms.get("term_until") else None
+    bname = b.name if b else ""
+    addr = (b.address if b else "") or ""
+    name = (u.full_name if u else c.full_name if c else "") or ""
     v = {
         "doc_no": doc.number, "doc_date": dmy(doc.doc_date), "doc_date_text": date_text(doc.doc_date),
-        "employee_name": (u.full_name if u else c.full_name if c else ""), "employee_phone": (u.phone if u else c.phone if c else "") or "",
+        "doc_date_kk": date_kk(doc.doc_date), "doc_date_en": date_en(doc.doc_date),
+        "employee_name": name, "employee_short": short_name(name), "employee_name_en": terms.get("employee_name_en") or "",
+        "employee_phone": (u.phone if u else c.phone if c else "") or "",
         "employee_birth_date": dmy((u.birth_date if u else None) or (c.birth_date if c else None)),
         "employee_document": hd.get("doc") or "", "employee_iin": hd.get("iin") or "", "employee_address": hd.get("address") or "",
-        "position": offer.get("position") or (u.position if u else "") or "", "branch_name": b.name if b else "",
-        "branch_address": (b.address if b else "") or "", "hire_date": dmy(start), "hire_date_text": date_text(start),
-        "pay_text": pay, "salary": f"{salary:,}".replace(",", " ") if salary else "",
-        "probation": offer.get("probation") or "", "order_no": order.number if order else "", "order_date": dmy(order.doc_date) if order else "",
+        "employee_iban": hd.get("iban") or "", "employee_country": terms.get("employee_country") or "",
+        "employee_country_en": terms.get("employee_country_en") or "",
+        "position": offer.get("position") or (u.position if u else "") or "", "branch_name": f"«{bname}»" if bname else "",
+        "branch_address": addr, "branch_full": f"филиал «{bname}», {addr}".rstrip(", ") if bname else "",
+        "branch_full_kk": f"«{bname}» филиалы, {addr}".rstrip(", ") if bname else "",
+        "hire_date": dmy(start), "hire_date_text": date_text(start), "hire_date_kk": date_kk(start),
+        "pay_text": pay, "pay_text_kk": pay_kk, "salary": money(salary),
+        "probation": "" if pm is None else months_ru(pm) if pm else "без испытательного срока",
+        "probation_kk": "" if pm is None else f"{pm} ай" if pm else "сынақ мерзімінсіз",
+        "probation_en": "" if pm is None else (f"{pm} month" + ("s" if pm > 1 else "")) if pm else "none",
+        "term": (f"на определённый срок по {date_text(until)} (пп. 2 п. 1 ст. 30 ТК РК)" if until
+                 else "на неопределённый срок (пп. 1 п. 1 ст. 30 ТК РК)"),
+        "term_kk": (f"белгілі бір мерзімге, {date_kk(until)} дейін (ҚР ЕК 30-бабы 1-тармағының 2) тармақшасы)" if until
+                    else "белгісіз мерзімге (ҚР ЕК 30-бабы 1-тармағының 1) тармақшасы)"),
+        "work_mode": ("неполный рабочий день" if part else "полный рабочий день") + (f", {wt}" if wt else ""),
+        "work_mode_kk": ("толық емес жұмыс күні" if part else "толық жұмыс күні") + (f", {wt}" if wt else ""),
+        "work_time": wt, "week_hours": str(terms.get("week_hours") or ""),
+        "pay_amount": money(terms.get("pay_amount")), "trial_rate": money(terms.get("trial_rate")),
+        "equipment_comp": money(terms.get("equipment_comp")),
+        "permit_until": dmy(date.fromisoformat(terms["permit_until"])) if terms.get("permit_until") else "",
+        "permit_no": terms.get("permit_no") or "",
+        "order_no": order.number if order else "", "order_date": dmy(order.doc_date) if order else "",
         "contract_no": contract.number if contract else "", "contract_date": dmy(contract.doc_date) if contract else "",
+        "contract_date_text": date_text(contract.doc_date) if contract else "", "contract_date_kk": date_kk(contract.doc_date) if contract else "",
         "employer_name": lg.get("ip_name") or "", "director": lg.get("director") or "",
+        "employer_document": (emp.get("document") or "").strip(), "employer_reg": (emp.get("reg") or "").strip(),
     }
-    need = ["employee_name", "employee_document", "employee_iin", "employee_address", "position", "branch_name", "hire_date",
-            "employer_name", "director"]
+    t = await doc_template(db, doc)
+    need = t.get("fields") if t and t.get("fields") else ["employee_name", "employee_document", "employee_iin", "employee_address",
+                                                          "position", "branch_name", "hire_date", "employer_name", "director"]
     return v, [k for k in need if not v.get(k)]
+
+
+async def ready(db: AsyncSession, d: HrDocument) -> bool:
+    _, missing = await doc_values(db, d)
+    return not missing and bool(await doc_template(db, d))
+
+
+TITLES = {"teacher": "Преподаватель", "ielts": "Преподаватель IELTS", "native": "Носитель языка", "office": "Офис-менеджер",
+          "methodist": "Методист", "sales": "Менеджер отдела продаж", "video": "Видеограф", "smm": "SMM-специалист",
+          "target": "Таргетолог", "cleaner": "Уборщик помещений"}
+
+
+async def load_templates(db: AsyncSession, path: str, commit: bool) -> None:
+    """`python -m app.jobs hr-templates-preview|fix DIR`: order.docx is the order's blank, <code>.docx a position's
+    contract (titles.json {code: title} for codes not in TITLES). The files themselves stay out of the repository."""
+    import json
+    from pathlib import Path
+
+    from app.services import contract_doc
+
+    p = Path(path)
+    titles = {**TITLES, **(json.loads((p / "titles.json").read_text(encoding="utf-8")) if (p / "titles.json").is_file() else {})}
+    ok = bad = 0
+    for f in sorted(p.glob("*.docx")):
+        raw = f.read_bytes()
+        code = None if f.stem == "order" else f.stem.lower()
+        kind = "hire_order" if code is None else "labour_contract"
+        found = contract_doc.fields(raw)
+        unknown = sorted(found - DOC_FIELDS)
+        old = await template(db, kind, code)
+        name = "приказ" if code is None else f"{code} «{titles.get(code, code)}»"
+        if unknown or "employee_name" not in found or (code and not CODE.match(code)):
+            bad += 1
+            print(f"ОШИБКА {f.name}: {'незнакомые поля ' + ', '.join(unknown) if unknown else 'нет employee_name или плохой код'}")
+            continue
+        ok += 1
+        print(f"{name}: полей {len(found)}, {'заменит версию ' + str(old['version']) if old else 'новый'}")
+        if commit:
+            await save_template(db, kind, raw, f.name, None, code, titles.get(code, code) if code else None)
+    print(f"Бланков {ok}, с ошибками {bad}.")
+    if commit:
+        await db.commit()
+        print("Загружено.")

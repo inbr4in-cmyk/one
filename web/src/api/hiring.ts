@@ -34,7 +34,8 @@ export interface HireInterview {
 }
 export interface Offer {
   role_id: number; branch_id: number; position: string; pay_scheme: PayScheme; salary: number; start: string; intern_days: number
-  probation: string | null; note: string | null; role?: string; status?: 'asked' | 'approved' | 'declined' | 'sent' | 'cancelled'; owner_note?: string | null
+  probation: string | null; probation_months?: number | null; terms?: Record<string, string>; contract?: string | null
+  note: string | null; role?: string; status?: 'asked' | 'approved' | 'declined' | 'sent' | 'cancelled'; owner_note?: string | null
 }
 export interface Candidate extends CandidateShort {
   full: boolean; email: string | null; birth_date: string | null; district: string | null; languages: string[]; english_claimed: string | null
@@ -60,16 +61,21 @@ export interface HrDoc {
   id: number; kind: string; kind_name: string; number: string; doc_date: string | null; status: 'waiting' | 'ready' | 'signed' | 'void'
   employee: string; position: string; branch_id: number | null; user_id: number | null; candidate_id: number | null; missing: string[]
   has_scan: boolean; void_reason: string | null; signed_at: string | null; has_template: boolean
+  template: string | null; template_title: string | null
 }
-export interface HireTemplate { version: number; file: string; name: string; uploaded_at: string }
+export interface HireTemplate { version: number; file: string; name: string; uploaded_at: string; fields?: string[]; code?: string; title?: string }
+export type TermKind = 'text' | 'number' | 'date'
+export interface ContractList { items: { code: string; title: string; terms: string[] }[]; pick: string | null; default: boolean }
 export interface HireSettings {
   reject_reasons: string[]; forms: Record<string, HireForm>; messages: Record<string, string>; hire_fields: string[]
   numbering: Record<string, string>; retention_days: number; hire_by_branch_admin: boolean
-  templates: Record<string, HireTemplate | null>; fields: string[]
+  templates: Record<string, HireTemplate | null>; fields: string[]; contracts: HireTemplate[]; terms: Record<string, TermKind>
+  employer: { document: string; reg: string }
 }
 export interface HireIn {
   role_ids: number[]; branch_ids: number[]; position: string; start: string; pay_scheme: PayScheme; salary: number
   face_person_id: number | null; hire_data: Record<string, string>; password?: string | null; probation?: string | null
+  probation_months?: number | null; contract?: string | null; terms?: Record<string, string>
 }
 
 const up = (file: File, extra: Record<string, string> = {}) => {
@@ -112,7 +118,10 @@ export const hiringApi = {
   progress: (id: number) => http.get<{ courses: { id: number; title: string; total: number; done: number }[] }>(`/hiring/intern/progress/${id}`, { silent: true }),
   facePeople: (branch_id: number) => http.get<{ id: number; name: string; device_id: string }[]>(`/hiring/face-people${qs({ branch_id })}`, { silent: true }),
   hire: (id: number, b: HireIn) => http.post<Candidate>(`/hiring/candidates/${id}/hire`, b),
-  hireData: (id: number, b: { doc?: string | null; iin?: string | null; address?: string | null }) => http.put<{ ok: boolean }>(`/hiring/candidates/${id}/hire-data`, b),
+  contracts: (p: { cid?: number; position?: string }) => http.get<ContractList>(`/hiring/contracts${qs(p)}`, { silent: true }),
+  terms: (id: number, b: { contract?: string | null; probation_months?: number | null; terms: Record<string, string> }) =>
+    http.put<Candidate>(`/hiring/candidates/${id}/terms`, b),
+  hireData: (id: number, b: { doc?: string | null; iin?: string | null; address?: string | null; iban?: string | null }) => http.put<{ ok: boolean }>(`/hiring/candidates/${id}/hire-data`, b),
   docs: (p: { kind?: string; status?: string } = {}) => http.get<HrDoc[]>(`/hiring/docs${qs(p)}`),
   pdf: (d: HrDoc | { id: number; number: string }) => download(`/hiring/docs/${d.id}/pdf`, `${d.number}.pdf`),
   scan: (d: HrDoc) => download(`/hiring/docs/${d.id}/scan`, `${d.number}-scan`),
@@ -120,5 +129,7 @@ export const hiringApi = {
   voidDoc: (id: number, reason: string) => http.post<HrDoc>(`/hiring/docs/${id}/void`, { reason }),
   settings: () => http.get<HireSettings>('/hiring/settings'),
   saveSettings: (b: Partial<HireSettings>) => http.put<HireSettings>('/hiring/settings', b),
-  template: (kind: string, file: File) => http.post<HireTemplate>(`/hiring/templates/${kind}`, up(file)),
+  template: (kind: string, file: File, code?: string, title?: string) =>
+    http.post<HireTemplate>(`/hiring/templates/${kind}`, up(file, code ? { code, title: title || '' } : {})),
+  dropTemplate: (code: string) => http.delete<{ ok: boolean }>(`/hiring/templates/labour_contract/${code}`),
 }

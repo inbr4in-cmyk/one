@@ -161,6 +161,7 @@ class HrDocument(IdMixin, TimestampMixin, Base):
     branch_id: Mapped[int | None] = fk("branches.id", nullable=True)
     status: Mapped[str] = mapped_column(String(12), default="waiting")  # waiting | ready | signed | void
     data: Mapped[Json]  # frozen values at signing
+    template: Mapped[str | None] = mapped_column(String(40), default=None)  # the contract blank (position) it is made from
     scan_path: Mapped[StrN]
     scan_name: Mapped[StrN]
     void_reason: Mapped[str | None] = mapped_column(Text, default=None)
