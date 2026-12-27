@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiCard, UiCheck, UiInput, UiSkeleton, UiTextarea } from '@/components/ui'
 import { hiringApi, type HireSettings } from '@/api/hiring'
+import HhCard from './HhCard.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import { apiErr } from '@/utils/err'
@@ -128,6 +129,7 @@ async function upload(e: Event) {
         <UiButton variant="primary" :loading="busy" @click="save">{{ t('hr.card.save') }}</UiButton>
       </div>
     </UiCard>
+    <HhCard v-if="auth.user?.roles?.includes('owner')" />
     <input ref="file" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden @change="upload" />
   </div>
 </template>

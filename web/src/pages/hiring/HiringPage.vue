@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { UiButton, UiCard, UiChip, UiEmptyState, UiField, UiInput, UiSelect, UiSkeleton, UiTabs } from '@/components/ui'
 import { hiringApi, type CandidateShort, type HireMeta, type Vacancy } from '@/api/hiring'
 import { useRefsStore } from '@/stores/refs'
+import { useToastStore } from '@/stores/toast'
 import CandidateDrawer from './CandidateDrawer.vue'
 import CandidateNew from './CandidateNew.vue'
 import VacancyModal from './VacancyModal.vue'
@@ -17,6 +18,7 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const refs = useRefsStore()
+const toast = useToastStore()
 const meta = ref<HireMeta | null>(null)
 const items = ref<CandidateShort[] | null>(null)
 const vacs = ref<Vacancy[]>([])
@@ -64,6 +66,13 @@ onMounted(() => {
   loadAll()
   const c = Number(route.query.c)
   if (c) openId.value = c
+  if (route.query.tab === 'settings') tab.value = 'settings'
+  const hh = route.query.hh
+  if (hh === 'ok' || hh === 'denied' || hh === 'error') {
+    if (hh === 'ok') toast.ok(t('hr.hh.ok'))
+    else toast.error(t(`hr.hh.${hh}`))
+    router.replace({ query: {} })
+  }
 })
 watch(() => route.query.c, (c) => { if (c) openId.value = Number(c) })
 watch(openId, (v) => { if (!v && route.query.c) router.replace({ query: {} }) })

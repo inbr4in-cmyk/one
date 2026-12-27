@@ -58,6 +58,14 @@ export default {
       equipment_comp: 'Компенсация за технику, ₸ в месяц', employee_name_en: 'Имя латиницей, как в паспорте', employee_country: 'Гражданство (кого: Великобритании)',
       employee_country_en: 'Гражданство по-английски', permit_until: 'Разрешение на работу до', permit_no: 'Номер и дата разрешения',
     },
+    hh: {
+      title: 'hh.kz', clientId: 'Client ID', secret: 'Client Secret', secretSet: 'сохранён', redirect: 'Redirect URI для dev.hh.kz',
+      connect: 'Подключить hh.kz', reconnect: 'Переподключить', disconnect: 'Отключить', connected: 'Подключено: {n}',
+      notConnected: 'Не подключено', lastPoll: 'Отклики проверены', sync: 'Проверить отклики', added: 'Новых откликов: {n}',
+      link: 'Вакансия на hh.kz', none: '— не связана —', load: 'Загрузить вакансии hh.kz',
+      invite: 'При «Собеседование назначено» приглашать на hh.kz', reject: 'При «Отказ» отправлять отказ на hh.kz',
+      inviteText: 'Текст приглашения', rejectText: 'Текст отказа', ok: 'hh.kz подключён', denied: 'Подключение отменено', error: 'hh.kz не подключился',
+    },
     set: {
       reasons: 'Причины отказа (по одной в строке)', byAdmin: 'Админ филиала может принимать на работу и вести документы', retention: 'Хранить данные отказанных, дней (0 = всегда)',
       hireFields: 'Данные только при приёме (по одной в строке)', fmt: 'формат номера', saved: 'Сохранено',

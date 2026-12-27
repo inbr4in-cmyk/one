@@ -441,6 +441,15 @@ async def minutely(db: AsyncSession) -> dict:
         except Exception as e:  # noqa: BLE001  never stop the other jobs of the minute
             await db.rollback()
             out["hiring_error"] = str(e)[:200]
+    if await once("hh", 900):  # owner 27.12.2026: responses on hh.kz come into «Найм»
+        from app.services import hh as _hh
+        try:
+            if (await _hh.state(db)).get("refresh"):
+                out["hh"] = await _hh.poll(db)
+                await db.commit()
+        except Exception as e:  # noqa: BLE001
+            await db.rollback()
+            out["hh_error"] = str(e)[:200]
     if await once("capi", 120):  # owner 24.12.2026: leads, trials and first payments go to Meta (Conversions API)
         from app.services import capi as _capi
         try:

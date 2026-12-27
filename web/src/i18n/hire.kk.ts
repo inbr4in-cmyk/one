@@ -60,6 +60,14 @@ const kk: typeof ru = {
       equipment_comp: 'Техника өтемақысы, айына ₸', employee_name_en: 'Аты латынша, паспорттағыдай', employee_country: 'Азаматтығы (орысша, кімнің)',
       employee_country_en: 'Азаматтығы ағылшынша', permit_until: 'Жұмысқа рұқсат, дейін', permit_no: 'Рұқсаттың нөмірі мен күні',
     },
+    hh: {
+      title: 'hh.kz', clientId: 'Client ID', secret: 'Client Secret', secretSet: 'сақталған', redirect: 'dev.hh.kz үшін Redirect URI',
+      connect: 'hh.kz қосу', reconnect: 'Қайта қосу', disconnect: 'Ажырату', connected: 'Қосылған: {n}',
+      notConnected: 'Қосылмаған', lastPoll: 'Өтініштер тексерілді', sync: 'Өтініштерді тексеру', added: 'Жаңа өтініштер: {n}',
+      link: 'hh.kz-тағы вакансия', none: '— байланыспаған —', load: 'hh.kz вакансияларын жүктеу',
+      invite: '«Сұхбат белгіленді» кезінде hh.kz-та шақыру', reject: '«Бас тарту» кезінде hh.kz-қа бас тарту жіберу',
+      inviteText: 'Шақыру мәтіні', rejectText: 'Бас тарту мәтіні', ok: 'hh.kz қосылды', denied: 'Қосу тоқтатылды', error: 'hh.kz қосылмады',
+    },
     set: {
       reasons: 'Бас тарту себептері (әр жолда біреу)', byAdmin: 'Филиал әкімшісі жұмысқа қабылдап, құжаттарды жүргізе алады', retention: 'Бас тартылғандардың деректерін сақтау, күн (0 = әрқашан)',
       hireFields: 'Тек қабылдауда сұралатын деректер (әр жолда біреу)', fmt: 'нөмір пішімі', saved: 'Сақталды',

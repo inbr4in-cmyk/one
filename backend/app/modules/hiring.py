@@ -485,6 +485,11 @@ async def _set_stage(db: DB, c: Candidate, s: HireStage, actor_id: int | None, n
     c.stage_id, c.stage_changed_at, c.hang_noted_at = s.id, now(), None
     await svc.event(db, c, "stage", f"{old.name if old else '—'} → {s.name}" + (f". {note}" if note else ""), actor_id)
     await svc.close_tasks(db, c, "review", *[f"hang:{x}" for x, *_ in svc.STAGES])
+    if c.hh_negotiation_id and s.code in ("interview_set", "rejected"):  # the applicant sees it on hh.kz (owner 27.12.2026)
+        from app.services import hh
+        err = await hh.answer(db, c, "invite" if s.code == "interview_set" else "discard")
+        if err:
+            await svc.event(db, c, "comment", f"hh.kz: не удалось отправить ответ ({err})", None)
 
 
 class CommentIn(In):

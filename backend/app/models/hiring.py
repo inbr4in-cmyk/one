@@ -46,6 +46,7 @@ class Vacancy(IdMixin, TimestampMixin, ArchiveMixin, Base):
     intern_days: Mapped[int] = mapped_column(Integer, default=5)
     hh_publish: Mapped[bool] = mapped_column(Boolean, default=False)
     hh_url: Mapped[StrN]
+    hh_id: Mapped[str | None] = mapped_column(String(20), default=None)  # the vacancy on hh.kz whose responses come here
     status: Mapped[str] = mapped_column(String(12), default="draft")  # draft | open | paused | closed
     opened_at: Mapped[DTN]
     closed_at: Mapped[DTN]
@@ -74,6 +75,8 @@ class Candidate(IdMixin, TimestampMixin, ArchiveMixin, Base):
     vacancy_id: Mapped[int | None] = fk("hire_vacancies.id", nullable=True)
     branch_id: Mapped[int | None] = fk("branches.id", nullable=True)
     source: Mapped[str] = mapped_column(String(16), default="self")
+    hh_negotiation_id: Mapped[str | None] = mapped_column(String(40), unique=True, index=True, default=None)  # the response on hh.kz
+    hh_resume_id: Mapped[str | None] = mapped_column(String(64), default=None)
     referrer_id: Mapped[int | None] = fk("users.id", nullable=True)
     owner_id: Mapped[int | None] = fk("users.id", nullable=True)
     stage_id: Mapped[int] = fk("hire_stages.id")

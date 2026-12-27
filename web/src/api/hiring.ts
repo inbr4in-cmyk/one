@@ -133,3 +133,21 @@ export const hiringApi = {
     http.post<HireTemplate>(`/hiring/templates/${kind}`, up(file, code ? { code, title: title || '' } : {})),
   dropTemplate: (code: string) => http.delete<{ ok: boolean }>(`/hiring/templates/labour_contract/${code}`),
 }
+
+/** hh.kz (owner 27.12.2026): owner only; the secret and the tokens never come back. */
+export interface HhAnswer { invite: boolean; reject: boolean; invite_text: string; reject_text: string }
+export interface HhState {
+  client_id: string; secret_set: boolean; connected: boolean; employer_id: string | null; employer_name: string | null; manager: string | null
+  last_poll: string | null; last_error: string | null; redirect_uri: string; answer: HhAnswer
+  vacancies: { id: number; title: string; hh_id: string | null; status: string }[]
+}
+export interface HhVacancy { id: string; name: string; area: string | null; url: string | null; responses: number | null }
+export const hhApi = {
+  state: () => http.get<HhState>('/hh'),
+  save: (b: { client_id: string; client_secret?: string } & HhAnswer) => http.put<HhState>('/hh', b),
+  connect: () => http.get<{ url: string }>('/hh/connect'),
+  disconnect: () => http.post<HhState>('/hh/disconnect', {}),
+  vacancies: () => http.get<HhVacancy[]>('/hh/vacancies'),
+  link: (id: number, hh_id: string | null) => http.put<HhState>(`/hh/link/${id}`, { hh_id }),
+  sync: () => http.post<{ added?: number; error?: string; state: HhState }>('/hh/sync', {}),
+}
