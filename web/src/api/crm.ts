@@ -316,3 +316,7 @@ export const underdoneApi = {
   settings: () => http.get<TouchCfg>('/crm/touches/settings'),
   save: (b: TouchCfg) => http.put<TouchCfg>('/crm/touches/settings', b),
 }
+export interface WhenWrite { grid: { n: number; lost: number }[][]; total: { chats: number; calls: number; lost: number } }
+export const whenWriteApi = {
+  get: (p: { date_from: string; date_to: string; branch_id?: number | null; channel: string }) => http.get<WhenWrite>(`/crm/when-write${qs(p)}`),
+}

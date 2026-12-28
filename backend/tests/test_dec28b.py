@@ -116,3 +116,25 @@ async def test_kazakh_text_and_no_write(db, client, owner, owner_h):
     assert tk.status == TaskStatus.CANCELLED
     await touches.tick(db, _workday() + timedelta(hours=1))
     assert await db.scalar(select(Task.id).where(Task.auto_kind == "touch", Task.link_id == lead["id"], Task.status == TaskStatus.NEW)) is None
+
+
+async def test_when_write_grid(db, client, owner, owner_h):
+    from datetime import date, datetime
+
+    from app.models import PhoneCall
+    bid = await branch_id(db, YANGI)
+    lead, conv = await _lead(db, client, owner_h, bid, "Сая", "+77017771102")
+    mon = at_local(date(2026, 12, 21), __import__("datetime").time(10, 15))  # a Monday
+    _msg(db, conv, "in", mon, "Здравствуйте")
+    _msg(db, conv, "in", mon + timedelta(minutes=2), "Есть кто?")  # same day: still one обращение
+    _msg(db, conv, "in", mon + timedelta(days=1, hours=5), "Ау")  # Tuesday 15:15, answered
+    _msg(db, conv, "out", mon + timedelta(days=1, hours=5, minutes=10), "Да, слушаю")
+    db.add(PhoneCall(external_id="w-1", started_at=mon, incoming=True, phone="+77017771102", disposition="NOANSWER", answered=False,
+                     waitsec=10, billsec=0))
+    await db.commit()
+    r = (await client.get("/api/crm/when-write", headers=owner_h, params={"date_from": "2026-12-21", "date_to": "2026-12-27"})).json()
+    assert r["grid"][0][10] == {"n": 2, "lost": 2} and r["grid"][1][15] == {"n": 1, "lost": 0}
+    assert r["total"] == {"chats": 2, "calls": 1, "lost": 2}
+    only = (await client.get("/api/crm/when-write", headers=owner_h, params={"date_from": "2026-12-21", "date_to": "2026-12-27", "channel": "calls"})).json()
+    assert only["total"] == {"chats": 0, "calls": 1, "lost": 1}
+    _ = datetime

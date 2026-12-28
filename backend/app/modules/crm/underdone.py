@@ -1,6 +1,7 @@
 """«Недожатые» and the touch settings (owner's ТЗ «что взять из Xrox», 26.12.2026). A manager sees his own leads, a branch
 admin his branch, the owner everyone: the same scope as the CRM board."""
-from datetime import datetime, timedelta
+import re
+from datetime import date, datetime, time, timedelta
 
 from fastapi import APIRouter, Query
 from pydantic import Field
@@ -12,11 +13,12 @@ from app.core.errors import bad_request, forbidden
 from app.core.query import icontains
 from app.core.schemas import In
 from app.core.security import mask_phone
-from app.models import Lead, LeadEvent, LeadStage, Task, User
+from app.core.permissions import OWN
+from app.models import Branch, Conversation, ExternalMessage, Lead, LeadEvent, LeadStage, PhoneCall, Task, User
 from app.modules.crm.service import lead_filter
 from app.modules.crm.tasks import LEAD_TASK, OPEN, _make, _sync
 from app.services import touches
-from app.services.clock import now
+from app.services.clock import at_local, local, now
 
 router = APIRouter(prefix="/crm", tags=["crm"])
 MAX = 500
@@ -152,3 +154,59 @@ async def save_touch_settings(body: TouchCfgIn, db: DB, actor: Actor = require("
     await db.commit()
     return {**cfg, "defaults": touches.TEXTS, "can_edit": True}
 
+
+
+# ---------- «Когда пишут» (ТЗ п. 3): when clients write and call, and how many got no answer ----------
+@router.get("/when-write")
+async def when_write(db: DB, date_from: date, date_to: date, actor: Actor = require("crm", "view"), branch_id: int | None = None,
+                     channel: str = Query("all", pattern="^(all|whatsapp|instagram|calls)$")) -> dict:
+    """A week grid (Mon..Sun × 0..23 h, school time). One обращение = a client's first message of the day in a chat, or an
+    incoming call. «Без ответа»: nobody (manager or bot) wrote back within an hour; a call that was not answered."""
+    if actor.scope("crm", "view") == OWN:
+        raise forbidden("Только администратор и владелец")
+    if date_to < date_from or (date_to - date_from).days > 366:
+        raise bad_request("Период до года")
+    start, end = at_local(date_from, time(0, 0)), at_local(date_to + timedelta(days=1), time(0, 0))
+    grid = [[{"n": 0, "lost": 0} for _ in range(24)] for _ in range(7)]
+    total = {"chats": 0, "calls": 0, "lost": 0}
+    if channel != "calls":
+        q = (select(ExternalMessage.conversation_id, ExternalMessage.at).join(Conversation, Conversation.id == ExternalMessage.conversation_id)
+             .where(ExternalMessage.direction == "in", ExternalMessage.at >= start, ExternalMessage.at < end).order_by(ExternalMessage.at))
+        if branch_id:
+            q = q.where(Conversation.branch_id == branch_id)
+        if channel != "all":
+            q = q.where(Conversation.channel == channel)
+        firsts: dict[tuple[int, date], datetime] = {}
+        for cid, at in (await db.execute(q)).all():
+            firsts.setdefault((cid, local(at).date()), at)
+        outs: dict[int, list[datetime]] = {}
+        if firsts:
+            for cid, at in (await db.execute(select(ExternalMessage.conversation_id, ExternalMessage.at).where(
+                    ExternalMessage.direction == "out", ExternalMessage.conversation_id.in_({c for c, _ in firsts}),
+                    ExternalMessage.at >= start, ExternalMessage.at < end + timedelta(hours=1)))).all():
+                outs.setdefault(cid, []).append(at)
+        for (cid, _), at in firsts.items():
+            lt = local(at)
+            cell = grid[lt.weekday()][lt.hour]
+            cell["n"] += 1
+            total["chats"] += 1
+            if not any(at < o <= at + timedelta(hours=1) for o in outs.get(cid, [])):
+                cell["lost"] += 1
+                total["lost"] += 1
+    if channel in ("all", "calls"):
+        q = select(PhoneCall.started_at, PhoneCall.answered, PhoneCall.line).where(
+            PhoneCall.incoming.is_(True), PhoneCall.started_at >= start, PhoneCall.started_at < end)
+        lines: dict[str, int] = {}
+        if branch_id:
+            lines = {re.sub(r"\D", "", b.phone or "")[-10:]: b.id for b in await db.scalars(select(Branch)) if b.phone}
+        for at, answered, line in (await db.execute(q)).all():
+            if branch_id and lines.get(re.sub(r"\D", "", line or "")[-10:]) != branch_id:
+                continue
+            lt = local(at)
+            cell = grid[lt.weekday()][lt.hour]
+            cell["n"] += 1
+            total["calls"] += 1
+            if not answered:
+                cell["lost"] += 1
+                total["lost"] += 1
+    return {"grid": grid, "total": total}

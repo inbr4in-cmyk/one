@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useSourceLabel } from '@/composables/useSourceLabel'
+import CrmWhenWrite from './CrmWhenWrite.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiCard, UiEmptyState, UiInput, UiSelect, UiSkeleton } from '@/components/ui'
@@ -134,6 +135,7 @@ const lostKinds = computed(() => {
         </div>
       </UiCard>
     </div>
+    <CrmWhenWrite />
   </template>
 </template>
 
