@@ -74,6 +74,10 @@ export interface Lead {
   is_hot: boolean
   no_write?: boolean
   touches?: number
+  birth_date?: string | null
+  child_name?: string | null
+  no_greet?: boolean
+  gift_until?: string | null
   created_at: string
   /** the client wrote last, nobody answered */
   unanswered?: boolean
@@ -228,7 +232,7 @@ export const crmApi = {
     http.get<Board>(`/crm/board${qs(p)}`),
   create: (body: LeadIn) => http.post<Lead>('/crm/leads', body),
   get: (id: number) => http.get<LeadDetails>(`/crm/leads/${id}`),
-  patch: (id: number, body: Partial<LeadIn> & { is_hot?: boolean; next_action_at?: string | null; buy_on?: string | null; branch_id?: number; assignee_id?: number; ad_campaign_id?: string | null; no_write?: boolean }) =>
+  patch: (id: number, body: Partial<LeadIn> & { is_hot?: boolean; next_action_at?: string | null; buy_on?: string | null; branch_id?: number; assignee_id?: number; ad_campaign_id?: string | null; no_write?: boolean; birth_date?: string | null; child_name?: string | null; no_greet?: boolean }) =>
     http.patch<Lead>(`/crm/leads/${id}`, body),
   stage: (id: number, stage_id: number, lost?: { kind: LostKind; note: string } | null, silent = false) =>
     http.post<Lead>(`/crm/leads/${id}/stage`, { stage_id, lost_kind: lost?.kind, lost_reason: lost?.note }, { silent }),

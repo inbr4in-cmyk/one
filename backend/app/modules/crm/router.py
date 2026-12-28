@@ -87,12 +87,16 @@ class LeadPatch(In):
     buy_on: date | None = None
     ad_campaign_id: str | None = Field(default=None, max_length=64)  # the ad campaign, picked by hand
     no_write: bool | None = None  # «Не писать» (owner's ТЗ 26.12.2026)
+    birth_date: date | None = None  # birthday greetings (ТЗ 26.12.2026): the child's when child_name is set
+    child_name: str | None = Field(default=None, max_length=120)
+    no_greet: bool | None = None  # «Не поздравлять»
     source: str | None = Field(default=None, max_length=16)  # «Откуда узнал», changed by hand (owner 28.12.2026)
 
 
 PATCH_TITLES = {"full_name": "имя", "phone": "телефон", "age": "возраст", "parent_name": "родитель",
                 "parent_phone": "телефон родителя", "level_id": "уровень", "notes": "заметка", "next_action_at": "следующий шаг",
-                "buy_on": "обещал оплатить", "no_write": "«Не писать»"}
+                "buy_on": "обещал оплатить", "no_write": "«Не писать»",
+                "birth_date": "дата рождения", "child_name": "имя ребёнка", "no_greet": "«Не поздравлять»"}
 
 
 NO_CAMPAIGN = "Выберите рекламную кампанию в карточке лида"
@@ -133,6 +137,10 @@ class LeadCard(BaseModel):
     conversation_id: int | None = None
     existing_student: dict | None = None  # a student (or a student's parent) already has this phone
     no_write: bool = False
+    birth_date: date | None = None
+    child_name: str | None = None
+    no_greet: bool = False
+    gift_until: date | None = None  # birthday gift: 10 % off the first month and a free trial until this day
     touches: int = 0  # repeated touches sent without an answer
     can_edit: bool = True  # False: the admin left this funnel stage to me for viewing only
     assignee_name: str | None = None
@@ -204,12 +212,17 @@ async def _cards(db: DB, actor: Actor, leads: list[Lead]) -> list[LeadCard]:
         tasks[tk.link_id] = tk
     warn_min = int(await setting(db, "lead_first_reply_warn_min") or 30)
     target = await gate_code(db)
+    from app.models import BirthdayCase
+    gifts = dict((await db.execute(select(BirthdayCase.ref_id, func.max(BirthdayCase.discount_until)).where(
+        BirthdayCase.kind == "lead", BirthdayCase.ref_id.in_([x.id for x in leads]), BirthdayCase.discount_until >= local(now()).date())
+        .group_by(BirthdayCase.ref_id))).all())
     out = []
     t = now()
     for x in leads:
         st = stages.get(x.stage_id)
         c = LeadCard(**{k: getattr(x, k) for k in LeadCard.model_fields if hasattr(x, k)})
         c.touches = int((x.touch or {}).get("n") or 0)
+        c.gift_until = gifts.get(x.id)
         c.phone, c.parent_phone = _phone(actor, x.phone), _phone(actor, x.parent_phone)
         c.owner_name = owners.get(x.owner_id)
         c.assignee_name = owners.get(x.assignee_id)

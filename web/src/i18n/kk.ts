@@ -67,6 +67,7 @@ const kk: Messages = {
     methodist: 'Әдіскер',
     branchdash: 'Филиал дашборды',
     debtors: 'Борышкерлер',
+    birthdays: 'Құттықтаулар',
     reports: 'Есептер',
     ads: 'Жарнама',
     quiz: 'Квиздер',

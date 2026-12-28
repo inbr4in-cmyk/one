@@ -259,6 +259,10 @@ const signed = (n: number) => (n > 0 ? `+${n}` : String(n))
 const kindLabel = (k: string) => (['payment', 'lesson', 'transfer', 'refund', 'freeze', 'manual', 'trial'].includes(k) ? t(`students.ledger.k.${k}`) : k)
 const recentPayments = computed(() => payments.value?.slice(0, 4) ?? [])
 const canRefund = (p: Payment) => auth.can('payments.refund') && p.refunded < p.amount
+async function toggleGreet() {
+  if (!s.value) return
+  s.value = await studentsApi.update(s.value.id, { no_greet: !s.value.no_greet })
+}
 </script>
 
 <template>
@@ -295,6 +299,10 @@ const canRefund = (p: Payment) => auth.can('payments.refund') && p.refunded < p.
             <span v-if="s.level_id" class="chip"><LevelTag :id="s.level_id" full /></span>
             <span v-for="g in activeGroups" :key="g.id" class="chip">{{ t('students.groupN', { name: g.name }) }}</span>
             <span class="chip">{{ refs.branchName(s.branch_id) }}</span>
+            <span v-if="s.gift_until" class="chip okc">🎁 {{ t('nv.bd.gift', { d: dmy(s.gift_until, loc) }) }}</span>
+            <button v-if="auth.can('students.edit') && !s.limited" type="button" class="chip" data-testid="stu-no-greet" @click="toggleGreet">
+              {{ s.no_greet ? '🔕 ' + t('nv.bd.noGreet') : '🎂 ' + t('nv.bd.greet') }}
+            </button>
           </div>
         </div>
         <div class="head-acts">

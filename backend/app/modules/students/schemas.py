@@ -42,6 +42,7 @@ class StudentPatch(In):
     name_en: str | None = Field(default=None, max_length=255)  # Latin name for certificates
     gender: str | None = Field(default=None, pattern="^(m|f)$")
     study_start: date | None = None  # «Дата начала обучения в школе» (справка)
+    no_greet: bool | None = None  # «Не поздравлять» (ТЗ 26.12.2026)
     # manual status: studying / finished the course / left (freezes have their own flow)
     status: str | None = Field(default=None, pattern="^(active|finished|left|waiting)$")
     # With status «left»: why (the methodist's decision needs it; other staff may add what they know).
@@ -106,6 +107,8 @@ class BalanceOut(BaseModel):
 
 class StudentOut(StudentListOut):
     birth_date: date | None
+    no_greet: bool = False
+    gift_until: date | None = None  # birthday gift of a former student
     portal_login: str | None = None  # the login of a student without his own phone
     photo_url: str | None
     source: str | None

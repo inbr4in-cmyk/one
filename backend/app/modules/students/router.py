@@ -46,6 +46,7 @@ from app.modules.students.schemas import (
     TransferPreview,
 )
 from app.modules.students.scope import get_student_scoped, student_filter
+from app.services.birthdays import discount as birthday_gift
 from app.services import balance as bal
 from app.modules.auth.service import revoke_all
 from app.services import bookpay, chats, retention
@@ -249,6 +250,7 @@ async def card(db: DB, s: Student, actor: Actor) -> StudentOut:
         **_list_out(s, actor, [g.name for m, g in groups if m.left_on is None]).model_dump(exclude={"birth_date"}),
         subscription={"name": sub[1], "valid_to": sub[0].isoformat()} if sub else None,
         birth_date=s.birth_date, photo_url=s.photo_url, source=s.source, notes=s.notes, contract_no=s.contract_no, contract_date=s.contract_date,
+        no_greet=s.no_greet, gift_until=await birthday_gift(db, "student", s.id, today()),
         name_en=s.name_en, gender=s.gender, study_start=s.study_start, sales_user_id=s.sales_user_id, office_user_id=s.office_user_id, user_id=s.user_id, stars=s.stars,
         coins=await coin_balance(db, s.id),
         portal_login=await db.scalar(select(User.login).where(User.id == s.user_id)) if s.user_id else None,

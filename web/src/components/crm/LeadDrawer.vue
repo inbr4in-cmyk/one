@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import CallRecord from '@/components/crm/CallRecord.vue'
 import { useSourceLabel } from '@/composables/useSourceLabel'
-import { computed, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { stageRenamed } from '@/utils/stages'
 import { useRouter } from 'vue-router'
@@ -24,6 +24,7 @@ import { dayLabel, dmy, hm } from '@/utils/dates'
 import { nowMs } from '@/utils/clock'
 import { relativeTime } from '@/utils/format'
 import { formatPhone } from '@/utils/phone'
+import { apiErr } from '@/utils/err'
 import type { Locale } from '@/i18n'
 
 const props = defineProps<{ leadId: number | null; pipelines: Pipeline[] }>()
@@ -210,6 +211,32 @@ async function setSource(code: string) {
   sourceOpen.value = false
   if (!l || !code || code === l.source) return
   updated(await crmApi.patch(l.id, { source: code }))
+  toast.ok(t('common.saved'))
+  await load(l.id)
+}
+const bdEdit = ref(false)
+const bd = reactive({ birth_date: '', child_name: '' })
+function openBd() {
+  bd.birth_date = lead.value?.birth_date ?? ''
+  bd.child_name = lead.value?.child_name ?? ''
+  bdEdit.value = true
+}
+async function saveBd() {
+  const l = lead.value
+  if (!l) return
+  try {
+    updated(await crmApi.patch(l.id, { birth_date: bd.birth_date || null, child_name: bd.child_name.trim() || null }))
+    bdEdit.value = false
+    toast.ok(t('common.saved'))
+    await load(l.id)
+  } catch (e) {
+    toast.error(apiErr(e) ?? t('errors.generic'))
+  }
+}
+async function setNoGreet(v: boolean) {
+  const l = lead.value
+  if (!l) return
+  updated(await crmApi.patch(l.id, { no_greet: v }))
   toast.ok(t('common.saved'))
   await load(l.id)
 }
@@ -456,6 +483,21 @@ watch(() => props.leadId, (id) => id && load(id), { immediate: true })
         <dt>{{ t('nv.ud.noWrite') }}</dt>
         <dd><UiCheck :model-value="!!lead.no_write" :disabled="!canEdit" :label="t('nv.ud.noWrite')" data-testid="lead-no-write" @update:model-value="setNoWrite" /></dd>
         <template v-if="lead.touches"><dt>{{ t('nv.ud.touchesN') }}</dt><dd>{{ lead.touches }}</dd></template>
+        <dt>{{ t('nv.bd.birth') }}</dt>
+        <dd>
+          <div v-if="bdEdit" class="bd-edit">
+            <UiInput v-model="bd.child_name" :label="t('nv.bd.child')" size="sm" />
+            <UiInput v-model="bd.birth_date" type="date" :label="t('nv.bd.birth')" size="sm" />
+            <UiButton size="sm" data-testid="lead-bd-save" @click="saveBd">{{ t('common.save') }}</UiButton>
+          </div>
+          <template v-else>
+            {{ lead.birth_date ? dmy(lead.birth_date, loc) : '—' }}<template v-if="lead.child_name"> · {{ lead.child_name }}</template>
+            <button v-if="canEdit" type="button" class="linkbtn" style="margin-left: 8px" data-testid="lead-bd-edit" @click="openBd">{{ t('common.edit') }}</button>
+          </template>
+          <UiChip v-if="lead.gift_until" tone="ok" small style="margin-left: 6px">{{ t('nv.bd.gift', { d: dmy(lead.gift_until, loc) }) }}</UiChip>
+        </dd>
+        <dt>{{ t('nv.bd.noGreet') }}</dt>
+        <dd><UiCheck :model-value="!!lead.no_greet" :disabled="!canEdit" :label="t('nv.bd.noGreet')" data-testid="lead-no-greet" @update:model-value="setNoGreet" /></dd>
         <template v-if="lead.age"><dt>{{ t('crm.age') }}</dt><dd>{{ lead.age }}</dd></template>
         <template v-if="lead.parent_name"><dt>{{ t('crm.parent') }}</dt><dd>{{ lead.parent_name }}<template v-if="lead.parent_phone"> · {{ formatPhone(lead.parent_phone) }}</template></dd></template>
         <dt>{{ t('students.form.level') }}</dt>
@@ -549,4 +591,5 @@ watch(() => props.leadId, (id) => id && load(id), { immediate: true })
 .lost-box { display: grid; gap: 6px; margin-bottom: 10px }
 .lost-h { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
 .lost-h .linkbtn { margin: 0 }
+.bd-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; }
 </style>

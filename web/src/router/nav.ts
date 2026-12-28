@@ -59,6 +59,7 @@ export const NAV: NavItem[] = [
   { key: 'finance', path: '/finance', icon: 'trend', perm: 'finance.view', group: 'main', section: 'money', page: () => import('@/pages/finance/FinancePage.vue') },
   { key: 'payroll', path: '/payroll', icon: 'salary', perm: 'payroll.view', group: 'main', section: 'money', page: () => import('@/pages/payroll/PayrollPage.vue') },
   { key: 'payments', path: '/payments', icon: 'wallet', perm: 'payments.view', group: 'main', section: 'money', page: () => import('@/pages/payments/PaymentsPage.vue') },
+  { key: 'birthdays', path: '/birthdays', icon: 'gift', perm: 'students.view', group: 'main', section: 'student', page: () => import('@/pages/birthdays/BirthdaysPage.vue') },
   { key: 'debtors', path: '/debtors', icon: 'debt', perm: 'payments.view', group: 'main', section: 'money', page: () => import('@/pages/debtors/DebtorsPage.vue') },
   { key: 'books', path: '/books', route: '/books/:tab(transfers|report)?', icon: 'book', perm: 'books.view', group: 'main', section: 'money', page: () => import('@/pages/books/BooksPage.vue') },
   { key: 'ads', path: '/ads', icon: 'trend', perm: ['finance.view', 'ads.view'], group: 'main', section: 'marketing', page: () => import('@/pages/ads/AdsPage.vue') },

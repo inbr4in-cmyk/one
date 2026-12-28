@@ -35,6 +35,7 @@ class Student(IdMixin, TimestampMixin, ArchiveMixin, Base):
     study_start: Mapped[DateN]  # «Дата начала обучения в школе» (справка); old-CRM students confirm it once
     study_start_ok: Mapped[bool] = mapped_column(default=False, server_default="false")
     birth_date: Mapped[DateN]
+    no_greet: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # «Не поздравлять» (ТЗ 26.12.2026)
     phone: Mapped[StrN] = mapped_column(String(32), index=True, default=None)
     photo_url: Mapped[StrN]
     branch_id: Mapped[int] = fk("branches.id")

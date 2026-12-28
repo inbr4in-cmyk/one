@@ -107,6 +107,9 @@ class Lead(IdMixin, TimestampMixin, ArchiveMixin, Base):
     ad_campaign_how: Mapped[str | None] = mapped_column(String(8), nullable=True, default=None)
     # «Не писать» (owner's ТЗ 26.12.2026): no touches, greetings or robot messages; answers and the trial reminder stay
     no_write: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    birth_date: Mapped[DateN]  # birthday greetings (owner's ТЗ 26.12.2026): of the child when child_name is set
+    child_name: Mapped[str | None] = mapped_column(String(120), default=None)
+    no_greet: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))  # «Не поздравлять»
     # repeated touches: {"n": sent touches, "at": when the last was sent, "task_id": the open touch task, "decide": task id}
     touch: Mapped[dict | None] = mapped_column(JSONB, nullable=True, default=None)
 

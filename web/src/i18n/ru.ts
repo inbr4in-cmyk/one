@@ -66,6 +66,7 @@ const ru = {
     methodist: 'Методист',
     branchdash: 'Дашборд филиала',
     debtors: 'Должники',
+    birthdays: 'Поздравления',
     reports: 'Отчёты',
     ads: 'Реклама',
     quiz: 'Квизы',

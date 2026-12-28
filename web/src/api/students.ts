@@ -52,6 +52,8 @@ export interface Student extends StudentListItem {
   name_en?: string | null
   gender?: 'm' | 'f' | null
   study_start?: string | null
+  no_greet?: boolean
+  gift_until?: string | null
   sales_user_id: number | null
   office_user_id: number | null
   user_id: number | null
@@ -179,7 +181,7 @@ export const studentsApi = {
   list: (f: StudentFilters) => http.get<Page<StudentListItem>>(`/students${qs({ ...f })}`),
   get: (id: number) => http.get<Student>(`/students/${id}`),
   create: (body: StudentIn) => http.post<Student>('/students', body),
-  update: (id: number, body: Partial<StudentIn> & { status?: 'active' | 'waiting' | 'finished' | 'left'; name_en?: string | null; gender?: 'm' | 'f'; study_start?: string; leave_reason?: string | null; return_note?: string | null; left_on?: string | null; return_on?: string | null }) => http.patch<Student>(`/students/${id}`, body),
+  update: (id: number, body: Partial<StudentIn> & { status?: 'active' | 'waiting' | 'finished' | 'left'; name_en?: string | null; gender?: 'm' | 'f'; study_start?: string; no_greet?: boolean; leave_reason?: string | null; return_note?: string | null; left_on?: string | null; return_on?: string | null }) => http.patch<Student>(`/students/${id}`, body),
   leaveDecision: (id: number, body: { left: boolean; reason: string; return_note?: string | null; left_on?: string | null; return_on?: string | null }) =>
     http.post<Student>(`/students/${id}/leave-decision`, body, { silent: true }),
   addGuardian: (id: number, g: GuardianIn) => http.post<Student>(`/students/${id}/guardians`, g),
