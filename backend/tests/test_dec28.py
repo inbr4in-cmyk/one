@@ -26,3 +26,26 @@ async def test_change_lead_source(db, client, owner_h):
     assert r.status_code == 200, r.text and r.json()["source"] == "instagram"
     ev = (await db.scalars(select(LeadEvent).where(LeadEvent.lead_id == lead["id"], LeadEvent.text.like("Источник:%→%")))).all()
     assert len(ev) == 1 and ev[0].meta["was"] == "whatsapp"
+
+
+async def test_connector_gets_call_recording(db, client, owner_h, monkeypatch):
+    """Owner 28.12.2026: his Claude fetches a call's recording through the connector instead of downloading it by hand."""
+    from datetime import UTC, datetime
+
+    from app.models import PhoneCall
+    from app.services import binotel
+    from tests.test_dec07 import _rpc
+
+    async def fake(ext):
+        return b"ID3audio", "audio/mpeg"
+    monkeypatch.setattr(binotel, "record", fake)
+    monkeypatch.setattr(binotel, "ready", lambda: True)
+    c = PhoneCall(external_id="g-9", started_at=datetime.now(UTC), incoming=True, phone="+77010000009", disposition="ANSWER",
+                  answered=True, waitsec=3, billsec=40)
+    db.add(c)
+    await db.commit()
+    path = (await client.post("/api/ai-access", headers=owner_h, json={"name": "Claude"})).json()["path"]
+    got = (await _rpc(client, path, "tools/call", {"name": "school_read", "arguments": {"path": "/crm/calls/record", "params": {"call_id": c.id}}}))["result"]
+    assert not got["isError"] and got["content"][0]["type"] == "audio" and got["content"][0]["mimeType"] == "audio/mpeg"
+    other = (await _rpc(client, path, "tools/call", {"name": "school_read", "arguments": {"path": "/students/1/pdf"}}))["result"]
+    assert other["isError"]

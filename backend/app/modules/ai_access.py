@@ -47,13 +47,16 @@ SECTIONS = {
     "tests", "user-docs", "vocab",
 }
 # Never: files and pictures, Excel, QR codes, videos of answers, and anything that is not plain data.
-DENIED = re.compile(r"(\.xlsx$|/export|/qr$|/video|/content$|/template|/files?(/|$)|/stage-access$|/trial-slots$|/move-options$|^/(?!training/)[^?]*/review$|/record$|/pdf$|/scan$|/contract$)")  # the key of a staff test stays closed too
+DENIED = re.compile(r"(\.xlsx$|/export|/qr$|/video|/content$|/template|/files?(/|$)|/stage-access$|/trial-slots$|/move-options$|^/(?!training/)[^?]*/review$|/pdf$|/scan$|/contract$)")  # the key of a staff test stays closed too
+# Owner, 28.12.2026: the connector may fetch a call's recording (/crm/calls/record?call_id=…), as the owner may listen.
+AUDIO_PATHS = {"/crm/calls/record"}
+MAX_AUDIO = 12 * 1024 * 1024
 SAFE_PATH = re.compile(r"^/[A-Za-z0-9_\-/.]{1,200}$")
 
 INSTRUCTIONS = (
     "One English — школа английского языка в Шымкенте (филиалы «Янги шахар» и «Север»). Это подключение даёт "
     "чтение данных программы школы от имени владельца: ученики, группы, расписание и посещаемость, оплаты, финансы, "
-    "зарплата, лиды CRM, задачи, отчёты, контент-план (/content-plan/items с датами date_from, date_to и статусом). "
+    "зарплата, лиды CRM, задачи, отчёты, контент-план (/content-plan/items с датами date_from, date_to и статусом), запись звонка (/crm/calls/record с call_id из /crm/calls). "
     "Изменять можно задачи, обучение сотрудников, планы, контент-план, настройки бота и отзывы (school_edit, а также "
     "school_create_task и school_create_review); остальное только чтение, удалений нет. Перед созданием задачи найдите id сотрудников в /staff. Сначала вызовите school_sections, чтобы увидеть "
     "список разделов и их параметры, затем school_read с нужным путём. Суммы в тенге (₸), время школы UTC+5, даты в "
@@ -298,7 +301,13 @@ async def _read(request: Request, db: DB, k: AiKey, sess: AuthSession, args: dic
         READ_ONLY.reset(mark)
     await write_audit(db, actor_id=k.user_id, action="ai.read", entity="ai_key", entity_id=k.id, ip=client_ip(request),
                       note=(path + ("?" + "&".join(sorted(query)) if query else ""))[:250], after={"status": r.status_code})
-    if "json" not in r.headers.get("content-type", ""):
+    kind = r.headers.get("content-type", "")
+    if path in AUDIO_PATHS and r.status_code == 200 and kind.startswith("audio/"):
+        if len(r.content) > MAX_AUDIO:
+            return _text("Запись слишком большая для передачи (больше 12 МБ).", True)
+        import base64
+        return {"content": [{"type": "audio", "data": base64.b64encode(r.content).decode(), "mimeType": kind.split(";")[0]}], "isError": False}
+    if "json" not in kind:
         return _text("Этот раздел отдаёт не данные, а файл: прочитать его нельзя.", True)
     if r.status_code >= 400:
         try:
