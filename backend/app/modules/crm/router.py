@@ -86,12 +86,13 @@ class LeadPatch(In):
     branch_id: int | None = None
     buy_on: date | None = None
     ad_campaign_id: str | None = Field(default=None, max_length=64)  # the ad campaign, picked by hand
+    no_write: bool | None = None  # «Не писать» (owner's ТЗ 26.12.2026)
     source: str | None = Field(default=None, max_length=16)  # «Откуда узнал», changed by hand (owner 28.12.2026)
 
 
 PATCH_TITLES = {"full_name": "имя", "phone": "телефон", "age": "возраст", "parent_name": "родитель",
                 "parent_phone": "телефон родителя", "level_id": "уровень", "notes": "заметка", "next_action_at": "следующий шаг",
-                "buy_on": "обещал оплатить"}
+                "buy_on": "обещал оплатить", "no_write": "«Не писать»"}
 
 
 NO_CAMPAIGN = "Выберите рекламную кампанию в карточке лида"
@@ -131,6 +132,8 @@ class LeadCard(BaseModel):
     channel: str | None = None
     conversation_id: int | None = None
     existing_student: dict | None = None  # a student (or a student's parent) already has this phone
+    no_write: bool = False
+    touches: int = 0  # repeated touches sent without an answer
     can_edit: bool = True  # False: the admin left this funnel stage to me for viewing only
     assignee_name: str | None = None
     unanswered: bool = False  # the client wrote last and nobody has answered yet
@@ -206,6 +209,7 @@ async def _cards(db: DB, actor: Actor, leads: list[Lead]) -> list[LeadCard]:
     for x in leads:
         st = stages.get(x.stage_id)
         c = LeadCard(**{k: getattr(x, k) for k in LeadCard.model_fields if hasattr(x, k)})
+        c.touches = int((x.touch or {}).get("n") or 0)
         c.phone, c.parent_phone = _phone(actor, x.phone), _phone(actor, x.parent_phone)
         c.owner_name = owners.get(x.owner_id)
         c.assignee_name = owners.get(x.assignee_id)
@@ -530,6 +534,9 @@ async def patch_lead(lead_id: int, body: LeadPatch, db: DB, actor: Actor = requi
     if "phone" in a:
         from app.services import lead_chat
         await lead_chat.link(db, lead)
+    if a.get("no_write"):
+        from app.services import touches
+        await touches.stop(db, lead, "«Не писать»")
     await db.commit()
     return await _card(db, actor, lead)
 
@@ -554,6 +561,10 @@ async def change_stage(lead_id: int, body: StageIn, db: DB, actor: Actor = requi
     if st is None or st.archived_at:
         raise not_found("Этап")
     kind, note = _lost(body.lost_kind, body.lost_reason) if st.is_lost else (None, None)
+    if st.is_lost:
+        from app.services import touches
+        if why := await touches.lost_blocked(db, lead, kind):
+            raise bad_request(why)
     if st.code == "trial_done":
         raise bad_request("«Пришёл на пробный» ставит учитель отметкой посещаемости")
     if not st.is_lost and st.code != "new" and not crm_svc.quiet(st) and await needs_campaign(db, lead):

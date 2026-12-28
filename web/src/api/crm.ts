@@ -72,6 +72,8 @@ export interface Lead {
   last_activity_at: string | null
   notes: string | null
   is_hot: boolean
+  no_write?: boolean
+  touches?: number
   created_at: string
   /** the client wrote last, nobody answered */
   unanswered?: boolean
@@ -226,7 +228,7 @@ export const crmApi = {
     http.get<Board>(`/crm/board${qs(p)}`),
   create: (body: LeadIn) => http.post<Lead>('/crm/leads', body),
   get: (id: number) => http.get<LeadDetails>(`/crm/leads/${id}`),
-  patch: (id: number, body: Partial<LeadIn> & { is_hot?: boolean; next_action_at?: string | null; buy_on?: string | null; branch_id?: number; assignee_id?: number; ad_campaign_id?: string | null }) =>
+  patch: (id: number, body: Partial<LeadIn> & { is_hot?: boolean; next_action_at?: string | null; buy_on?: string | null; branch_id?: number; assignee_id?: number; ad_campaign_id?: string | null; no_write?: boolean }) =>
     http.patch<Lead>(`/crm/leads/${id}`, body),
   stage: (id: number, stage_id: number, lost?: { kind: LostKind; note: string } | null, silent = false) =>
     http.post<Lead>(`/crm/leads/${id}/stage`, { stage_id, lost_kind: lost?.kind, lost_reason: lost?.note }, { silent }),
@@ -296,4 +298,21 @@ export const callsApi = {
 export interface AdCampaignPick { id: string; name: string; branch_id: number | null; code: string | null; idle: boolean }
 export const adCampaignsApi = {
   list: () => http.get<AdCampaignPick[]>('/crm/ad-campaigns', { silent: true }),
+}
+
+/** «Недожатые» and repeated touches (owner's ТЗ 26.12.2026) */
+export interface UnderdoneRow {
+  id: number; full_name: string; phone: string | null; branch_id: number | null; source: string; stage_id: number; stage_name: string | null
+  stage_color: string | null; lost: boolean; manager: string | null; last_text: string | null; last_dir: 'in' | 'out' | null
+  conversation_id: number | null; last_contact_at: string; days_silent: number; touches: number; no_write: boolean
+  task: { title: string; due_at: string | null } | null
+}
+export type UnderdoneFilter = { days?: number | null; show_lost?: boolean; branch_id?: number | null; manager_id?: number | null; source?: string | null; stage_id?: number | null; no_task?: boolean; q?: string | null }
+export interface TouchCfg { enabled: boolean; branch_ids: number[]; days: number[]; ai: boolean; texts: Record<string, { ru: string; kk: string }>; defaults?: Record<string, { ru: string; kk: string }>; can_edit?: boolean }
+export const underdoneApi = {
+  list: (p: UnderdoneFilter) => http.get<{ summary: { total: number; no_task: number; silent3: number }; items: UnderdoneRow[]; more: number; phones: boolean }>(`/crm/underdone${qs(p)}`),
+  phones: (p: UnderdoneFilter) => http.get<{ phones: string[] }>(`/crm/underdone/phones${qs(p)}`),
+  tasks: (lead_ids: number[], title: string, due_at: string) => http.post<{ made: number }>('/crm/underdone/tasks', { lead_ids, title, due_at }),
+  settings: () => http.get<TouchCfg>('/crm/touches/settings'),
+  save: (b: TouchCfg) => http.put<TouchCfg>('/crm/touches/settings', b),
 }

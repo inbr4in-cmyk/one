@@ -5,7 +5,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { stageRenamed } from '@/utils/stages'
 import { useRouter } from 'vue-router'
-import { UiAvatar, UiButton, UiChip, UiDrawer, UiField, UiIcon, UiInput, UiModal, UiPrompt, UiSegmented, UiSelect, UiSkeleton, UiTextarea } from '@/components/ui'
+import { UiAvatar, UiButton, UiCheck, UiChip, UiDrawer, UiField, UiIcon, UiInput, UiModal, UiPrompt, UiSegmented, UiSelect, UiSkeleton, UiTextarea } from '@/components/ui'
 import LevelTag from '@/components/students/LevelTag.vue'
 import LinkStudentModal from './LinkStudentModal.vue'
 import LostReasonModal from './LostReasonModal.vue'
@@ -210,6 +210,13 @@ async function setSource(code: string) {
   sourceOpen.value = false
   if (!l || !code || code === l.source) return
   updated(await crmApi.patch(l.id, { source: code }))
+  toast.ok(t('common.saved'))
+  await load(l.id)
+}
+async function setNoWrite(v: boolean) {
+  const l = lead.value
+  if (!l) return
+  updated(await crmApi.patch(l.id, { no_write: v }))
   toast.ok(t('common.saved'))
   await load(l.id)
 }
@@ -446,6 +453,9 @@ watch(() => props.leadId, (id) => id && load(id), { immediate: true })
           </template>
         </dd>
         <dt>{{ t('students.form.phone') }}</dt><dd>{{ lead.phone ? formatPhone(lead.phone) : '—' }}</dd>
+        <dt>{{ t('nv.ud.noWrite') }}</dt>
+        <dd><UiCheck :model-value="!!lead.no_write" :disabled="!canEdit" :label="t('nv.ud.noWrite')" data-testid="lead-no-write" @update:model-value="setNoWrite" /></dd>
+        <template v-if="lead.touches"><dt>{{ t('nv.ud.touchesN') }}</dt><dd>{{ lead.touches }}</dd></template>
         <template v-if="lead.age"><dt>{{ t('crm.age') }}</dt><dd>{{ lead.age }}</dd></template>
         <template v-if="lead.parent_name"><dt>{{ t('crm.parent') }}</dt><dd>{{ lead.parent_name }}<template v-if="lead.parent_phone"> · {{ formatPhone(lead.parent_phone) }}</template></dd></template>
         <dt>{{ t('students.form.level') }}</dt>

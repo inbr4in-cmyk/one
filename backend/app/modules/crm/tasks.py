@@ -210,7 +210,7 @@ async def finish_task(task_id: int, body: DoneIn, db: DB, actor: Actor = require
     elif live and t.recurrence == "daily":
         day = max(today(), local(t.due_at).date() if t.due_at else today()) + timedelta(days=1)
         nxt = await _make(db, lead, actor.id, t.title, at_local(day, local(t.due_at or now()).time()), True)
-    elif live and not others:
+    elif live and not others and t.auto_kind != "touch":  # after a touch the programme sets the next one itself
         raise bad_request("Поставьте следующую задачу по лиду")
     t.status, t.done_at = TaskStatus.DONE, now()
     lead.last_activity_at = now()

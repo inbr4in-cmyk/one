@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from sqlalchemy import Boolean, Index, Integer, Numeric, String, UniqueConstraint, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import ArchiveMixin, Base, IdMixin, TimestampMixin
@@ -104,6 +105,10 @@ class Lead(IdMixin, TimestampMixin, ArchiveMixin, Base):
     # code (the campaign's code in the first message) | auto (the only campaign running) | manual (the manager picked it)
     ad_campaign_id: Mapped[str | None] = mapped_column(String(64), nullable=True, default=None)
     ad_campaign_how: Mapped[str | None] = mapped_column(String(8), nullable=True, default=None)
+    # «Не писать» (owner's ТЗ 26.12.2026): no touches, greetings or robot messages; answers and the trial reminder stay
+    no_write: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # repeated touches: {"n": sent touches, "at": when the last was sent, "task_id": the open touch task, "decide": task id}
+    touch: Mapped[dict | None] = mapped_column(JSONB, nullable=True, default=None)
 
 
 class LeadEvent(IdMixin, Base):

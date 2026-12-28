@@ -441,6 +441,14 @@ async def minutely(db: AsyncSession) -> dict:
         except Exception as e:  # noqa: BLE001  never stop the other jobs of the minute
             await db.rollback()
             out["hiring_error"] = str(e)[:200]
+    if await once("touches", 600):  # owner's ТЗ 26.12.2026: repeated touches as manager tasks
+        from app.services import touches as _touches
+        try:
+            out["touches"] = await _touches.tick(db)
+            await db.commit()
+        except Exception as e:  # noqa: BLE001
+            await db.rollback()
+            out["touches_error"] = str(e)[:200]
     if await once("hh", 900):  # owner 27.12.2026: responses on hh.kz come into «Найм»
         from app.services import hh as _hh
         try:

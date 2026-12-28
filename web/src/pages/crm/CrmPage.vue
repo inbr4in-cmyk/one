@@ -12,6 +12,7 @@ import LeadCreateDrawer from '@/components/crm/LeadCreateDrawer.vue'
 import LeadDrawer from '@/components/crm/LeadDrawer.vue'
 import LostReasonModal from '@/components/crm/LostReasonModal.vue'
 import CrmAnalytics from '@/components/crm/CrmAnalytics.vue'
+import CrmUnderdone from '@/components/crm/CrmUnderdone.vue'
 import CrmCalls from '@/components/crm/CrmCalls.vue'
 import CrmTasks from '@/components/crm/CrmTasks.vue'
 import { crmApi, leadTasksApi, type Board, type Lead, type LostKind, type NotLeadRow, type Pipeline, type Stage, type TaskSummary } from '@/api/crm'
@@ -63,6 +64,7 @@ const tabs = computed(() => [
     count: p.code === tab.value ? board.value?.columns.reduce((a, c) => a + (c.stage.is_won || c.stage.is_lost || c.stage.code === 'old' || c.stage.code === 'archive' ? 0 : c.total), 0) : undefined,
   })),
   { value: 'tasks', label: t('nv.lt.title') },
+  { value: 'underdone', label: t('nv.ud.title') },
   { value: 'calls', label: t('nv.calls.title') },
   { value: 'analytics', label: t('crm.tabAnalytics') },
 ])
@@ -86,7 +88,7 @@ async function loadSum() {
   sum.value = await leadTasksApi.summary(branch.filterId).catch(() => sum.value)
 }
 async function load() {
-  if (tab.value === 'analytics' || tab.value === 'tasks' || tab.value === 'calls') return
+  if (tab.value === 'analytics' || tab.value === 'tasks' || tab.value === 'calls' || tab.value === 'underdone') return
   void loadSum()
   const my = ++seq
   loading.value = !board.value || board.value.pipeline.code !== tab.value
@@ -262,6 +264,7 @@ function onCardKey(e: KeyboardEvent, l: Lead) {
   <UiTabs v-model="tab" :items="tabs" :label="t('crm.title')" />
 
   <CrmAnalytics v-if="tab === 'analytics'" />
+  <CrmUnderdone v-else-if="tab === 'underdone'" @open="(id) => (openId = id)" />
   <CrmCalls v-else-if="tab === 'calls'" @open="(id) => (openId = id)" />
   <CrmTasks v-else-if="tab === 'tasks'" ref="tasksView" @open="(id) => (openId = id)" />
   <template v-else>
