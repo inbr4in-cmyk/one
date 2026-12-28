@@ -76,7 +76,13 @@ watch(() => [mode.value, form.date, form.start, form.end], async () => {
     if (seq === optSeq) busyRooms.value = []
   }
 })
-const teacherOptions = computed(() => props.teachers.filter((x) => !l.value || !x.branchIds?.length || x.branchIds.includes(l.value.branch_id)).map((x) => ({ value: x.id, label: x.name })))
+/** Owner, 28.12.2026: a substitute may come from the other branch too; the lesson's own branch comes first. */
+const teacherOptions = computed(() => {
+  const here = (x: TeacherOption) => !l.value || !x.branchIds?.length || x.branchIds.includes(l.value.branch_id)
+  const other = (x: TeacherOption) => (x.branchIds ?? []).map((b) => refs.branches.find((r) => r.id === b)?.name).filter(Boolean).join(', ')
+  return [...props.teachers.filter(here).map((x) => ({ value: x.id, label: x.name })),
+    ...props.teachers.filter((x) => !here(x)).map((x) => ({ value: x.id, label: `${x.name} · ${other(x)}` }))]
+})
 const hhmm = (iso: string) => {
   const d = toSchool(iso)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`

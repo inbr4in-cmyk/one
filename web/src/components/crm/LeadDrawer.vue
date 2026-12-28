@@ -18,6 +18,7 @@ import type { Lesson } from '@/api/academics'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import { useRefsStore } from '@/stores/refs'
+import { useSourcesStore } from '@/stores/sources'
 import { useToastStore } from '@/stores/toast'
 import { dayLabel, dmy, hm } from '@/utils/dates'
 import { nowMs } from '@/utils/clock'
@@ -63,6 +64,7 @@ async function load(id: number) {
   d.value = null
   trialOpen.value = false
   assigneeOpen.value = false
+  sourceOpen.value = false
   try {
     d.value = await crmApi.get(id)
   } catch {
@@ -200,6 +202,17 @@ async function setCampaign(id: string) {
   await load(l.id)
 }
 
+/** Owner, 28.12.2026: «Откуда узнал» can be corrected in the card; the change goes to the lead's history. */
+const sourcesStore = useSourcesStore()
+const sourceOpen = ref(false)
+async function setSource(code: string) {
+  const l = lead.value
+  sourceOpen.value = false
+  if (!l || !code || code === l.source) return
+  updated(await crmApi.patch(l.id, { source: code }))
+  toast.ok(t('common.saved'))
+  await load(l.id)
+}
 const assigneeOpen = ref(false)
 const staffOptions = computed(() => [
   ...(lead.value?.assignee_id ? [] : [{ value: 0, label: t('crm.unassigned') }]),
@@ -424,7 +437,14 @@ watch(() => props.leadId, (id) => id && load(id), { immediate: true })
 
       <h4 class="sec-h">{{ t('crm.data') }}</h4>
       <dl class="kv">
-        <dt>{{ t('crm.sourceLabel') }}</dt><dd>{{ srcLabel(lead.source) }}</dd>
+        <dt>{{ t('crm.sourceLabel') }}</dt>
+        <dd>
+          <UiSelect v-if="sourceOpen" :model-value="lead.source" :options="sourcesStore.options(lead.source)" :label="t('crm.sourceLabel')" size="sm" @update:model-value="setSource" />
+          <template v-else>
+            {{ srcLabel(lead.source) }}
+            <button v-if="canEdit" type="button" class="linkbtn" style="margin-left: 8px" data-testid="lead-source-edit" @click="sourceOpen = true">{{ t('common.edit') }}</button>
+          </template>
+        </dd>
         <dt>{{ t('students.form.phone') }}</dt><dd>{{ lead.phone ? formatPhone(lead.phone) : '—' }}</dd>
         <template v-if="lead.age"><dt>{{ t('crm.age') }}</dt><dd>{{ lead.age }}</dd></template>
         <template v-if="lead.parent_name"><dt>{{ t('crm.parent') }}</dt><dd>{{ lead.parent_name }}<template v-if="lead.parent_phone"> · {{ formatPhone(lead.parent_phone) }}</template></dd></template>

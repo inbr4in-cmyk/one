@@ -86,6 +86,7 @@ class LeadPatch(In):
     branch_id: int | None = None
     buy_on: date | None = None
     ad_campaign_id: str | None = Field(default=None, max_length=64)  # the ad campaign, picked by hand
+    source: str | None = Field(default=None, max_length=16)  # «Откуда узнал», changed by hand (owner 28.12.2026)
 
 
 PATCH_TITLES = {"full_name": "имя", "phone": "телефон", "age": "возраст", "parent_name": "родитель",
@@ -493,6 +494,15 @@ async def patch_lead(lead_id: int, body: LeadPatch, db: DB, actor: Actor = requi
                                    .order_by(AdInsight.day.desc()).limit(1)) if cid else None
             db.add(LeadEvent(lead_id=lead.id, at=now(), kind="note", text=f"Кампания: {name or cid or 'не выбрана'}",
                              actor_id=actor.id, meta={"ad_campaign_id": cid}))
+    if "source" in data:
+        if not data["source"]:
+            data.pop("source")
+        elif data["source"] != lead.source:
+            if not await valid_source(db, data["source"]):
+                raise bad_request("Неизвестный источник")
+            names = {x.code: x.name for x in await list_sources(db)}
+            db.add(LeadEvent(lead_id=lead.id, at=now(), kind="note", actor_id=actor.id, meta={"source": data["source"], "was": lead.source},
+                             text=f"Источник: {names.get(lead.source, lead.source)} → {names.get(data['source'], data['source'])}"))
     if "assignee_id" in data and not data["assignee_id"]:
         raise bad_request("Лид не остаётся без ответственного: выберите другого сотрудника")
     if data.get("assignee_id"):

@@ -125,11 +125,12 @@ async def _get_group(db: DB, actor: Actor, group_id: int, action: str = "view") 
     return g
 
 
-async def _check_teacher(db: DB, teacher_id: int, branch_id: int) -> User:
+async def _check_teacher(db: DB, teacher_id: int, branch_id: int | None) -> User:
+    """branch_id None: any branch (a substitute may come from the other branch, owner 28.12.2026)."""
     t = await db.get(User, teacher_id)
     if t is None or t.kind != UserKind.STAFF or not t.is_active or t.archived_at is not None:
         raise bad_request("Учитель не найден")
-    if not await db.scalar(select(UserBranch.id).where(UserBranch.user_id == t.id, UserBranch.branch_id == branch_id)):
+    if branch_id is not None and not await db.scalar(select(UserBranch.id).where(UserBranch.user_id == t.id, UserBranch.branch_id == branch_id)):
         raise bad_request("Учитель не работает в этом филиале")
     return t
 
@@ -1145,7 +1146,7 @@ async def substitute(lesson_id: int, body: SubstituteIn, db: DB, actor: Actor = 
     actor.ensure_branch("schedule", "view", lesson.branch_id)
     if not await _may_reschedule(db, actor):
         raise forbidden("Ставить замену может только администратор или методист")
-    await _check_teacher(db, body.teacher_id, lesson.branch_id)
+    await _check_teacher(db, body.teacher_id, None)
     if lesson.status == LessonStatus.CANCELLED:
         raise bad_request("Урок отменён")
     # A substitute may be busy with their own lesson at this time: for this one lesson they run both.
