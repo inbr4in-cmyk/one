@@ -222,11 +222,13 @@ async def signals(db: AsyncSession, on: date | None = None) -> list[dict]:
         c = creatives.get(int(key)) if key.isdigit() else None
         if c and c.audience:
             spend_aud[c.audience] = spend_aud.get(c.audience, 0) + s
-    if total:
+    linked_total = sum(spend_aud.values())
+    if linked_total and on.day >= 7:  # shares only once creatives carry spend, and not in the month's first days
         for aud, plan in (cfg.get("aud_shares") or {}).items():
-            fact = 100 * spend_aud.get(aud, 0) / total
+            fact = 100 * spend_aud.get(aud, 0) / linked_total
             if abs(fact - float(plan)) > 10:
                 out.append({"key": f"share:a:{aud}", "kind": "share", "text": f"Аудитория «{aud}»: {fact:.0f}% расхода месяца при плане {float(plan):g}%"})
+    if total and on.day >= 7:
         for br, plan in (cfg.get("branch_shares") or {}).items():
             fact = 100 * spend_br.get(int(br), 0) / total
             if abs(fact - float(plan)) > 10:
@@ -253,13 +255,15 @@ async def signals(db: AsyncSession, on: date | None = None) -> list[dict]:
                         "text": f"Креатив {c.code} одобрен, но не привязан к объявлению"})
     for a in names.values():
         if a["running"] and not a["creative_id"]:
-            out.append({"key": f"noad:{a['ad_id']}", "kind": "noad", "text": f"Объявление «{a['name'] or a['ad_id']}» тратит деньги без креатива"})
+            where = " / ".join(x for x in (a["campaign"], a["adset"]) if x)
+            out.append({"key": f"noad:{a['ad_id']}", "kind": "noad", "ad_id": a["ad_id"],
+                        "text": f"Объявление «{a['name'] or a['ad_id']}» ({where}, id {a['ad_id']}) тратит деньги без креатива"})
     return out
 
 
 async def tick(db: AsyncSession, t: datetime | None = None) -> int:
-    """Once a day from 10:00: each signal makes a task for the targetologists (the review reminder: for the director),
-    never twice a day for the same key."""
+    """Once a day from 10:00: ONE task «Сигналы рекламы» for the targetologists with every signal in its description, and one
+    for the director when creatives wait for approval. A new day's task replaces yesterday's open one."""
     from app.models import Role, Setting, Task, TaskAssignee, User, UserRole
     from app.models.work import TaskStatus
 
@@ -268,34 +272,39 @@ async def tick(db: AsyncSession, t: datetime | None = None) -> int:
     if lt.time() < time(10, 0):
         return 0
     d = lt.date()
-    await autolink(db)
-    sigs = await signals(db, d)
     row = await db.scalar(select(Setting).where(Setting.key == "ad_signals"))
     sent = dict(((row.value or {}).get("v") or {})) if row else {}
-    sent = {k: v for k, v in sent.items() if v >= (d - timedelta(days=7)).isoformat()}
+    if sent.get("day") == d.isoformat():
+        return 0
+    await autolink(db)
+    sigs = await signals(db, d)
     staff = list(await db.execute(select(User.id, Role.code, Role.name).join(UserRole, UserRole.user_id == User.id)
                                   .join(Role, Role.id == UserRole.role_id).where(User.is_active.is_(True), User.archived_at.is_(None),
                                                                                  Role.archived_at.is_(None))))
     targets = sorted({u for u, code, name in staff if code in ("target", "targetologist") or "таргет" in (name or "").lower()})
     owners = sorted({u for u, code, _ in staff if code == "owner"})
+    # yesterday's open signal tasks are replaced by today's
+    for old in await db.scalars(select(Task).where(Task.auto_kind == "ad_signal", Task.status.in_((TaskStatus.NEW, TaskStatus.IN_PROGRESS)))):
+        old.status = TaskStatus.CANCELLED
     n = 0
-    for s in sigs:
-        if sent.get(s["key"]) == d.isoformat():
+    for director, title in ((False, "Сигналы рекламы"), (True, "Креативы ждут одобрения")):
+        part = [x for x in sigs if bool(x.get("director")) == director]
+        who = owners if director else (targets or owners)
+        if not part or not who:
             continue
-        who = owners if s.get("director") else (targets or owners)
-        if not who:
-            continue
-        task = Task(title=s["text"][:255], creator_id=who[0], due_at=at_local(d, time(19, 0)), status=TaskStatus.NEW,
-                    auto_kind="ad_signal", link_type="creative" if s.get("creative_id") else None, link_id=s.get("creative_id"))
+        task = Task(title=f"{title} на {d:%d.%m}: {len(part)}", description="\n".join(f"• {x['text']}" for x in part),
+                    creator_id=who[0], due_at=at_local(d, time(19, 0)), status=TaskStatus.NEW, auto_kind="ad_signal",
+                    link_type="creative" if len(part) == 1 and part[0].get("creative_id") else None,
+                    link_id=part[0].get("creative_id") if len(part) == 1 else None)
         db.add(task)
         await db.flush()
         for u in who:
             db.add(TaskAssignee(task_id=task.id, user_id=u))
-        sent[s["key"]] = d.isoformat()
         n += 1
+    value = {"day": d.isoformat()}
     if row is None:
-        db.add(Setting(key="ad_signals", value={"v": sent}))
+        db.add(Setting(key="ad_signals", value={"v": value}))
     else:
-        row.value = {"v": sent}
+        row.value = {"v": value}
     await db.flush()
     return n

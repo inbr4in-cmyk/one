@@ -2,7 +2,7 @@
 from datetime import time, timedelta
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from app.models import (AdAdInsight, AdCreative, AdInsight, ExternalContact, FxRate, Lead, Role, Task, UserRole)
 from app.modules.inbox.service import receive
@@ -121,8 +121,17 @@ async def test_creatives_flow(db, client, owner_h):
     tt = at_local(t, time(11, 0))
     n = await cr.tick(db, tt)
     await db.commit()
-    assert n >= 2 and await cr.tick(db, tt + timedelta(hours=1)) == 0
-    assert await db.scalar(select(func.count()).select_from(Task).where(Task.auto_kind == "ad_signal")) == n
+    # one task «Сигналы рекламы» with every signal listed (not one task per ad), not twice a day
+    assert n >= 1 and await cr.tick(db, tt + timedelta(hours=1)) == 0
+    tasks = list(await db.scalars(select(Task).where(Task.auto_kind == "ad_signal")))
+    sig = [x for x in tasks if x.title.startswith("Сигналы рекламы")]
+    assert len(sig) == 1 and "id a2" in sig[0].description and "частота" in sig[0].description
+    # the next day's task replaces yesterday's open one
+    assert await cr.tick(db, tt + timedelta(days=1)) >= 1
+    await db.commit()
+    for x in tasks:
+        await db.refresh(x)
+    assert all(x.status == "cancelled" for x in tasks)
 
 
 async def test_connector_creative_is_always_for_approval(db, client, owner_h):
