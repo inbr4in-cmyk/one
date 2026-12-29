@@ -255,7 +255,7 @@ async def ads_insights(since, until, by_age: bool = False, by_ad: bool = False) 
     if by_age:
         params.update(level="account", breakdowns="age", fields="spend,impressions,clicks,actions")
     elif by_ad:  # owner 14.12: each video (ad) inside a campaign
-        params.update(level="ad", fields="ad_id,ad_name,adset_name,campaign_id,spend,impressions,clicks,inline_link_clicks,actions")
+        params.update(level="ad", fields="ad_id,ad_name,adset_name,campaign_id,spend,impressions,reach,clicks,inline_link_clicks,actions")
     out: list[dict] = []
     async with httpx.AsyncClient(timeout=30) as client:
         for _ in range(40):  # pages

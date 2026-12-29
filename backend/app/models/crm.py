@@ -105,6 +105,9 @@ class Lead(IdMixin, TimestampMixin, ArchiveMixin, Base):
     # code (the campaign's code in the first message) | auto (the only campaign running) | manual (the manager picked it)
     ad_campaign_id: Mapped[str | None] = mapped_column(String(64), nullable=True, default=None)
     ad_campaign_how: Mapped[str | None] = mapped_column(String(8), nullable=True, default=None)
+    # the creative of the ad (owner's ТЗ «креативы», 26.12.2026): by its code in the first message, or set by hand
+    ad_creative_id: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None, index=True)
+    ad_creative_how: Mapped[str | None] = mapped_column(String(8), nullable=True, default=None)
     # «Не писать» (owner's ТЗ 26.12.2026): no touches, greetings or robot messages; answers and the trial reminder stay
     no_write: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     birth_date: Mapped[DateN]  # birthday greetings (owner's ТЗ 26.12.2026): of the child when child_name is set
@@ -284,7 +287,60 @@ class AdAdInsight(IdMixin, Base):
     clicks: Mapped[Int]
     link_clicks: Mapped[Int]
     results: Mapped[Int]
+    reach: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # for the frequency (ТЗ креативов)
     synced_at: Mapped[DT]
+
+
+class AdCreative(IdMixin, TimestampMixin, ArchiveMixin, Base):
+    """One creative of the targetologist's library (owner's ТЗ 26.12.2026): the week's number К1–К8, its short code
+    «К3-2812» (written in the ad's greeting after the campaign's code), texts, banner, director's approval."""
+
+    __tablename__ = "ad_creatives"
+
+    week: Mapped[D]  # the Monday
+    num: Mapped[int] = mapped_column(Integer)
+    code: Mapped[str] = mapped_column(String(32), unique=True)
+    old_code: Mapped[StrN]
+    branch_id: Mapped[int | None] = fk("branches.id", nullable=True)  # None: both branches
+    audience: Mapped[str] = mapped_column(String(64), default="")
+    hook: Mapped[TextN]
+    text_ru: Mapped[TextN]
+    text_kk: Mapped[TextN]
+    banner_url: Mapped[StrN]
+    banner_key: Mapped[StrN]
+    story_url: Mapped[StrN]
+    story_key: Mapped[StrN]
+    status: Mapped[str] = mapped_column(String(12), default="draft")  # draft | review | approved | rejected
+    comment: Mapped[TextN]  # the director's
+    created_by: Mapped[IntN]
+    via_ai: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    decided_by: Mapped[IntN]
+    decided_at: Mapped[DTN]
+    review_since: Mapped[DTN]
+
+
+class AdCreativeAd(IdMixin, TimestampMixin, Base):
+    """A Meta ad shows one creative; a creative may run in many ads (groups, both campaigns)."""
+
+    __tablename__ = "ad_creative_ads"
+
+    ad_id: Mapped[str] = mapped_column(String(64), unique=True)
+    creative_id: Mapped[int] = fk("ad_creatives.id")
+    how: Mapped[str] = mapped_column(String(8), default="manual")  # manual | auto (the ad's name holds the code)
+    by: Mapped[IntN]
+
+
+class AdCreativeDecision(IdMixin, TimestampMixin, Base):
+    """The targetologist's decision on a creative for one week of «Итоги по креативам»."""
+
+    __tablename__ = "ad_creative_decisions"
+    __table_args__ = (UniqueConstraint("creative_id", "week"),)
+
+    creative_id: Mapped[int] = fk("ad_creatives.id")
+    week: Mapped[D]
+    decision: Mapped[str] = mapped_column(String(16))  # extend | off | banner | few
+    note: Mapped[TextN]
+    by: Mapped[IntN]
 
 
 class AdAgeInsight(IdMixin, Base):

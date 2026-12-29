@@ -44,7 +44,7 @@ async function load() {
   try {
     if (screen.value === 'settings') {
       cfg.value = await targetApi.settings()
-      form.budget = String(cfg.value.budget)
+      form.budget = String(cfg.value.budget_usd)
       form.unq = Object.fromEntries(cfg.value.kinds.map((k) => [k.code, cfg.value!.unqualified.includes(k.code)]))
     } else {
       data.value = await targetApi.report(screen.value, filter.value)
@@ -133,7 +133,7 @@ const saving = ref(false)
 async function saveSettings() {
   saving.value = true
   try {
-    cfg.value = await targetApi.saveSettings({ budget: Number(form.budget.replace(/\s/g, '')) || 0, unqualified: Object.keys(form.unq).filter((k) => form.unq[k]) })
+    cfg.value = await targetApi.saveSettings({ budget_usd: Number(form.budget.replace(/\s/g, '').replace(',', '.')) || 0, unqualified: Object.keys(form.unq).filter((k) => form.unq[k]) })
     toast.ok(t('common.saved'))
   } finally {
     saving.value = false
@@ -167,7 +167,8 @@ const branchPick = computed(() => [{ value: 0, label: t('nv.adr.unassigned') }, 
       <div class="grid adr-two" style="margin-bottom: 16px">
         <UiCard :title="t('nv.adr.budget')">
           <form class="adr-form" @submit.prevent="saveSettings">
-            <UiInput v-model="form.budget" inputmode="numeric" :label="t('nv.adr.budget') + ', ₸'" :disabled="!me.settings" />
+            <UiInput v-model="form.budget" inputmode="numeric" :label="t('nv.adr.budget') + ', $'" :disabled="!me.settings" />
+            <div v-if="cfg.rate.usd" class="muted adr-s">≈ {{ num(Math.round((Number(form.budget.replace(',', '.')) || 0) * cfg.rate.usd)) }} ₸</div>
             <div class="muted adr-s">{{ t('nv.adr.rate') }}: {{ cfg.rate.usd ? t('nv.adr.rateOn', { r: num(cfg.rate.usd, 2), d: dmy(cfg.rate.day!, loc) }) : '—' }}</div>
             <div class="adr-k">{{ t('nv.adr.unq') }}</div>
             <div class="adr-checks">
@@ -212,8 +213,8 @@ const branchPick = computed(() => [{ value: 0, label: t('nv.adr.unassigned') }, 
   <template v-else-if="screen === 'summary'">
     <div class="grid kpis stagger" style="margin-bottom: 16px">
       <div v-if="data.budget" class="card kpi" :class="{ 'adr-warn': data.budget.warn }">
-        <div class="k">{{ t('nv.adr.budget') }}</div><div class="v num">{{ num(data.budget.left) }} <small>₸</small></div>
-        <div class="muted adr-s">{{ t('nv.adr.spent') }} {{ num(data.budget.spent) }} / {{ num(data.budget.budget) }} ₸</div>
+        <div class="k">{{ t('nv.adr.budget') }}</div><div class="v num">$ {{ num(data.budget.left_usd, 2) }}</div>
+        <div class="muted adr-s">{{ t('nv.adr.spent') }} $ {{ num(data.budget.spent_usd, 2) }} / $ {{ num(data.budget.budget_usd, 2) }}<template v-if="data.budget.budget"> · ≈ {{ num(data.budget.budget) }} ₸</template></div>
         <div v-if="data.budget.warn" class="adr-red adr-s">{{ t('nv.adr.warn') }}</div>
       </div>
       <div class="card kpi"><div class="k">{{ t('nv.adr.spendKzt') }}</div><div class="v num">{{ num(data.total.spend) }}</div><div class="muted adr-s">$ {{ num(data.total.spend_usd, 2) }}</div></div>

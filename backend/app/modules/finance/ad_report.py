@@ -149,7 +149,13 @@ async def target_report(db: DB, actor: Actor = _ads("view"), screen: str = "summ
         cfg = await rep.settings(db)
         month_all = await rep.build(db, d1, d2, None, None)
         spent = round(sum(r["spend"] for r in month_all["rows"]))
-        out["budget"] = {"budget": cfg["budget"], "spent": spent, "left": cfg["budget"] - spent, "warn": spent > 0.9 * cfg["budget"]}
+        spent_usd = round(sum(r["spend_usd"] for r in month_all["rows"]), 2)
+        rate = (await rate_now(db))["usd"]
+        b_usd = cfg["budget_usd"]  # the director's $700 (26.12.2026): kept in dollars like Meta's spend
+        b_kzt = round(b_usd * rate) if rate else None
+        out["budget"] = {"budget_usd": b_usd, "spent_usd": spent_usd, "left_usd": round(b_usd - spent_usd, 2),
+                         "budget": b_kzt, "spent": spent, "left": b_kzt - spent if b_kzt is not None else None,
+                         "warn": spent_usd > 0.9 * b_usd, "rate": rate}
         out["plan"] = await plan_block(db, m, branches)
     out["idle"] = [{"id": c["id"], "name": c["name"], "last_spend": c["last_spend"]} for c in data["campaigns"].values()
                    if idle(c) and c["last_spend"] and c["last_spend"] >= d1 - timedelta(days=31)
@@ -178,7 +184,7 @@ async def settings_view(db: DB, me: dict) -> dict:
 
 
 class SettingsIn(In):
-    budget: int = Field(ge=0, le=1_000_000_000)
+    budget_usd: float = Field(ge=0, le=1_000_000)
     unqualified: list[str] = Field(default_factory=list, max_length=20)
 
 
@@ -190,7 +196,7 @@ async def put_settings(body: SettingsIn, db: DB, actor: Actor = _ads("view")) ->
     if bad:
         raise bad_request("Нет такой причины отказа")
     before = await rep.settings(db)
-    value = {"budget": body.budget, "unqualified": list(dict.fromkeys(body.unqualified))}
+    value = {**await rep.raw(db), "budget_usd": round(body.budget_usd, 2), "unqualified": list(dict.fromkeys(body.unqualified))}
     row = await db.scalar(select(Setting).where(Setting.key == rep.KEY))
     if row is None:
         row = Setting(key=rep.KEY, value={"v": value}, updated_by=actor.id)

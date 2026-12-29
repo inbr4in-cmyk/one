@@ -16,7 +16,7 @@ from app.models.compliance import (
 )
 from app.models.crm import (
     CapiEvent,
-    AdAdInsight, AdCampaign, AdDayNote, BotSession, AdAgeInsight, AdInsight, Conversation, FxRate, ExternalContact, ExternalMessage, Lead, LeadEvent, LeadStage, LeadStageAccess, NotLead, PhoneCall, Pipeline,
+    AdAdInsight, AdCampaign, AdCreative, AdCreativeAd, AdCreativeDecision, AdDayNote, BotSession, AdAgeInsight, AdInsight, Conversation, FxRate, ExternalContact, ExternalMessage, Lead, LeadEvent, LeadStage, LeadStageAccess, NotLead, PhoneCall, Pipeline,
 )
 from app.models.plan import ContentPlanItem, PlanStudents, SalesPlan, SalesPlanNorm, SmmCompetitor, SmmMedia, SmmStat  # noqa: F401
 from app.models.methodist import MethodistMark, ParentFeedback  # noqa: F401

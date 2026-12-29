@@ -66,6 +66,8 @@ export interface Lead {
   buy_on?: string | null
   /** the Meta campaign the lead came from: by the code in the first message, auto or picked by hand */
   ad_campaign_id?: string | null
+  ad_creative_id?: number | null
+  ad_creative_how?: string | null
   ad_campaign_how?: 'code' | 'auto' | 'manual' | null
   /** a «таргет» lead without a campaign: it stays on «Новая заявка» */
   needs_campaign?: boolean
@@ -232,7 +234,7 @@ export const crmApi = {
     http.get<Board>(`/crm/board${qs(p)}`),
   create: (body: LeadIn) => http.post<Lead>('/crm/leads', body),
   get: (id: number) => http.get<LeadDetails>(`/crm/leads/${id}`),
-  patch: (id: number, body: Partial<LeadIn> & { is_hot?: boolean; next_action_at?: string | null; buy_on?: string | null; branch_id?: number; assignee_id?: number; ad_campaign_id?: string | null; no_write?: boolean; birth_date?: string | null; child_name?: string | null; no_greet?: boolean }) =>
+  patch: (id: number, body: Partial<LeadIn> & { is_hot?: boolean; next_action_at?: string | null; buy_on?: string | null; branch_id?: number; assignee_id?: number; ad_campaign_id?: string | null; ad_creative_id?: number | null; no_write?: boolean; birth_date?: string | null; child_name?: string | null; no_greet?: boolean }) =>
     http.patch<Lead>(`/crm/leads/${id}`, body),
   stage: (id: number, stage_id: number, lost?: { kind: LostKind; note: string } | null, silent = false) =>
     http.post<Lead>(`/crm/leads/${id}/stage`, { stage_id, lost_kind: lost?.kind, lost_reason: lost?.note }, { silent }),

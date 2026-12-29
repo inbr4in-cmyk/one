@@ -3,6 +3,8 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiCard, UiEmptyState, UiInput, UiSkeleton, UiTabs } from '@/components/ui'
 import TargetReport from '@/components/ads/TargetReport.vue'
+import CreativesTab from '@/components/ads/CreativesTab.vue'
+import { useRoute } from 'vue-router'
 import { adsApi, type AdsReport } from '@/api/ads'
 import { useToastStore } from '@/stores/toast'
 import type { Locale } from '@/i18n'
@@ -16,8 +18,10 @@ const f = reactive({ from: isoDate(new Date(now.getFullYear(), now.getMonth(), 1
 const data = ref<AdsReport | null>(null)
 const loading = ref(true)
 const syncing = ref(false)
-const tab = ref<'report' | 'target'>('report')
-const tabs = computed(() => [{ value: 'report' as const, label: t('nv.adr.tabReport') }, { value: 'target' as const, label: t('nv.adr.tabTarget') }])
+const route = useRoute()
+const tab = ref<'report' | 'target' | 'creatives'>(route.query.tab === 'creatives' || route.query.tab === 'target' ? route.query.tab : 'report')
+watch(() => route.query.tab, (v) => { if (v === 'creatives' || v === 'target') tab.value = v })
+const tabs = computed(() => [{ value: 'report' as const, label: t('nv.adr.tabReport') }, { value: 'target' as const, label: t('nv.adr.tabTarget') }, { value: 'creatives' as const, label: t('nv.cr.tab') }])
 
 async function load() {
   loading.value = true
@@ -56,6 +60,7 @@ const maxSpend = computed(() => Math.max(1, ...(data.value?.days ?? []).map((d) 
   </div>
   <div class="toolbar"><UiTabs v-model="tab" :items="tabs" :label="t('nav.ads')" /></div>
   <TargetReport v-if="tab === 'target'" />
+  <CreativesTab v-else-if="tab === 'creatives'" />
   <template v-else>
   <div class="toolbar">
     <UiInput v-model="f.from" type="date" :max="f.to" class="tb-date" :aria-label="t('payments.from')" />

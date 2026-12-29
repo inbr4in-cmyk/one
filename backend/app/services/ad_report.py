@@ -18,7 +18,12 @@ from app.services.clock import local, local_range
 from app.services.target import config
 
 KEY = "ad_report"
-BUDGET = 300_000
+BUDGET = 300_000  # the old budget in tenge, before the director's $700 (26.12.2026)
+BUDGET_USD = 700
+AUDIENCES = ["Пробный урок", "Дети", "Подростки", "Взрослые вечер"]
+# The creatives' settings (ТЗ 26.12.2026), the director's defaults from the targetologist's sheet
+CREATIVE_DEFAULTS = {"audiences": AUDIENCES, "aud_shares": {"Пробный урок": 30, "Дети": 25, "Взрослые вечер": 25, "Подростки": 20},
+                     "branch_shares": {}, "cpl_k": 1.5, "freq_max": 3.0, "per_week": 8, "few": 5, "folder": ""}
 NONE = ""  # «без кампании» / «не распределено»
 COUNTS = ("spend_usd", "spend", "impressions", "clicks", "results", "leads", "targeted", "booked", "visited", "paid", "revenue")
 
@@ -28,8 +33,18 @@ async def settings(db: AsyncSession) -> dict:
     v = (row.value or {}).get("v") if row else None
     v = v if isinstance(v, dict) else {}
     kinds = v.get("unqualified")
-    return {"budget": int(v.get("budget") or BUDGET),
-            "unqualified": [k for k in kinds if k in crm_svc.LOST_KINDS] if isinstance(kinds, list) else list(crm_svc.LOST_KINDS)}
+    out = {"budget": int(v.get("budget") or BUDGET),
+           "budget_usd": float(v["budget_usd"]) if v.get("budget_usd") is not None else float(BUDGET_USD),
+           "unqualified": [k for k in kinds if k in crm_svc.LOST_KINDS] if isinstance(kinds, list) else list(crm_svc.LOST_KINDS)}
+    for k, d in CREATIVE_DEFAULTS.items():
+        out[k] = v.get(k) if isinstance(v.get(k), type(d)) or (isinstance(d, float) and isinstance(v.get(k), int)) else d
+    return out
+
+
+async def raw(db: AsyncSession) -> dict:
+    row = await db.scalar(select(Setting).where(Setting.key == KEY))
+    v = (row.value or {}).get("v") if row else None
+    return dict(v) if isinstance(v, dict) else {}
 
 
 def _derive(r: dict) -> dict:
@@ -59,9 +74,16 @@ def add(into: dict, r: dict) -> None:
         into[k] += r[k]
 
 
-async def build(db: AsyncSession, d1: date, d2: date, branches: set[int] | None, campaign_id: str | None) -> dict:
-    """Every day × branch × campaign row of d1..d2 (zeros for an empty day), for the branches given (None: all)."""
+async def build(db: AsyncSession, d1: date, d2: date, branches: set[int] | None, campaign_id: str | None,
+                by_creative: bool = False) -> dict:
+    """Every day × branch × campaign row of d1..d2 (zeros for an empty day), for the branches given (None: all).
+    by_creative (ТЗ креативов 26.12.2026): the same rows by creative instead of campaign: Meta's numbers per ad, the
+    leads by their creative; the key is the creative's id as text, «noad:» for ads without a creative."""
     camps = {c["id"]: c for c in await campaigns(db)}
+    ad_creative: dict[str, int] = {}
+    if by_creative:
+        from app.models import AdCreativeAd
+        ad_creative = dict((await db.execute(select(AdCreativeAd.ad_id, AdCreativeAd.creative_id))).all())
     cfg = await settings(db)
     code, _ = await config(db)
     rows: dict[tuple, dict] = {}
@@ -74,12 +96,19 @@ async def build(db: AsyncSession, d1: date, d2: date, branches: set[int] | None,
         return rows.setdefault((day, branch or 0, cid or NONE), zero())
 
     usd = await fx.rates(db, d1, d2)
-    for x in await db.scalars(select(AdInsight).where(AdInsight.day >= d1, AdInsight.day <= d2)):
-        c = cell(x.day, (camps.get(x.campaign_id) or {}).get("branch_id"), x.campaign_id)
+    if by_creative:
+        from app.models import AdAdInsight
+        meta_rows = await db.scalars(select(AdAdInsight).where(AdAdInsight.day >= d1, AdAdInsight.day <= d2))
+    else:
+        meta_rows = await db.scalars(select(AdInsight).where(AdInsight.day >= d1, AdInsight.day <= d2))
+    currency = {cid: cur for cid, cur in (await db.execute(select(AdInsight.campaign_id, AdInsight.currency).distinct()))}
+    for x in meta_rows:
+        key = (str(ad_creative[x.ad_id]) if x.ad_id in ad_creative else "noad:") if by_creative else x.campaign_id
+        c = cell(x.day, (camps.get(x.campaign_id) or {}).get("branch_id"), key)
         if c is None:
             continue
         spend = float(x.spend)
-        if (x.currency or "").upper() == "KZT":
+        if (getattr(x, "currency", None) or currency.get(x.campaign_id) or "").upper() == "KZT":
             c["spend"] += spend
         else:
             c["spend_usd"] += spend
@@ -93,7 +122,8 @@ async def build(db: AsyncSession, d1: date, d2: date, branches: set[int] | None,
                                                                        crm_svc.not_return()))}
 
         def where(x: Lead) -> tuple[int | None, str | None]:
-            return x.branch_id or (camps.get(x.ad_campaign_id) or {}).get("branch_id"), x.ad_campaign_id
+            return (x.branch_id or (camps.get(x.ad_campaign_id) or {}).get("branch_id"),
+                    (str(x.ad_creative_id) if x.ad_creative_id else NONE) if by_creative else x.ad_campaign_id)
 
         lost = {s.id for s in await db.scalars(select(LeadStage).where(LeadStage.is_lost.is_(True)))}
         unq = set(cfg["unqualified"])

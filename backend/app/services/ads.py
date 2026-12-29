@@ -88,6 +88,7 @@ async def _sync_ads(db: AsyncSession, since: date, until: date) -> int:
         x.ad_name, x.adset_name = str(r.get("ad_name") or "")[:255], str(r.get("adset_name") or "")[:255]
         x.campaign_id = str(r.get("campaign_id") or "")[:64]
         x.spend, x.impressions = _money(r.get("spend")), _int(r.get("impressions"))
+        x.reach = _int(r.get("reach"))  # the creatives' frequency (ТЗ 26.12.2026)
         x.clicks, x.link_clicks = _int(r.get("clicks")), _int(r.get("inline_link_clicks"))
         x.results = sum(actions.get(k, 0) for k in meta.RESULT_ACTIONS)
         x.synced_at = now()

@@ -109,7 +109,7 @@ async def test_target_report(db, client, owner_h):
     assert r.status_code == 200 and r.headers["content-type"].startswith("application/vnd.openxml")
 
     m = (await client.get("/api/ads/target-report?screen=summary", headers=owner_h)).json()
-    assert m["budget"]["budget"] == 300_000 and m["budget"]["left"] == 300_000 - m["budget"]["spent"]
+    assert m["budget"]["budget_usd"] == 700 and m["budget"]["left_usd"] == round(700 - m["budget"]["spent_usd"], 2)
     assert m["plan"]["rows"][-1]["branch"] == "Итого"
 
     cfg = (await client.get("/api/ads/target-report?screen=settings", headers=owner_h)).json()
@@ -127,7 +127,7 @@ async def test_target_report(db, client, owner_h):
     await db.commit()
     h = await login(client, "+77015552100")
     assert (await client.get(f"/api/ads/target-report?screen=days&{q}", headers=h)).status_code == 200
-    assert (await client.put("/api/ads/target-report/settings", headers=h, json={"budget": 1, "unqualified": []})).status_code == 403
+    assert (await client.put("/api/ads/target-report/settings", headers=h, json={"budget_usd": 1, "unqualified": []})).status_code == 403
     assert (await client.put("/api/ads/target-report/campaigns/c2", headers=h, json={"branch_id": yangi})).status_code == 403
     r = await client.put("/api/ads/target-report/campaigns/c2", headers=h, json={"code": "С1", "goal": "Взрослые IELTS"})
     assert r.status_code == 200 and r.json()["goal"] == "Взрослые IELTS"
@@ -139,8 +139,8 @@ async def test_target_report(db, client, owner_h):
     assert await db.scalar(select(AuditLog.id).where(AuditLog.action == "ad_report.note"))
 
     # The owner changes the rule: only «Не клиент» makes a lead not a target one
-    r = await client.put("/api/ads/target-report/settings", headers=owner_h, json={"budget": 200_000, "unqualified": ["not_client"]})
-    assert r.status_code == 200 and r.json()["budget"] == 200_000
+    r = await client.put("/api/ads/target-report/settings", headers=owner_h, json={"budget_usd": 650, "unqualified": ["not_client"]})
+    assert r.status_code == 200 and r.json()["budget_usd"] == 650
     assert (await client.get(f"/api/ads/target-report?screen=summary&{q}", headers=owner_h)).json()["total"]["targeted"] == 3
 
     # A branch admin: the summary and campaigns of his branch only

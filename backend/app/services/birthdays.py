@@ -308,7 +308,7 @@ async def remind(db: AsyncSession, t: datetime) -> int:
     n = 0
     lt = local(t)
     for case in await db.scalars(select(BirthdayCase).where(BirthdayCase.status == "open", BirthdayCase.task_id.is_not(None),
-                                                            BirthdayCase.created_at >= t - timedelta(days=2))):
+                                                            BirthdayCase.day >= lt.date() - timedelta(days=2))):
         task = await db.get(Task, case.task_id)
         if task is None or task.status in (TaskStatus.DONE, TaskStatus.CANCELLED):
             continue

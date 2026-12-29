@@ -13,6 +13,7 @@ import TrialPicker from './TrialPicker.vue'
 import LeadTasks from './LeadTasks.vue'
 import DiagPanel from '@/components/diag/DiagPanel.vue'
 import InboxThread from '@/components/inbox/InboxThread.vue'
+import { creativesApi } from '@/api/ads'
 import { adCampaignsApi, crmApi, type AdCampaignPick, type Lead, type LeadDetails, type LostKind, type Pipeline, type Stage } from '@/api/crm'
 import type { Lesson } from '@/api/academics'
 import { ApiError } from '@/api/http'
@@ -200,6 +201,24 @@ async function setCampaign(id: string) {
   const l = lead.value
   if (!l || !id || id === l.ad_campaign_id) return
   updated(await crmApi.patch(l.id, { ad_campaign_id: id }))
+  await load(l.id)
+}
+
+/** Creative (ТЗ 26.12.2026): set by the code in the first message, or by hand. */
+const creatives = ref<{ id: number; code: string; audience: string }[]>([])
+const showCreative = computed(() => showCampaign.value || !!lead.value?.ad_creative_id)
+watch(showCreative, async (v) => {
+  if (v && !creatives.value.length) creatives.value = await creativesApi.pick().catch(() => [])
+}, { immediate: true })
+const creativeOptions = computed(() => [
+  ...(lead.value?.ad_creative_id ? [] : [{ value: 0, label: t('nv.cr.pick') }]),
+  ...creatives.value.map((c) => ({ value: c.id, label: `${c.code} · ${c.audience}` })),
+])
+const creativeName = computed(() => creatives.value.find((c) => c.id === lead.value?.ad_creative_id)?.code ?? '')
+async function setCreative(id: number) {
+  const l = lead.value
+  if (!l || !id || id === l.ad_creative_id) return
+  updated(await crmApi.patch(l.id, { ad_creative_id: id }))
   await load(l.id)
 }
 
@@ -523,6 +542,13 @@ watch(() => props.leadId, (id) => id && load(id), { immediate: true })
           <dd :class="{ 'adr-need': lead.needs_campaign }">
             <UiSelect v-if="canEdit && !lead.student_id" :model-value="lead.ad_campaign_id ?? ''" :options="campaignOptions" :label="t('nv.adr.campaign')" size="sm" @update:model-value="setCampaign" />
             <template v-else>{{ campaignName || '—' }}</template>
+          </dd>
+        </template>
+        <template v-if="showCreative">
+          <dt>{{ t('nv.cr.creative') }}</dt>
+          <dd>
+            <UiSelect v-if="canEdit && !lead.student_id" :model-value="lead.ad_creative_id ?? 0" :options="creativeOptions" :label="t('nv.cr.creative')" size="sm" @update:model-value="(v) => setCreative(Number(v))" />
+            <template v-else>{{ creativeName || '—' }}</template>
           </dd>
         </template>
         <template v-if="lead.trial_at"><dt>{{ t('crm.trial') }}</dt><dd class="num">{{ dayLabel(lead.trial_at, loc) }} · {{ hm(lead.trial_at, loc) }}

@@ -166,7 +166,9 @@ TOOLS = [
                        "обучение сотрудников (POST /training/courses, POST /training/courses/{id}/materials, POST /training/tests, "
                        "PUT /training/tests/{id}, PUT /training/test-attempts/{id}/review, POST /training/test-attempts/{id}/retake), "
                        "планы (PATCH /plans/week, PUT /plans/norm), контент-план (PATCH /content-plan/items/{id}), бот (PUT /bot — "
-                       "весь объект config из GET /bot; POST /bot/test — проверка ответа), отзывы (POST /gis-reviews). "
+                       "весь объект config из GET /bot; POST /bot/test — проверка ответа), отзывы (POST /gis-reviews), "
+                       "креативы рекламы (POST /ads/creatives: week ГГГГ-ММ-ДД, num, audience, hook, text_ru, text_kk, banner_url, "
+                       "story_url, branch_id; только после «да» директора, статус всегда «На одобрении», одобрить нельзя). "
                        "Перед изменением прочитайте запись через school_read и отправьте полные поля. Удаления нет.",
         "inputSchema": {
             "type": "object",
@@ -191,6 +193,7 @@ EDITS = [
     ("PATCH", r"/content-plan/items/\d+"),
     ("PUT", r"/bot"), ("POST", r"/bot/test"),
     ("POST", r"/gis-reviews"),
+    ("POST", r"/ads/creatives"),  # owner 26.12.2026: Thursday's creatives, always «На одобрении», after the director's «да»
 ]
 
 

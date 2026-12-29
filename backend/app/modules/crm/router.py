@@ -86,6 +86,7 @@ class LeadPatch(In):
     branch_id: int | None = None
     buy_on: date | None = None
     ad_campaign_id: str | None = Field(default=None, max_length=64)  # the ad campaign, picked by hand
+    ad_creative_id: int | None = None  # the creative (ТЗ 26.12.2026): by its code, or by hand
     no_write: bool | None = None  # «Не писать» (owner's ТЗ 26.12.2026)
     birth_date: date | None = None  # birthday greetings (ТЗ 26.12.2026): the child's when child_name is set
     child_name: str | None = Field(default=None, max_length=120)
@@ -155,6 +156,8 @@ class LeadCard(BaseModel):
     archived_at: datetime | None = None  # in the «Архив» column (owner, 15.12.2026)
     ad_campaign_id: str | None = None  # the Meta campaign the lead came from: by code, auto or by hand (ТЗ 20.12.2026)
     ad_campaign_how: str | None = None
+    ad_creative_id: int | None = None
+    ad_creative_how: str | None = None
     needs_campaign: bool = False  # a «таргет» lead without a campaign stays on «Новая заявка»
 
 
@@ -511,6 +514,18 @@ async def patch_lead(lead_id: int, body: LeadPatch, db: DB, actor: Actor = requi
                                    .order_by(AdInsight.day.desc()).limit(1)) if cid else None
             db.add(LeadEvent(lead_id=lead.id, at=now(), kind="note", text=f"Кампания: {name or cid or 'не выбрана'}",
                              actor_id=actor.id, meta={"ad_campaign_id": cid}))
+    if "ad_creative_id" in data:
+        from app.models import AdCreative
+
+        crid = data["ad_creative_id"] or None
+        cr = await db.get(AdCreative, crid) if crid else None
+        if crid and (cr is None or cr.archived_at is not None):
+            raise not_found("Креатив")
+        data["ad_creative_id"] = crid
+        if crid != lead.ad_creative_id:
+            lead.ad_creative_how = "manual" if crid else None
+            db.add(LeadEvent(lead_id=lead.id, at=now(), kind="note", text=f"Креатив: {cr.code if cr else 'не выбран'}",
+                             actor_id=actor.id, meta={"ad_creative_id": crid}))
     if "source" in data:
         if not data["source"]:
             data.pop("source")

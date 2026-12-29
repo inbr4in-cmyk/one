@@ -95,6 +95,9 @@ async def _link_title(db: DB, kind: str | None, ref: int | None) -> str | None:
         row = (await db.execute(select(Lesson.starts_at, Group.name).outerjoin(Group, Group.id == Lesson.group_id)
                                 .where(Lesson.id == ref))).first()
         return f"{row[1] or 'Урок'} {local(row[0]).strftime('%d.%m %H:%M')}" if row else None
+    if kind == "creative":
+        from app.models import AdCreative
+        return await db.scalar(select(AdCreative.code).where(AdCreative.id == ref))
     if kind == "birthday":
         from app.models import BirthdayCase
         return await db.scalar(select(BirthdayCase.name).where(BirthdayCase.id == ref))

@@ -104,6 +104,8 @@ async def _link_lead(db: AsyncSession, contact: ExternalContact, branch_id: int,
     contact.lead_id = lead.id
     await db.flush()
     await attach(db, lead, text, (await config(db))[0])  # the ad campaign by its code (ТЗ таргетолога, 20.12.2026)
+    from app.services import creatives
+    await creatives.attach(db, lead, text)  # and the creative by its code «(Я1-К3-2812)» (ТЗ креативов, 26.12.2026)
     return lead
 
 
