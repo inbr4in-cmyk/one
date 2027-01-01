@@ -1,0 +1,1 @@
+import{ct as e,rt as t}from"./vue-i18n-BLjd3UYD.js";var n=new Map;function r(e,r){return n.has(e)||n.set(e,t(r())),n.get(e)}function i(t,n){return e(r(t,()=>({v:n()})),`v`)}function a(){n.clear()}export{i as n,a as r,r as t};

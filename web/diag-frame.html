@@ -1,0 +1,16 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>One English</title></head>
+<body><script>
+// «Диагностика»: the school's test page runs here, in a sandbox with its own origin-less document (see nginx: CSP sandbox).
+// The platform page sends the test's HTML once; nothing else is accepted.
+(function () {
+  if (window.parent === window) return;
+  var done = false;
+  window.addEventListener('message', function (e) {
+    if (done || e.source !== window.parent || !e.data || e.data.oe !== 'html' || typeof e.data.html !== 'string') return;
+    done = true;
+    document.open(); document.write(e.data.html); document.close();
+  });
+  window.parent.postMessage({ oe: 'ready' }, '*');
+})();
+</script></body></html>
