@@ -101,6 +101,8 @@ async def _link_title(db: DB, kind: str | None, ref: int | None) -> str | None:
     if kind == "birthday":
         from app.models import BirthdayCase
         return await db.scalar(select(BirthdayCase.name).where(BirthdayCase.id == ref))
+    if kind == "closure_ask":
+        return "Отметить в расписании"
     if kind == "candidate":
         from app.models.hiring import Candidate
         return await db.scalar(select(Candidate.full_name).where(Candidate.id == ref))

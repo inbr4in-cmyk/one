@@ -32,6 +32,7 @@ from app.models.learning import (
     Attendance,
     BalanceEntry,
     Freeze,
+    SchoolClosure,
     Group,
     GroupMember,
     Homework,

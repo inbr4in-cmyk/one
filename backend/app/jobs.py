@@ -457,6 +457,14 @@ async def minutely(db: AsyncSession) -> dict:
         except Exception as e:  # noqa: BLE001
             await db.rollback()
             out["ad_signals_error"] = str(e)[:200]
+    if await once("closures", 120):  # owner's ТЗ 01.01.2027: messages about days off, the holiday question to the admins
+        from app.services import closures as _cl
+        try:
+            out["closures"] = await _cl.tick(db)
+            await db.commit()
+        except Exception as e:  # noqa: BLE001
+            await db.rollback()
+            out["closures_error"] = str(e)[:200]
     if await once("birthdays", 300):  # owner's ТЗ 26.12.2026: greetings in the chats, WhatsApp tasks for the office
         from app.services import birthdays as _bd
         try:

@@ -80,6 +80,7 @@ export interface Lesson {
   ends_at: string
   status: 'planned' | 'done' | 'cancelled'
   cancel_reason: string | null
+  closure_id?: number | null
   attendance_marked_at: string | null
   topic: string | null
   /** Speaking Club: the methodist's topic, and the speaker's report after the lesson */
@@ -262,4 +263,19 @@ export const academicsApi = {
   submissions: (id: number) => http.get<HomeworkSubmission[]>(`/homework/${id}/submissions`),
   check: (id: number, studentId: number, body: { grade: number | null; comment: string | null }) =>
     http.put<void>(`/homework/${id}/submissions/${studentId}`, body, { silent: true }),
+}
+
+/** «Школа не работает» (owner's ТЗ 01.01.2027): days off, holidays, vacations; mass cancelling. */
+export type ClosureKind = 'weekend' | 'holiday' | 'vacation'
+export interface Closure { id: number; kind: ClosureKind; kind_name: string; reason: string; label: string; date_from: string; date_to: string; branch_id: number | null; branch: string | null; lessons: number; by: string | null; at: string }
+export interface ClosurePreview { rows: { day: string; branch_id: number; branch: string; lessons: number }[]; total: number }
+export interface ClosureRange { date_from: string; date_to: string; branch_id: number | null }
+export const closuresApi = {
+  list: (f: { date_from: string; date_to: string; branch_id?: number | null }) =>
+    http.get<{ items: Closure[]; can_edit: boolean; whole_school: boolean }>(`/closures${qs(f)}`, { silent: true }),
+  preview: (b: ClosureRange) => http.post<ClosurePreview>('/closures/preview', b),
+  create: (b: ClosureRange & { kind: ClosureKind; reason: string }) => http.post<Closure>('/closures', b),
+  remove: (id: number) => http.delete<{ lessons_back: number; lessons_busy: number }>(`/closures/${id}`),
+  bulkPreview: (b: ClosureRange & { teacher_id?: number | null; group_id?: number | null }) => http.post<ClosurePreview>('/lessons/bulk-cancel?preview=true', b),
+  bulk: (b: ClosureRange & { teacher_id?: number | null; group_id?: number | null; reason: string }) => http.post<{ cancelled: number }>('/lessons/bulk-cancel', b),
 }

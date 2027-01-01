@@ -5,7 +5,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { UiButton, UiChip, UiEmptyState, UiIcon, UiInput, UiSelect, UiSkeleton } from '@/components/ui'
-import { academicsApi, type Lesson } from '@/api/academics'
+import { academicsApi, closuresApi, type Closure, type Lesson } from '@/api/academics'
+import ClosureModal from '@/components/schedule/ClosureModal.vue'
 import { useBranchStore } from '@/stores/branch'
 import { useRefsStore } from '@/stores/refs'
 import { addDays, dayLabel, hm, isoDate, parseDate, schoolNow } from '@/utils/dates'
@@ -30,8 +31,19 @@ const people = computed(() => {
 })
 const shown = computed(() => (who.value && people.value.some((p) => p.value === who.value) ? lessons.value.filter((l) => l.teacher_id === who.value) : lessons.value))
 
+/* «Школа не работает» (owner's ТЗ 01.01.2027): the day's mark, and the window to set or lift it */
+const closures = ref<Closure[]>([])
+const clRights = ref({ edit: false, school: false })
+const clOpen = ref(false)
+async function loadClosures() {
+  const r = await closuresApi.list({ date_from: date.value, date_to: date.value, branch_id: branch.filterId }).catch(() => null)
+  closures.value = r?.items ?? []
+  clRights.value = { edit: !!r?.can_edit, school: !!r?.whole_school }
+}
+
 async function load() {
   loading.value = true
+  void loadClosures()
   try {
     lessons.value = await academicsApi.lessons({ from: date.value, to: date.value, branch_id: branch.filterId })
   } catch {
@@ -66,10 +78,13 @@ const isToday = computed(() => date.value === isoDate(schoolNow()))
     <UiButton size="sm" icon="arrow" :aria-label="t('attendance.nextDay')" @click="shift(1)" />
     <UiButton v-if="!isToday" size="sm" variant="ghost" @click="date = isoDate(schoolNow())">{{ t('schedule.today') }}</UiButton>
     <span class="muted">{{ dayLabel(parseDate(date), loc, { weekday: 'long', day: 'numeric', month: 'long' }) }}</span>
+    <UiButton v-if="clRights.edit" size="sm" icon="cal" data-testid="cl-open" @click="clOpen = true">{{ t('nv.cl.title') }}</UiButton>
     <span class="sp" />
     <UiSelect v-if="people.length > 2" v-model="who" :options="people" :label="t('nv.att.who')" data-testid="att-who" />
   </div>
 
+  <div v-for="c in closures" :key="c.id" class="cl-band" data-testid="cl-band">{{ c.label }}</div>
+  <ClosureModal v-model:open="clOpen" mode="closure" :day="date" :branch-id="branch.filterId" :whole-school="clRights.school" :existing="closures" @done="load" />
   <div v-if="loading" class="grid lesson-cards"><div v-for="i in 3" :key="i" class="card" style="padding: 16px"><UiSkeleton :lines="2" /></div></div>
   <div v-else-if="shown.length" class="grid lesson-cards stagger">
     <button v-for="l in shown" :key="l.id" type="button" class="card lesson-card" :class="{ live: live(l) }" @click="router.push(`/attendance/${l.id}`)">
@@ -85,3 +100,7 @@ const isToday = computed(() => date.value === isoDate(schoolNow()))
   </div>
   <UiEmptyState v-else large icon="check" :title="t('attendance.noLessons')" :text="t('attendance.noLessonsText')" />
 </template>
+
+<style scoped>
+.cl-band { margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: color-mix(in srgb, var(--red) 10%, transparent); color: var(--red-ink, #b3261e); font-weight: 600; }
+</style>

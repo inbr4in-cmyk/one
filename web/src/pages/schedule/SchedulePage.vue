@@ -7,7 +7,8 @@ import { UiButton, UiCard, UiIcon, UiSegmented, UiSkeleton } from '@/components/
 import LessonModal from '@/components/schedule/LessonModal.vue'
 import LessonCreateModal from '@/components/schedule/LessonCreateModal.vue'
 import BackfillModal from '@/components/schedule/BackfillModal.vue'
-import { academicsApi, COURSE_KINDS, KIND_ICON, type Group, type Lesson, type LessonKind } from '@/api/academics'
+import ClosureModal from '@/components/schedule/ClosureModal.vue'
+import { academicsApi, closuresApi, COURSE_KINDS, KIND_ICON, type Closure, type ClosureKind, type Group, type Lesson, type LessonKind } from '@/api/academics'
 import type { Room } from '@/api/org'
 import { useAuthStore } from '@/stores/auth'
 import { useBranchStore } from '@/stores/branch'
@@ -82,12 +83,47 @@ const viewOptions = computed(() => [
   { value: 'groups' as const, label: t('schedule.byGroups') },
 ])
 
+/* «Школа не работает» (owner's ТЗ 01.01.2027) */
+const closures = ref<Closure[]>([])
+const clRights = ref({ edit: false, school: false })
+const clOpen = ref(false)
+const clMode = ref<'closure' | 'bulk'>('closure')
+const clDay = ref({ from: isoDate(schoolNow()), to: undefined as string | undefined, kind: undefined as ClosureKind | undefined })
+const closedOn = (d: Date | string) => {
+  const s = typeof d === 'string' ? d : isoDate(d)
+  return closures.value.filter((c) => c.date_from <= s && s <= c.date_to)
+}
+function openDay(d: Date | string, mode: 'closure' | 'bulk' = 'closure') {
+  if (!clRights.value.edit) return
+  clDay.value = { from: typeof d === 'string' ? d : isoDate(d), to: undefined, kind: undefined }
+  clMode.value = mode
+  clOpen.value = true
+}
+async function loadClosures() {
+  const r = await closuresApi.list({ date_from: isoDate(start.value), date_to: isoDate(addDays(start.value, 6)), branch_id: branch.filterId }).catch(() => null)
+  closures.value = r?.items ?? []
+  clRights.value = { edit: !!r?.can_edit, school: !!r?.whole_school }
+}
+// a task «Школа работает или отдыхает?» opens the window with the holiday's days: YYYYMMDD + number of days
+if (typeof route.query.closure === 'string' && /^\d{9}$/.test(route.query.closure)) {
+  const q = route.query.closure
+  const from = `${q.slice(0, 4)}-${q.slice(4, 6)}-${q.slice(6, 8)}`
+  start.value = weekStart(new Date(`${from}T12:00:00`))
+  void loadClosures().then(() => {
+    if (!clRights.value.edit) return
+    clDay.value = { from, to: isoDate(addDays(new Date(`${from}T12:00:00`), Number(q[8]) - 1)), kind: 'holiday' }
+    clMode.value = 'closure'
+    clOpen.value = true
+  })
+}
+
 async function load() {
   loading.value = true
+  void loadClosures()
   try {
     const all = await academicsApi.lessons({ from: isoDate(start.value), to: isoDate(addDays(start.value, 6)), branch_id: branch.filterId, include_cancelled: true })
-    // cancelled lessons stay on the grid with their status; the ones the program removed itself do not
-    lessons.value = all.filter((l) => l.status !== 'cancelled' || !AUTO_CANCEL.some((r) => (l.cancel_reason ?? '').startsWith(r)))
+    // cancelled lessons stay on the grid with their status; the ones the program removed itself do not, nor a closed day's
+    lessons.value = all.filter((l) => l.status !== 'cancelled' || (!l.closure_id && !AUTO_CANCEL.some((r) => (l.cancel_reason ?? '').startsWith(r))))
   } catch {
     lessons.value = []
   } finally {
@@ -274,6 +310,8 @@ const nConflicts = computed(() => shown.value.filter((l) => conflicts.value.has(
     <span class="sp" />
     <UiSegmented v-model="view" :options="viewOptions" :label="t('schedule.view')" size="sm" />
     <UiButton v-if="auth.can('students.archive')" @click="backfilling = true">{{ t('schedule.backfill.button') }}</UiButton>
+    <UiButton v-if="clRights.edit" icon="cal" data-testid="cl-open" @click="openDay(columns[Math.min(dayIdx, columns.length - 1)]?.d ?? schoolNow())">{{ t('nv.cl.title') }}</UiButton>
+    <UiButton v-if="clRights.edit" data-testid="bulk-open" @click="openDay(columns[Math.min(dayIdx, columns.length - 1)]?.d ?? schoolNow(), 'bulk')">{{ t('nv.cl.bulk') }}</UiButton>
     <UiButton v-if="auth.can('schedule.create')" variant="primary" icon="plus" @click="creating = true">{{ t('schedule.lesson') }}</UiButton>
   </div>
 
@@ -304,10 +342,11 @@ const nConflicts = computed(() => shown.value.filter((l) => conflicts.value.has(
   <!-- Phone: one day as a list -->
   <template v-if="narrow">
     <div class="day-tabs" role="tablist">
-      <button v-for="(c, i) in columns" :key="i" type="button" role="tab" :aria-selected="dayIdx === i" :class="{ today: sameDay(c.d, now) }" @click="dayIdx = i">
+      <button v-for="(c, i) in columns" :key="i" type="button" role="tab" :aria-selected="dayIdx === i" :class="{ today: sameDay(c.d, now), closed: closedOn(c.d).length }" :title="closedOn(c.d)[0]?.label" @click="dayIdx === i ? openDay(c.d) : (dayIdx = i)">
         {{ dayLabel(c.d, loc, { weekday: 'short' }) }}<b class="num">{{ c.d.getDate() }}</b><i v-if="c.items.length" />
       </button>
     </div>
+    <div v-if="columns[dayIdx] && closedOn(columns[dayIdx]!.d).length" class="cl-band">{{ closedOn(columns[dayIdx]!.d)[0]!.label }}</div>
     <div class="card">
       <div v-if="loading" style="padding: 16px"><UiSkeleton :lines="4" /></div>
       <TransitionGroup v-else name="fade" tag="div">
@@ -326,10 +365,11 @@ const nConflicts = computed(() => shown.value.filter((l) => conflicts.value.has(
   <!-- Desktop: two tables (Mon/Wed/Fri, Tue/Thu/Sat): time slots as rows, days as columns, lessons stacked in full -->
   <template v-if="!narrow && layout === 'day'">
     <div class="day-tabs" role="tablist">
-      <button v-for="(c, i) in columns" :key="i" type="button" role="tab" :aria-selected="dayIdx === i" :class="{ today: sameDay(c.d, now) }" @click="dayIdx = i">
+      <button v-for="(c, i) in columns" :key="i" type="button" role="tab" :aria-selected="dayIdx === i" :class="{ today: sameDay(c.d, now), closed: closedOn(c.d).length }" :title="closedOn(c.d)[0]?.label" @click="dayIdx === i ? openDay(c.d) : (dayIdx = i)">
         {{ dayLabel(c.d, loc, { weekday: 'short' }) }}<b class="num">{{ c.d.getDate() }}</b><i v-if="c.items.length" />
       </button>
     </div>
+    <div v-if="columns[dayIdx] && closedOn(columns[dayIdx]!.d).length" class="cl-band">{{ closedOn(columns[dayIdx]!.d)[0]!.label }}</div>
     <div v-if="loading" class="card" style="padding: 16px"><UiSkeleton :lines="6" /></div>
     <section v-else class="card wk">
       <div class="scroll-x">
@@ -370,15 +410,18 @@ const nConflicts = computed(() => shown.value.filter((l) => conflicts.value.has(
           <thead>
             <tr>
               <th class="wk-time" />
-              <th v-for="c in r.days" :key="c.d.toISOString()" :class="{ today: sameDay(c.d, now) }">
-                {{ dayLabel(c.d, loc, { weekday: 'short' }) }} {{ dayLabel(c.d, loc, { day: 'numeric', month: 'short' }) }}<template v-if="sameDay(c.d, now)"> · {{ t('schedule.today') }}</template>
+              <th v-for="c in r.days" :key="c.d.toISOString()" :class="{ today: sameDay(c.d, now), closed: closedOn(c.d).length }">
+                <button type="button" class="th-day" :disabled="!clRights.edit" :title="clRights.edit ? t('nv.cl.title') : undefined" @click="openDay(c.d)">
+                  {{ dayLabel(c.d, loc, { weekday: 'short' }) }} {{ dayLabel(c.d, loc, { day: 'numeric', month: 'short' }) }}<template v-if="sameDay(c.d, now)"> · {{ t('schedule.today') }}</template>
+                </button>
+                <small v-for="x in closedOn(c.d)" :key="x.id" class="cl-lbl">{{ x.label }}</small>
               </th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="sl in r.slots" :key="sl.key">
               <td class="wk-time"><b>{{ sl.from }}</b><small>{{ sl.to }}</small></td>
-              <td v-for="c in r.days" :key="c.d.toISOString()">
+              <td v-for="c in r.days" :key="c.d.toISOString()" :class="{ 'cl-cell': closedOn(c.d).length }">
                 <button
                   v-for="l in c.bySlot.get(sl.key) ?? []" :key="l.id" type="button" class="wl"
                   :class="{ 'has-trial': l.trials, conflict: conflicts.has(l.id), cancelled: l.status === 'cancelled', marked: l.attendance_marked_at }"
@@ -416,10 +459,18 @@ const nConflicts = computed(() => shown.value.filter((l) => conflicts.value.has(
 
   <LessonModal :lesson="selected" :teachers="teachers" :conflicts="selected ? conflicts.get(selected.id) ?? [] : []" @close="selected = null" @changed="load" />
   <LessonCreateModal v-model:open="creating" :groups="groups" :teachers="teachers" :room-id="slotPick?.roomId ?? (view === 'rooms' ? pick || null : null)" :date="slotPick?.date" :start="slotPick?.start" :end="slotPick?.end" :branch-id="branch.filterId ?? null" @created="load" @update:open="(v: boolean) => !v && (slotPick = null)" />
+  <ClosureModal v-model:open="clOpen" :mode="clMode" :day="clDay.from" :to="clDay.to" :kind="clDay.kind" :branch-id="branch.filterId" :whole-school="clRights.school" :existing="clMode === 'closure' ? closedOn(clDay.from) : []" :groups="groups" @done="load" />
   <BackfillModal v-if="backfilling" v-model:open="backfilling" :branch-id="branch.filterId ?? null" @done="load()" />
 </template>
 
 <style scoped>
+.th-day { all: unset; cursor: pointer; }
+.th-day:disabled { cursor: default; }
+th.closed, .day-tabs button.closed { background: color-mix(in srgb, var(--red) 10%, transparent); }
+.cl-lbl { display: block; text-transform: none; font-weight: 500; color: var(--red-ink, #b3261e); font-size: 11px; white-space: normal; }
+.cl-cell { background: repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, var(--red) 6%, transparent) 8px 16px); }
+.cl-band { margin: 8px 0; padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--red) 10%, transparent); color: var(--red-ink, #b3261e); font-weight: 600; }
+
 .kind-ico { display: inline-block; vertical-align: -2px; margin-right: 4px; opacity: 0.85 }
 .wk { padding: 0; overflow: hidden }
 .wk-title { padding: 10px 16px; font-weight: 700; color: var(--accent-ink); background: var(--navy-50); border-bottom: 1px solid var(--line); text-transform: capitalize }

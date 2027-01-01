@@ -177,6 +177,8 @@ class Lesson(IdMixin, TimestampMixin, Base):
     # Speaking Club (owner, 14.12.2026): the methodist sets the topic beforehand; the speaker says after the lesson
     # what was done (topic), whether it went by that plan, and why not
     plan_topic: Mapped[str | None] = mapped_column(String(255), default=None)
+    # the «Школа не работает» mark that cancelled it (ТЗ 01.01.2027): lifting the mark brings back only these
+    closure_id: Mapped[int | None] = mapped_column(default=None, index=True)
     on_plan: Mapped[bool | None] = mapped_column(Boolean, default=None)
     off_plan_note: Mapped[str | None] = mapped_column(String(500), default=None)
 
@@ -316,3 +318,21 @@ class GroupLevel(IdMixin, TimestampMixin, Base):
     started_on: Mapped[DateN]
     finished_on: Mapped[DateN]
     created_by: Mapped[IntN]
+
+
+class SchoolClosure(IdMixin, TimestampMixin, Base):
+    """«Школа не работает» (owner's ТЗ 01.01.2027): a day off, a holiday or vacation for the school or one branch.
+    Its planned lessons are cancelled (kept, so the mark can be lifted); nothing is charged or paid for them."""
+
+    __tablename__ = "school_closures"
+
+    kind: Mapped[str] = mapped_column(String(12))  # weekend | holiday | vacation
+    reason: Mapped[str] = mapped_column(String(255))
+    date_from: Mapped[D]
+    date_to: Mapped[D]
+    branch_id: Mapped[int | None] = fk("branches.id", nullable=True)  # None: the whole school
+    created_by: Mapped[int] = fk("users.id")
+    lessons: Mapped[int] = mapped_column(default=0)  # lessons cancelled by the mark
+    notified_at: Mapped[DTN]
+    removed_at: Mapped[DTN]
+    removed_by: Mapped[int | None] = fk("users.id", nullable=True)

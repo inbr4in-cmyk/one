@@ -714,6 +714,7 @@ class LessonOut(ORM):
     cancel_reason: str | None
     attendance_marked_at: datetime | None
     topic: str | None
+    closure_id: int | None = None  # cancelled by «Школа не работает»: not on the grid
     # Speaking Club: the methodist's topic, and the speaker's «by the plan or not» after the lesson
     plan_topic: str | None = None
     on_plan: bool | None = None
@@ -923,6 +924,9 @@ async def create_lesson(body: LessonIn, db: DB, actor: Actor = require("schedule
         support_students = [await get_student_scoped(db, actor, sid) for sid in dict.fromkeys(body.student_ids)]
     else:
         raise bad_request("Укажите группу или ученика")
+    from app.services.closures import refuse_if_closed
+
+    await refuse_if_closed(db, body.starts_at, room.branch_id)
     if c := await sched.conflicts(db, room_id=room.id, teacher_id=body.teacher_id, starts_at=body.starts_at, ends_at=body.ends_at):
         raise conflict(c[0])
     lesson = Lesson(branch_id=room.branch_id, group_id=body.group_id, student_id=body.student_id, level_id=level_id,
@@ -1073,6 +1077,9 @@ async def do_move(db, old: Lesson, starts_at: datetime, ends_at: datetime, room_
     if old.status == LessonStatus.CANCELLED:
         raise bad_request("Урок отменён")
     _check_move_time(old, starts_at, ends_at)
+    from app.services.closures import refuse_if_closed
+
+    await refuse_if_closed(db, starts_at, old.branch_id)
     if room_id and room_id != old.room_id:
         room = await db.get(Room, room_id)
         if room is None or room.branch_id != old.branch_id:

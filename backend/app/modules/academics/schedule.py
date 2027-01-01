@@ -45,6 +45,9 @@ async def generate(db: AsyncSession, rule: ScheduleRule, group: Group, until: da
     # where the group already has a lesson overlapping the slot, the slot counts as scheduled and is skipped.
     own = (await db.execute(select(Lesson.starts_at, Lesson.ends_at).where(
         Lesson.group_id == group.id, Lesson.status != LessonStatus.CANCELLED, Lesson.ends_at > at_local(start, time(0))))).all()
+    from app.services.closures import by_day, label
+
+    shut = await by_day(db, start, end, group.branch_id)  # «Школа не работает»: the lesson is made already cancelled
     created, problems = 0, []
     d = start
     while d <= end:
@@ -53,11 +56,13 @@ async def generate(db: AsyncSession, rule: ScheduleRule, group: Group, until: da
             if s not in existing and not any(a < e and b > s for a, b in own):
                 c = await conflicts(db, room_id=rule.room_id, teacher_id=rule.teacher_id, starts_at=s, ends_at=e,
                                     exclude_group_id=group.id)
-                if c:
+                cl = shut.get(d)
+                if c and not cl:
                     problems.append(f"{d:%d.%m}: {c[0]}")
-                else:
+                elif not c or cl:
                     db.add(Lesson(branch_id=group.branch_id, group_id=group.id, level_id=group.level_id,
-                                  teacher_id=rule.teacher_id, room_id=rule.room_id, rule_id=rule.id, starts_at=s, ends_at=e))
+                                  teacher_id=rule.teacher_id, room_id=rule.room_id, rule_id=rule.id, starts_at=s, ends_at=e,
+                                  **({"status": LessonStatus.CANCELLED, "cancel_reason": label(cl)[:255], "closure_id": cl.id} if cl else {})))
                     await db.flush()
                     created += 1
         d += timedelta(days=1)

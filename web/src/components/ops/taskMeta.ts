@@ -8,6 +8,9 @@ export function linkRoute(type: TaskLink | null, id: number | null): string | { 
   if (type === 'lesson') return `/attendance/${id}`
   if (type === 'candidate') return { path: '/interviews', query: { c: String(id) } }
   if (type === 'birthday') return { path: '/birthdays', query: { case: String(id) } }
+  if (type === 'creative') return { path: '/ads', query: { tab: 'creatives' } }
+  // «Школа работает или отдыхает?»: the holiday's first day and length, YYYYMMDD + days
+  if (type === 'closure_ask') return { path: '/schedule', query: { closure: String(id) } }
   return { path: '/crm', query: { lead: String(id) } }
 }
 

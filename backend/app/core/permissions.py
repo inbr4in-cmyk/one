@@ -16,7 +16,8 @@ CATALOG: dict[str, tuple[str, dict[str, str]]] = {
     "roles": ("Роли и доступы", {"view": "Просмотр", "manage": "Управление"}),
     "staff": ("Сотрудники", {"view": "Просмотр", "create": "Создание", "edit": "Редактирование", "archive": "Архивирование"}),
     "settings": ("Настройки", {"view": "Просмотр", "edit": "Изменение"}),
-    "schedule": ("Расписание", {"view": "Просмотр", "create": "Создание", "edit": "Перенос и отмена"}),
+    "schedule": ("Расписание", {"view": "Просмотр", "create": "Создание", "edit": "Перенос и отмена",
+                              "closures": "Выходные дни и массовая отмена уроков"}),
     "students": ("Ученики и группы", {
         "view": "Просмотр", "create": "Создание", "edit": "Редактирование", "archive": "Архивирование",
         "export": "Экспорт", "transfer": "Переводы и заморозки", "view_contacts": "Видеть телефоны",
@@ -117,7 +118,7 @@ DEFAULT_ROLES: dict[str, dict] = {
     "branch_admin": {
         "name": "Админ филиала",
         "perms": _p(
-            "dashboard.view schedule.view,create,edit students.view,create,edit,archive,export,transfer,view_contacts "
+            "dashboard.view schedule.view,create,edit,closures students.view,create,edit,archive,export,transfer,view_contacts "
             "attendance.view,mark,edit_past homework.view crm.view,create,edit,archive,export inbox.view,reply "
             "payments.view,create,discount,refund finance.view,edit,export payroll.view,adjust,approve "
             "tasks.view,create books.view,sell,stock coins.view,award,writeoff shop.view,edit,issue "
@@ -130,7 +131,7 @@ DEFAULT_ROLES: dict[str, dict] = {
     "office_manager": {
         "name": "Офис-менеджер",
         "perms": _p(
-            "dashboard.view schedule.view students.view,create,edit,view_contacts attendance.view "
+            "dashboard.view schedule.view,closures students.view,create,edit,view_contacts attendance.view "
             "crm.view,create,edit inbox.view,reply payments.view,create books.view,sell shop.view,issue coins.view "
             "chats.use,message_parents,message_students,message_staff training.view branches.view docs.issue contracts.view,edit diag.view,send",
             BRANCH,
